@@ -83,7 +83,7 @@ public sealed class TrayIcon : IDisposable
 
     private static System.Drawing.Icon LoadIcon()
     {
-        var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/GimboDefragger.ico"));
+        var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/GimboDefragger-tray.ico"));
         using var s = info!.Stream;
         return new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);
     }

@@ -33,11 +33,13 @@ public partial class MainWindow
         DrivesPage.Visibility = page == "drives" ? Visibility.Visible : Visibility.Collapsed;
         SchedulePage.Visibility = page == "schedule" ? Visibility.Visible : Visibility.Collapsed;
         HistoryPage.Visibility = page == "history" ? Visibility.Visible : Visibility.Collapsed;
+        ReportsPage.Visibility = page == "reports" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        var nav = page switch { "schedule" => NavSchedule, "history" => NavHistory, "settings" => NavSettings, _ => NavDrives };
+        var nav = page switch { "schedule" => NavSchedule, "history" => NavHistory, "reports" => NavReports, "settings" => NavSettings, _ => NavDrives };
         if (nav.IsChecked != true) nav.IsChecked = true;
         if (page == "schedule") Vm.LoadAutoDrives();
         if (page == "history") Vm.LoadHistory();
+        if (page == "reports") Vm.LoadReports();
         if (page == "settings") _ = Vm.LoadOthersAsync();
     }
 
@@ -47,6 +49,7 @@ public partial class MainWindow
         if (sender == NavDrives) ShowPage("drives");
         else if (sender == NavSchedule) ShowPage("schedule");
         else if (sender == NavHistory) ShowPage("history");
+        else if (sender == NavReports) ShowPage("reports");
         else if (sender == NavSettings) ShowPage("settings");
     }
 

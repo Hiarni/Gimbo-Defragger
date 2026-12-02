@@ -122,12 +122,13 @@ internal static class TrayUi
         if (c.Errors > 0) yield return (c.Errors, Pick(SegRed), c.Errors == 1 ? L.T("Fehler", "error") : L.T("Fehler", "errors"));
     }
 
+    /// <summary>Das Symbol aus dem Infobereich (Kachel mit Kästchen) für Hinweisfenster und Infobereich-Karte.</summary>
     public static Image AppIcon(double size)
     {
         var img = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         try
         {
-            img.Source = new BitmapImage(new Uri(size > 32 ? "pack://application:,,,/GimboDefragger;component/Assets/icon-256.png" : "pack://application:,,,/GimboDefragger;component/Assets/icon-32.png"));
+            img.Source = new BitmapImage(new Uri(size > 24 ? "pack://application:,,,/GimboDefragger;component/Assets/tray-256.png" : "pack://application:,,,/GimboDefragger;component/Assets/tray-64.png"));
         }
         catch
         {

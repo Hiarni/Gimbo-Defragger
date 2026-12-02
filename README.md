@@ -8,7 +8,7 @@
 
 **Defragmentiert und ordnet Festplatten, gemacht für HDDs, schonend für SSDs.**
 
-Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung und MFT · Zeitplan und Leerlauf-Automatik · alle SMART-Werte · TRIM für SSDs
+Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung und MFT · Zeitplan und Leerlauf-Automatik · alle SMART-Werte · Berichte · TRIM für SSDs
 
 [Download](../../releases) · [Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Änderungen](CHANGELOG.md)
 
@@ -45,7 +45,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Gesundheit (SMART)** | Alle Werte direkt von der Platte: bei SATA die komplette Attributtabelle (Wert, Tiefstwert, Grenze, Rohwert), bei NVMe das Health-Protokoll (Verschleiß, geschrieben, Reserve, unsichere Abschaltungen, Medienfehler …). Jeder Wert erklärt beim Darüberfahren, was er bedeutet. Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach |
 | **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt. Dazu Pflege im Leerlauf, Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
 | **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows und gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
-| **Bericht** | Je Laufwerk als HTML: Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien und der Verlauf |
+| **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML zum Ansehen, Drucken oder Weitergeben, auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
 | **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt beim Darüberfahren, Menü mit Pause, Stopp und „Danach“ |
 | **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe, Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
 | **Analyse** | NTFS wird direkt aus der MFT gelesen: Hunderttausende Dateien in wenigen Sekunden. FAT32 und exFAT über die Ordner. Erkennt HDD, SSD, Anschluss (NVMe, SATA, USB) und TRIM selbst. Laufwerke, auf denen Windows Fremdprogramme sperrt (z. B. Xbox-Spielelaufwerke), pflegt Gimbo über die Windows-Laufwerksoptimierung |
@@ -90,6 +90,10 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 <tr>
 <td width="50%"><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
 <td width="50%"><img src="docs/screenshots/tray-karte.png" alt="Infobereich"><br><sub><b>Infobereich · Karte beim Darüberfahren</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/berichte.png" alt="Berichte"><br><sub><b>Berichte · Gesamt, Laufwerk, Läufe</b></sub></td>
+<td width="50%"><img src="docs/screenshots/verlauf.png" alt="Verlauf"><br><sub><b>Verlauf aller Läufe</b></sub></td>
 </tr>
 </table>
 

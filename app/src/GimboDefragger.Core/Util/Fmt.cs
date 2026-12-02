@@ -30,12 +30,14 @@ public static class Fmt
     public static string Percent(double fraction, int decimals = 1) =>
         (fraction * 100).ToString(decimals == 0 ? "0" : "0." + new string('0', decimals), L.Culture) + " %";
 
+    /// <summary>Dauer kurz, mit geschützten Leerzeichen (Zahl und Einheit werden nie getrennt umbrochen).</summary>
     public static string Duration(TimeSpan t)
     {
-        if (t.TotalSeconds < 1) return L.T("< 1 s", "< 1 s");
-        if (t.TotalMinutes < 1) return $"{(int)t.TotalSeconds} s";
-        if (t.TotalHours < 1) return $"{(int)t.TotalMinutes} min {t.Seconds:00} s";
-        return $"{(int)t.TotalHours} h {t.Minutes:00} min";
+        const char nb = '\u00A0';
+        if (t.TotalSeconds < 1) return $"<{nb}1{nb}s";
+        if (t.TotalMinutes < 1) return $"{(int)t.TotalSeconds}{nb}s";
+        if (t.TotalHours < 1) return $"{(int)t.TotalMinutes}{nb}min{nb}{t.Seconds:00}{nb}s";
+        return $"{(int)t.TotalHours}{nb}h{nb}{t.Minutes:00}{nb}min";
     }
 
     public static string Speed(double bytesPerSecond) => Bytes((long)bytesPerSecond) + "/s";

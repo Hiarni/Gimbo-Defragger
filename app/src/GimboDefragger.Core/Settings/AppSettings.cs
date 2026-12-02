@@ -105,6 +105,20 @@ public sealed class AppSettings
     /// <summary>Vor dem Optimieren auf SMART-Warnungen prüfen und nachfragen.</summary>
     public bool CheckHealthFirst { get; set; } = true;
 
+    // ---------------- Berichte ----------------
+
+    /// <summary>Nach jedem Lauf einen Laufwerksbericht speichern.</summary>
+    public bool ReportAutoSave { get; set; }
+
+    /// <summary>Erstellte Berichte gleich im Browser öffnen.</summary>
+    public bool ReportOpenAfter { get; set; } = true;
+
+    /// <summary>Ordner für Berichte; leer = Dokumente\Gimbo Defragger\Berichte.</summary>
+    public string? ReportFolder { get; set; }
+
+    /// <summary>Zeitraum des Laufberichts in Tagen (0 = alle).</summary>
+    public int ReportRunDays { get; set; } = 30;
+
     // ---------------- Update ----------------
 
     public bool UpdateCheck { get; set; } = true;

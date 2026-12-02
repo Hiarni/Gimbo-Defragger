@@ -86,8 +86,9 @@ public sealed class Notifier : IDisposable
         }
     }
 
-    /// <summary>Die Anmeldung nimmt als Namen die Dateibeschreibung der EXE („Gimbo Defragger“). Windows zeigt diesen Namen über
-    /// jeder Benachrichtigung; er soll der Sprache folgen wie überall im Programm.</summary>
+    /// <summary>Die Anmeldung nimmt als Namen die Dateibeschreibung der EXE („Gimbo Defragger“) und als Symbol das App-Icon.
+    /// Windows zeigt beides über jeder Benachrichtigung; der Name soll der Sprache folgen wie überall im Programm, das Symbol
+    /// ist das aus dem Infobereich (gut erkennbar, nicht mit anderen Gimbo-Programmen zu verwechseln).</summary>
     private void NameInLanguage()
     {
         try
@@ -102,11 +103,15 @@ public sealed class Notifier : IDisposable
                 .FirstOrDefault(v => v is { Length: > 0 } && names.Contains(v));
             if (aumid is null) return;
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\AppUserModelId\" + aumid, writable: true);
-            if (key is not null && key.GetValue("DisplayName") as string != App.Title) key.SetValue("DisplayName", App.Title);
+            if (key is null) return;
+            if (key.GetValue("DisplayName") as string != App.Title) key.SetValue("DisplayName", App.Title);
+            // Kopfzeile jeder Benachrichtigung: dasselbe Symbol wie im Infobereich statt des App-Icons
+            string icon = AppLogo(ImageFolder());
+            if (key.GetValue("IconUri") as string != icon) key.SetValue("IconUri", icon);
         }
         catch (Exception ex)
         {
-            Log("Name für Windows-Benachrichtigungen nicht gesetzt: " + ex.Message);
+            Log("Name oder Symbol für Windows-Benachrichtigungen nicht gesetzt: " + ex.Message);
         }
     }
 
@@ -242,11 +247,12 @@ public sealed class Notifier : IDisposable
         return dir;
     }
 
+    /// <summary>Das Infobereich-Symbol als Datei (Windows braucht für Benachrichtigungen einen Pfad).</summary>
     private static string AppLogo(string folder)
     {
-        var file = Path.Combine(folder, "app.png");
+        var file = Path.Combine(folder, "symbol-v1.png");
         if (File.Exists(file)) return file;
-        var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/icon-256.png"));
+        var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/tray-256.png"));
         using (var s = info!.Stream)
         using (var fs = File.Create(file + ".tmp"))
             s.CopyTo(fs);

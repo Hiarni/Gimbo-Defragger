@@ -19,6 +19,9 @@ public sealed record HistoryRow(HistoryEntry Entry)
         JobKind.Optimize => L.T("Optimieren", "Optimize"),
         JobKind.Defragment => L.T("Defragmentieren", "Defragment"),
         JobKind.Retrim => "TRIM",
+        JobKind.BootOptimize => L.T("Startdateien", "Boot files"),
+        JobKind.Consolidate => L.T("Lücken schließen", "Close gaps"),
+        JobKind.MftOptimize => L.T("MFT zusammenfügen", "Join MFT"),
         _ => L.T("Analyse", "Analysis"),
     };
     public string Outcome => Entry.Failed ? L.T("Fehler", "Error") : Entry.Cancelled ? L.T("gestoppt", "stopped") : Entry.DryRun ? L.T("Probelauf", "dry run") : L.T("fertig", "done");

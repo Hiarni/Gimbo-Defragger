@@ -84,6 +84,7 @@
                     <RadioButton x:Name="NavDrives" Content="{l:T 'Laufwerke', 'Drives'}" GroupName="nav" IsChecked="True" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.Storage24}" ToolTip="{l:T 'Laufwerke: Karte, Zustand, Optimieren', 'Drives: map, status, optimize'}" Checked="OnNav" />
                     <RadioButton x:Name="NavSchedule" Content="{l:T 'Zeitplan', 'Schedule'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.CalendarClock24}" ToolTip="{l:T 'Zeitplan und Automatik', 'Schedule and automation'}" Checked="OnNav" />
                     <RadioButton x:Name="NavHistory" Content="{l:T 'Verlauf', 'History'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.History24}" ToolTip="{l:T 'Verlauf aller Läufe', 'History of all runs'}" Checked="OnNav" />
+                    <RadioButton x:Name="NavReports" Content="{l:T 'Berichte', 'Reports'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.DocumentBulletList24}" ToolTip="{l:T 'Berichte erstellen und ansehen', 'Create and view reports'}" Checked="OnNav" />
                 </StackPanel>
             </DockPanel>
 
@@ -92,6 +93,7 @@
                 <views:DrivesView x:Name="DrivesPage" />
                 <views:ScheduleView x:Name="SchedulePage" Visibility="Collapsed" />
                 <views:HistoryView x:Name="HistoryPage" Visibility="Collapsed" />
+                <views:ReportsView x:Name="ReportsPage" Visibility="Collapsed" />
                 <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />
 
                 <!-- Hinweis ohne Administratorrechte -->

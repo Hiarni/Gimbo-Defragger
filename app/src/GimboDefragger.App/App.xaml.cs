@@ -536,7 +536,7 @@ public partial class App
             await Task.Delay(800);
             Save(win, Path.Combine(folder, "ergebnis.png"));
             SaveElement(NoticeCard.Build(new Notice(NoticeKind.Done, L.T("Pflege fertig", "Maintenance done"),
-                L.T("E: Archiv: 1 816 Dateien verschoben in 1 min 26 s", "E: Archive: 1,816 files moved in 1 min 26 s"))
+                L.T($"E: Archiv: 1 816 Dateien verschoben in {Fmt.Duration(TimeSpan.FromSeconds(86))}", $"E: Archive: 1,816 files moved in {Fmt.Duration(TimeSpan.FromSeconds(86))}"))
                 { Counts = new RunCounts(2, 1, 0, 0, "E: 14 % → 0 %") }, _ => { }, () => { }), Path.Combine(folder, "hinweis-fertig.png"));
 
             // Laufwerksliste ausführlich und kompakt
@@ -574,6 +574,27 @@ public partial class App
             win.ShowPage("history");
             await Task.Delay(500);
             Save(win, Path.Combine(folder, "verlauf.png"));
+
+            // Berichte: drei Arten erzeugen (im Screenshot-Ordner, nicht in Dokumente)
+            string reports = Path.Combine(folder, "berichte-demo");
+            if (Directory.Exists(reports)) Directory.Delete(reports, true);
+            ReportWriter.FolderOverride = reports;
+            vm.ReportAutoSave = true;
+            vm.ReportRunsCommand.Execute(null);
+            vm.ReportDrive = vm.Drives.First(d => d.Letter == "E:");
+            vm.ReportForDriveCommand.Execute(null);
+            vm.ReportOverallCommand.Execute(null);
+            win.ShowPage("reports");
+            await Task.Delay(700);
+            Save(win, Path.Combine(folder, "berichte.png"));
+            win.Width = 1040;
+            win.Height = 800;
+            await Task.Delay(700);
+            Save(win, Path.Combine(folder, "berichte-schmal.png"));
+            win.Width = 1440;
+            win.Height = 900;
+            await Task.Delay(400);
+
             win.ShowPage("settings");
             await Task.Delay(500);
             Save(win, Path.Combine(folder, "einstellungen.png"));

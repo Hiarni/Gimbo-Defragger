@@ -12,8 +12,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>GimboDefragger</AssemblyName>
     <RootNamespace>GimboDefragger.App</RootNamespace>
-    <Version>0.9.0</Version>
-    <InformationalVersion>0.9.0-alpha</InformationalVersion>
+    <Version>0.9.1</Version>
+    <InformationalVersion>0.9.1-alpha</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Gimbo Defragger</Product>
     <AssemblyTitle>Gimbo Defragger</AssemblyTitle>
@@ -42,6 +42,9 @@
 
   <ItemGroup>
     <Resource Include="Assets\GimboDefragger.ico" />
+    <Resource Include="Assets\GimboDefragger-tray.ico" />
+    <Resource Include="Assets\tray-64.png" />
+    <Resource Include="Assets\tray-256.png" />
     <Resource Include="Assets\icon-256.png" />
     <Resource Include="Assets\icon-32.png" />
   </ItemGroup>

@@ -602,24 +602,6 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private Task MftOptimizeAsync() => StartBatchAsync(Selected is { } d ? [(d, JobKind.MftOptimize)] : [], false);
 
-    /// <summary>Bericht als HTML speichern und öffnen.</summary>
-    [RelayCommand]
-    private void Report()
-    {
-        if (Selected is not { } d) return;
-        try
-        {
-            var file = ReportWriter.Write(d, History.Select(h => h.Entry).Where(h => h.Drive == d.Letter).ToList());
-            if (!Demo || App.ScreenshotFolder == null)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
-            StatusLine = L.T("Bericht gespeichert: ", "Report saved: ") + file;
-        }
-        catch (Exception ex)
-        {
-            Dialog.Info(L.T("Bericht konnte nicht gespeichert werden: ", "Could not save the report: ") + ex.Message, DialogKind.Warning);
-        }
-    }
-
     private static string MftHint(VolumeModel model)
     {
         var mft = model.Files.FirstOrDefault(f => (f.Flags & FileFlags.Mft) != 0);
@@ -740,6 +722,7 @@ public sealed partial class MainViewModel : ObservableObject
         });
         StatusLine = title;
         LoadHistory();
+        AutoSaveReports(done.Select(r => r.Drive).Distinct());
         BatchFinished?.Invoke(automatic);
     }
 

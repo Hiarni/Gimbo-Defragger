@@ -12,6 +12,26 @@
 
 </div>
 
+## 0.9.1-alpha
+
+- New "Reports" page in the sidebar: overall report for all drives, drive report and run report for a period (today up to all runs)
+- Saved reports in a list: open, show in folder or move to the recycle bin, location of your choice
+- If you like, a report per drive is saved automatically after every run, also for schedule and idle runs
+- Reports show the advice, MFT pieces and coloured figures; the overall report shows all maps compactly side by side
+- Own symbol in the notification area, in Windows notifications and pop-ups: the tile with the blocks from the icon, easy to recognise and not mixed up with other Gimbo apps
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/History-8B5CF6?style=flat-square" alt="History"></picture> | Boot optimization, closing gaps and joining the MFT now show their names in the history instead of “Analysis” |
+| <picture><img src="https://img.shields.io/badge/Notices-F59E0B?style=flat-square" alt="Notices"></picture> | Durations like “1 min 26 s” no longer wrap between number and unit |
+
+</details>
+
 ## 0.9.0-alpha
 
 - First alpha version: block map coloured by category that moves along live during a run, with details on hover and five selectable styles (flat by default)
