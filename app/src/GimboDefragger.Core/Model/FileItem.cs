@@ -21,6 +21,8 @@ public enum FileFlags : ushort
     Moved = 512,
     Mft = 1024,
     Reparse = 2048,
+    /// <summary>Darf vom Dateisystem her nicht verschoben werden (z. B. Ordner auf FAT/exFAT), behält aber seine Farbe.</summary>
+    Unmovable = 4096,
 }
 
 /// <summary>Eine Datei oder ein Ordner mit seiner Lage auf dem Laufwerk.</summary>
@@ -69,7 +71,7 @@ public sealed class FileItem
     public bool IsFragmented => Fragments > 1;
 
     /// <summary>Darf grundsätzlich verschoben werden.</summary>
-    public bool Movable => (Flags & (FileFlags.Metafile | FileFlags.Locked | FileFlags.Excluded | FileFlags.Compressed | FileFlags.Mft)) == 0 && Clusters > 0;
+    public bool Movable => (Flags & (FileFlags.Metafile | FileFlags.Locked | FileFlags.Excluded | FileFlags.Compressed | FileFlags.Mft | FileFlags.Unmovable)) == 0 && Clusters > 0;
 
     /// <summary>Kategorie für die Karte.</summary>
     public ClusterKind Kind

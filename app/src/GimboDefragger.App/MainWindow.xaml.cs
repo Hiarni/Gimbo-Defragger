@@ -13,6 +13,8 @@ public partial class MainWindow
         DataContext = vm;
         Vm = vm;
         vm.NavigateRequested += ShowPage;
+        IsVisibleChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
+        StateChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         RestorePlacement();
     }
 

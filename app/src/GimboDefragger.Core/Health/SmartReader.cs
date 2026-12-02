@@ -39,6 +39,21 @@ public static unsafe class SmartReader
     private static SafeFileHandle Open(int disk) =>
         CreateFileW(@"\\.\PhysicalDrive" + disk, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
 
+    private const uint IOCTL_STORAGE_PREDICT_FAILURE = 0x002D1100;
+
+    /// <summary>
+    /// SMART-Ausfallvorhersage genau dieser Platte (true = Ausfall vorhergesagt, null = nicht verfügbar).
+    /// Direkt über die Platte statt über WMI, dessen Instanznamen sich keiner Laufwerksnummer sicher zuordnen lassen.
+    /// </summary>
+    public static bool? PredictFailure(int disk)
+    {
+        using var h = CreateFileW(@"\\.\PhysicalDrive" + disk, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (h.IsInvalid) return null;
+        byte* buf = stackalloc byte[4 + 512];
+        if (!DeviceIoControl(h, IOCTL_STORAGE_PREDICT_FAILURE, null, 0, buf, 4 + 512, out int ret, IntPtr.Zero) || ret < 4) return null;
+        return *(uint*)buf != 0;
+    }
+
     // ---------------- ATA ----------------
 
     /// <summary>SMART-Attribute einer SATA/ATA-Platte, leer wenn nicht verfügbar (z. B. NVMe, viele USB-Gehäuse).</summary>
@@ -237,7 +252,7 @@ public static unsafe class SmartReader
         if (spareStatus == SmartStatus.Bad) state = HealthState.Bad;
         list.Add(new SmartValue(L.T("Reserve verfügbar", "Available spare"), $"{spare} %", spareStatus, L.T($"Grenze {spareThr} %", $"threshold {spareThr} %"), SmartExplain.Nvme("spare")));
         var usedStatus = used >= 100 ? SmartStatus.Bad : used >= 90 ? SmartStatus.Warn : SmartStatus.Ok;
-        if (usedStatus == SmartStatus.Warn && state == HealthState.Good) state = HealthState.Warning;
+        if (usedStatus != SmartStatus.Ok && state == HealthState.Good) state = HealthState.Warning; // ab 100 % ist die zugesicherte Haltbarkeit aufgebraucht
         list.Add(new SmartValue(L.T("Lebensdauer verbraucht", "Percentage used"), $"{used} %", usedStatus, "", SmartExplain.Nvme("used")));
         list.Add(new SmartValue(L.T("Gelesen", "Data read"), Fmt.Bytes((long)Math.Min(read, long.MaxValue)), SmartStatus.Ok, "", SmartExplain.Nvme("read")));
         list.Add(new SmartValue(L.T("Geschrieben", "Data written"), Fmt.Bytes((long)Math.Min(written, long.MaxValue)), SmartStatus.Ok, "", SmartExplain.Nvme("written")));

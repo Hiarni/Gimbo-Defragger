@@ -22,6 +22,25 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         Scroller.SizeChanged += (_, _) => ApplyLayout();
         Loaded += (_, _) => ApplyLayout();
+        // Viele Schalter und Felder binden direkt an die Einstellungen: nach jeder Änderung sofort sichern
+        AddHandler(System.Windows.Controls.Primitives.ToggleButton.CheckedEvent, new RoutedEventHandler(SaveSoon));
+        AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent, new RoutedEventHandler(SaveSoon));
+        AddHandler(LostFocusEvent, new RoutedEventHandler(SaveSoon));
+        AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent, new SelectionChangedEventHandler((s, e) => SaveSoon(s, e)));
+    }
+
+    private bool _savePending;
+
+    private void SaveSoon(object sender, RoutedEventArgs e)
+    {
+        if (_savePending || !IsLoaded) return;
+        _savePending = true;
+        // erst nach der Bindung speichern (die schreibt den Wert gleich danach zurück)
+        Dispatcher.BeginInvoke(() =>
+        {
+            _savePending = false;
+            (DataContext as ViewModels.MainViewModel)?.Settings.Save();
+        }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>Für Screenshots: ans Seitenende scrollen.</summary>

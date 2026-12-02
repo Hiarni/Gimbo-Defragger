@@ -3,6 +3,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GimboDefragger.App.Controls;
+using GimboDefragger.App.Services;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Util;
@@ -236,13 +237,20 @@ public sealed partial class MainViewModel
     private void AutoSaveReports(IEnumerable<DriveViewModel> drives)
     {
         if (!Settings.ReportAutoSave) return;
-        var history = AllHistory();
-        foreach (var d in drives)
+        try
         {
-            try { ReportWriter.WriteDrive(d, history, Settings); }
-            catch (Exception ex) { Debug.WriteLine(ex); }
+            var history = AllHistory();
+            foreach (var d in drives) ReportWriter.WriteDrive(d, history, Settings);
         }
-        LoadReports();
+        catch (Exception ex)
+        {
+            // z. B. Berichtsordner auf einem abgezogenen Laufwerk: Bescheid geben statt still zu scheitern
+            Debug.WriteLine(ex);
+            Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Bericht nicht gespeichert", "Report not saved"),
+                L.T($"Der Bericht konnte nicht in {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))} gespeichert werden: {ex.Message}",
+                    $"The report could not be saved to {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))}: {ex.Message}")));
+        }
+        try { LoadReports(); } catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
     private static void Open(string path) =>

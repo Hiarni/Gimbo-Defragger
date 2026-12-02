@@ -195,7 +195,13 @@ public sealed partial class DriveViewModel : ObservableObject
             Blocked = true;
             BlockedText = bx.Message;
             Phase = L.T("Analyse durch Windows …", "Analysis by Windows …");
-            double? frag = Demo ? 0.12 : await Retrim.AnalyzeAsync(Letter, CancellationToken.None);
+            double? frag = null;
+            try { frag = Demo ? 0.12 : await Retrim.AnalyzeAsync(Letter, CancellationToken.None); }
+            catch (Exception rx) when (rx is not OperationCanceledException)
+            {
+                // defrag.exe nicht startbar: ohne Wert weiter, das Laufwerk darf nicht ewig „analysiert“ bleiben
+                System.Diagnostics.Debug.WriteLine(rx);
+            }
             Stats = new VolumeStats
             {
                 FileClusters = 1000,

@@ -122,7 +122,19 @@ public sealed unsafe class WindowsVolume : IVolume
 
     private SafeFileHandle OpenFile(FileItem f)
     {
-        uint access = Native.FILE_READ_ATTRIBUTES | Native.SYNCHRONIZE;
+        // Verschlüsselte Dateien (EFS) lassen sich nur mit einem Handle mit Datenzugriff verschieben; mit Sicherungsrechten
+        // geht das auch ohne den Schlüssel des Besitzers. Klappt es nicht, reicht für die Lage das einfache Handle.
+        if ((f.Flags & FileFlags.Encrypted) != 0 && (f.Flags & FileFlags.Mft) == 0)
+        {
+            var h = OpenFile(f, Native.FILE_READ_ATTRIBUTES | Native.FILE_READ_DATA | Native.SYNCHRONIZE);
+            if (!h.IsInvalid) return h;
+            h.Dispose();
+        }
+        return OpenFile(f, Native.FILE_READ_ATTRIBUTES | Native.SYNCHRONIZE);
+    }
+
+    private SafeFileHandle OpenFile(FileItem f, uint access)
+    {
         uint flags = Native.FILE_FLAG_BACKUP_SEMANTICS | Native.FILE_FLAG_OPEN_REPARSE_POINT;
         if ((f.Flags & FileFlags.Mft) != 0)
             return Native.CreateFileW(@"\\?\" + Info.Root + "$Mft", access, Native.FILE_SHARE_ALL, IntPtr.Zero, Native.OPEN_EXISTING, flags, IntPtr.Zero);
@@ -200,12 +212,14 @@ public sealed unsafe class WindowsVolume : IVolume
             Debug.WriteLine($"MOVE_FILE {file.Name} vcn {vcn} -> {lcn} x{count}: {err}");
             if (BitmapBlocked)
             {
+                if (err != Native.ERROR_ACCESS_DENIED) return MoveResult.Failed;
                 // ohne Belegungs-Abfrage: abgelehntes Ziel als belegt merken (IsFreeNow meldet es danach belegt)
-                _refused.Add(new LcnRange(lcn, count));
+                lock (_refused) _refused.Add(new LcnRange(lcn, count));
                 return MoveResult.TargetBusy;
             }
             if (!IsFreeNow(lcn, count)) return MoveResult.TargetBusy;
-            return err == Native.ERROR_ACCESS_DENIED ? MoveResult.TargetBusy : MoveResult.Failed;
+            // Ziel ist frei, trotzdem verweigert: die Datei selbst lässt sich nicht verschieben (EFS ohne Zugriff, in Benutzung …)
+            return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Locked : MoveResult.Failed;
         }
         finally
         {
@@ -234,7 +248,13 @@ public sealed unsafe class WindowsVolume : IVolume
             if (Info.IsNtfs && _hasNtfsData)
             {
                 try { bitmap = new MftScanner(this, _volume, _ntfs, Info).ReadVolumeBitmap(ct); }
-                catch (Win32Exception rx) when (rx.NativeErrorCode is 50 or 1 or 5) { RawBlocked = true; }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception rx)
+                {
+                    // gesperrt oder unlesbar: dann über die Ordner einlesen statt die ganze Analyse abzubrechen
+                    RawBlocked = true;
+                    if (rx is not Win32Exception { NativeErrorCode: 50 or 1 or 5 }) ScanNote = rx.Message;
+                }
             }
             else
             {
@@ -287,6 +307,8 @@ public sealed unsafe class WindowsVolume : IVolume
         long usedBytes = Math.Max(1, Info.UsedBytes);
         long usedClusters = bitmap != null ? bitmap.Length - bitmap.FreeClusters : usedBytes / Math.Max(1, Info.ClusterSize);
         long found = 0;
+        // Hardlinks erscheinen unter mehreren Namen, liegen aber auf denselben Clustern: nur einmal zählen
+        var seenStart = new HashSet<long>();
 
         if (Info.IsNtfs)
         {
@@ -353,7 +375,9 @@ public sealed unsafe class WindowsVolume : IVolume
                         | ((attr & FileAttributes.SparseFile) != 0 ? FileFlags.Sparse : 0)
                         | ((attr & FileAttributes.Encrypted) != 0 ? FileFlags.Encrypted : 0)
                         | (reparse ? FileFlags.Reparse : 0)
-                        | (rootSystem ? FileFlags.Metafile : 0),
+                        | (rootSystem ? FileFlags.Metafile : 0)
+                        // FAT/exFAT: Ordner lassen sich mit FSCTL_MOVE_FILE nicht zuverlässig verschieben
+                        | (isDir && !Info.IsNtfs ? FileFlags.Unmovable : 0),
                 };
                 using (var h = OpenFile(f))
                 {
@@ -362,6 +386,7 @@ public sealed unsafe class WindowsVolume : IVolume
                 }
                 f.Update();
                 if (f.Clusters == 0 && !isDir) continue;
+                if (f.Clusters > 0 && f.Extents.FirstOrDefault(x => !x.IsVirtual) is { Length: > 0 } first && !seenStart.Add(first.Lcn)) continue;
                 found += f.Clusters;
                 files.Add(f);
                 if (++seen % 500 == 0) progress?.Report(new ScanProgress("tree", Math.Min(found, usedClusters), usedClusters, seen));

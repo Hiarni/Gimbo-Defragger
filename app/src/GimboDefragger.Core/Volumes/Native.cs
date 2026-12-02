@@ -8,6 +8,7 @@ internal static unsafe class Native
 {
     public const uint GENERIC_READ = 0x80000000;
     public const uint FILE_READ_ATTRIBUTES = 0x0080;
+    public const uint FILE_READ_DATA = 0x0001;
     public const uint SYNCHRONIZE = 0x00100000;
     public const uint FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2, FILE_SHARE_DELETE = 4;
     public const uint FILE_SHARE_ALL = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;

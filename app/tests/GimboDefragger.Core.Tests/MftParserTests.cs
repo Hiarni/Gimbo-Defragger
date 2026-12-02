@@ -41,6 +41,56 @@ public class MftParserTests
         Assert.False(MftParser.ApplyFixup(rec));
     }
 
+    [Fact]
+    public void Extension_record_of_the_mft_itself_is_recognized()
+    {
+        // Erweiterung der MFT: Basisdatensatz 0 mit Folgenummer 1 – nur der maskierte Index ist 0
+        var rec = BuildRecord(2, false, "x", 5, [new(0, 10, 1)], 100);
+        BinaryPrimitives.WriteUInt64LittleEndian(rec.AsSpan(0x20), 1UL << 48);
+        Assert.True(MftParser.ApplyFixup(rec));
+        var r = MftParser.Parse(rec, 40)!;
+        Assert.True(r.IsExtension);
+        Assert.Equal(0, r.BaseIndex);
+        Assert.True(MftParser.Interesting(rec, 40));
+
+        var normal = BuildRecord(2, false, "y", 5, [new(0, 10, 1)], 100);
+        Assert.True(MftParser.ApplyFixup(normal));
+        Assert.False(MftParser.Parse(normal, 41)!.IsExtension);
+    }
+
+    [Fact]
+    public void Corrupt_value_length_does_not_throw()
+    {
+        var rec = BuildRecord(1, false, "kaputt.txt", 5, [new(0, 10, 1)], 100);
+        // Länge des $FILE_NAME-Werts auf einen Wert ≥ 2^31 setzen (wäre als int negativ)
+        int pos = 0x38;
+        while (BinaryPrimitives.ReadUInt32LittleEndian(rec.AsSpan(pos)) != MftParser.AttrFileName)
+            pos += (int)BinaryPrimitives.ReadUInt32LittleEndian(rec.AsSpan(pos + 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(rec.AsSpan(pos + 16), 0x8000_0010);
+        Assert.True(MftParser.ApplyFixup(rec));
+        var r = MftParser.Parse(rec, 50);
+        Assert.NotNull(r);
+        Assert.Null(r!.Name);
+        Assert.Single(r.Streams);
+    }
+
+    [Fact]
+    public void Small_resident_files_are_skipped_early()
+    {
+        var b = new byte[1024];
+        Encoding.ASCII.GetBytes("FILE").CopyTo(b, 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0x14), 0x38);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0x16), 1);
+        int pos = Resident(b, 0x38, MftParser.AttrStandardInfo, new byte[48]);
+        pos = Resident(b, pos, MftParser.AttrData, new byte[20]);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos), MftParser.AttrEnd);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(0x18), (uint)(pos + 8));
+        Assert.False(MftParser.Interesting(b, 100));
+        Assert.True(MftParser.Interesting(b, 5));   // Systemdatensätze immer
+        b[0x16] = 3;                                // Ordner immer (für die Pfade)
+        Assert.True(MftParser.Interesting(b, 100));
+    }
+
     /// <summary>Baut einen 1024-Byte-FILE-Datensatz mit $STANDARD_INFORMATION, $FILE_NAME und nicht-residentem $DATA.</summary>
     internal static byte[] BuildRecord(ushort sequence, bool directory, string name, long parent, Extent[] runs, long dataSize)
     {

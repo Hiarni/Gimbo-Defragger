@@ -7,9 +7,10 @@ using System.Text.RegularExpressions;
 
 namespace GimboDefragger.Core.Util;
 
-public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null)
+/// <summary>Ein gefundenes Update. Stage: Vorabstufe (alpha &lt; beta &lt; rc &lt; fertige Version), wichtig bei gleicher Nummer.</summary>
+public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final)
 {
-    public string VersionText => Version.ToString(3);
+    public string VersionText => Version.ToString(3) + AppUpdate.StageSuffix(Stage);
 }
 
 public static partial class AppUpdate
@@ -29,6 +30,40 @@ public static partial class AppUpdate
     }
 
     public static Version Norm(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
+
+    public const int Alpha = 0, Beta = 1, Rc = 2, Final = 3;
+
+    [GeneratedRegex(@"\d+\.\d+(?:\.\d+)?-(?<s>alpha|beta|rc|pre|preview)", RegexOptions.IgnoreCase)]
+    private static partial Regex StageRx();
+
+    /// <summary>Vorabstufe aus einem Versionstext ("0.9.1-beta+abc" → Beta); ohne Zusatz die fertige Version.</summary>
+    public static int ParseStage(string? text)
+    {
+        var m = StageRx().Match(text ?? "");
+        if (!m.Success) return Final;
+        return m.Groups["s"].Value.ToLowerInvariant() switch
+        {
+            "alpha" => Alpha,
+            "beta" => Beta,
+            "rc" => Rc,
+            _ => Alpha,
+        };
+    }
+
+    public static string StageSuffix(int stage) => stage switch
+    {
+        Alpha => "-alpha",
+        Beta => "-beta",
+        Rc => "-rc",
+        _ => "",
+    };
+
+    /// <summary>Ist (v, stage) neuer als (current, currentStage)? Bei gleicher Nummer zählt die Stufe: 0.9.1 &gt; 0.9.1-beta &gt; 0.9.1-alpha.</summary>
+    public static bool IsNewer(Version v, int stage, Version current, int currentStage)
+    {
+        int c = Norm(v).CompareTo(Norm(current));
+        return c > 0 || (c == 0 && stage > currentStage);
+    }
 
     public static HttpClient CreateClient()
     {
@@ -56,6 +91,7 @@ public static partial class AppUpdate
             .Select(e => ParseGitHub(e.GetRawText(), allowPrerelease: true))
             .Where(r => r != null)
             .OrderByDescending(r => r!.Version)
+            .ThenByDescending(r => r!.Stage)
             .FirstOrDefault();
     }
 
@@ -65,7 +101,8 @@ public static partial class AppUpdate
         var root = doc.RootElement;
         if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
         if (!allowPrerelease && root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
-        var version = ParseVersion(root.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null);
+        string? tagName = root.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+        var version = ParseVersion(tagName);
         if (version is null || !root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
         foreach (var a in assets.EnumerateArray())
         {
@@ -75,7 +112,7 @@ public static partial class AppUpdate
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
-            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha);
+            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName));
         }
         return null;
     }
@@ -88,10 +125,11 @@ public static partial class AppUpdate
             if (!Directory.Exists(folder)) return null;
             var found = new List<AppRelease>();
             foreach (var zip in Directory.EnumerateFiles(folder, "Gimbo-Defragger*.zip"))
-                if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v) found.Add(new AppRelease(v, folder, LocalFile: zip));
+                if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v)
+                    found.Add(new AppRelease(v, folder, LocalFile: zip, Stage: ParseStage(Path.GetFileNameWithoutExtension(zip))));
             foreach (var exe in new[] { ExeName, OldExeName }.Select(n => Path.Combine(folder, n)))
-                if (File.Exists(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe));
-            return found.OrderByDescending(r => r.Version).FirstOrDefault();
+                if (File.Exists(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe, Stage: ExeStage(exe)));
+            return found.OrderByDescending(r => r.Version).ThenByDescending(r => r.Stage).FirstOrDefault();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -113,8 +151,17 @@ public static partial class AppUpdate
         }
     }
 
-    public static AppRelease? NewerThan(Version current, params AppRelease?[] found) =>
-        found.Where(r => r is not null && r.Version > Norm(current)).OrderByDescending(r => r!.Version).FirstOrDefault();
+    private static int ExeStage(string exe)
+    {
+        try { return ParseStage(FileVersionInfo.GetVersionInfo(exe).ProductVersion); }
+        catch { return Final; }
+    }
+
+    public static AppRelease? NewerThan(Version current, params AppRelease?[] found) => NewerThan(current, Final, found);
+
+    public static AppRelease? NewerThan(Version current, int currentStage, params AppRelease?[] found) =>
+        found.Where(r => r is not null && IsNewer(r.Version, r.Stage, current, currentStage))
+             .OrderByDescending(r => r!.Version).ThenByDescending(r => r!.Stage).FirstOrDefault();
 
     public static async Task<string> PrepareAsync(HttpClient? http, AppRelease release, string exePath, IProgress<double>? progress = null, CancellationToken ct = default, IProgress<string>? detail = null)
     {

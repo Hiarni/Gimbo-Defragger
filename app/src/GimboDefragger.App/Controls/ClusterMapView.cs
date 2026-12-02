@@ -66,8 +66,14 @@ public sealed class ClusterMapView : FrameworkElement
         _timer.Tick += (_, _) => Tick();
         _resize = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         _resize.Tick += (_, _) => { _resize.Stop(); Relayout(); };
-        Loaded += (_, _) => _timer.Start();
+        Loaded += (_, _) => { if (IsVisible) _timer.Start(); };
         Unloaded += (_, _) => _timer.Stop();
+        // unsichtbar (andere Seite, Fenster im Infobereich): nicht neu zeichnen
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && IsLoaded) _timer.Start();
+            else _timer.Stop();
+        };
         SizeChanged += (_, _) => { _resize.Stop(); _resize.Start(); };
         ToolTipService.SetInitialShowDelay(this, 250);
         ToolTipService.SetShowDuration(this, 60000);

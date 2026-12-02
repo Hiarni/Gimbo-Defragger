@@ -189,6 +189,62 @@ public class EngineTests
         Assert.Contains(report.Notes, n => n.Contains("ein Stück") || n.Contains("into one"));
     }
 
+    /// <summary>Kleines Laufwerk von Hand: eine Datei in 8 Stücken, keine Lücke groß genug für das Ganze.</summary>
+    private static (SimVolume Vol, FileItem Big) NoGapForWholeFile()
+    {
+        var vol = new SimVolume(new VolumeInfo
+        {
+            Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = 10_000, TotalBytes = 10_000 * 4096L, Media = MediaKind.Hdd,
+        });
+        ulong id = 100;
+        FileItem Item(string name) => new() { Id = id++, ParentId = VolumeModel.RootIndex, Name = name, Modified = DateTime.Now };
+        var big = Item("gross.bin");
+        // 8 Stücke à 250 Cluster, dazwischen jeweils eine Fülldatei
+        vol.AddFile(big, Enumerable.Range(0, 8).Select(i => new Extent(i * 250, i * 500, 250)).ToArray());
+        for (int i = 0; i < 8; i++) vol.AddFile(Item($"fuell{i}.dat"), [new Extent(0, i * 500 + 250, 250)]);
+        // Rest füllen bis auf drei Lücken (800, 700, 600): zusammen genug, einzeln zu klein für 2000 Cluster
+        long[] gapStart = [5000, 6000, 7000];
+        long[] gapLen = [800, 700, 600];
+        long lcn = 4000;
+        for (int g = 0; g <= 3; g++)
+        {
+            long end = g < 3 ? gapStart[g] : 10_000;
+            if (end > lcn) vol.AddFile(Item($"block{g}.dat"), [new Extent(0, lcn, end - lcn)]);
+            if (g < 3) lcn = gapStart[g] + gapLen[g];
+        }
+        vol.FinishSetup();
+        return (vol, big);
+    }
+
+    [Fact]
+    public void Defragment_joins_into_few_large_pieces_when_no_gap_fits()
+    {
+        var (vol, big) = NoGapForWholeFile();
+        var (model, engine) = Prepare(vol);
+        Assert.Equal(8, model.Files.First(f => f.Id == big.Id).Fragments);
+        var report = engine.Run(JobKind.Defragment, CancellationToken.None);
+        AssertConsistent(vol, model);
+        int after = Extents.CountFragments(vol.TruthOf(big.Id));
+        Assert.True(after <= 3, $"noch {after} Stücke");
+        Assert.Contains(report.Notes, n => n.Contains("wenige große Stücke") || n.Contains("few large pieces"));
+    }
+
+    [Fact]
+    public void Consolidate_scales_to_many_files()
+    {
+        var vol = Aged(seed: 41, clusters: 3_000_000, files: 60_000, fill: 0.55);
+        var (model, engine) = Prepare(vol);
+        long gapsBefore = model.ComputeStats().FreeGaps;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var report = engine.Run(JobKind.Consolidate, CancellationToken.None);
+        sw.Stop();
+        AssertConsistent(vol, model);
+        long gapsAfter = model.ComputeStats().FreeGaps;
+        Assert.True(gapsBefore > 1000, $"nur {gapsBefore} Lücken vorher");
+        Assert.True(gapsAfter < gapsBefore / 4, $"Lücken {gapsBefore} -> {gapsAfter}");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(60), $"Lücken schließen dauerte {sw.Elapsed}");
+    }
+
     [Fact]
     public void Dry_run_changes_nothing_on_disk()
     {

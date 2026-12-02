@@ -12,8 +12,12 @@
 
 </div>
 
-## 0.9.1-alpha
+## 0.9.1-beta
 
+- First beta: the whole program thoroughly reviewed, 30 bugs fixed
+- Optimize plans many times faster on drives with very many files (closing gaps: computing time down from minutes to fractions of a second)
+- Large files for which no matching gap is free are joined into a few large pieces instead of being skipped
+- Faster analysis: small files that live entirely in the MFT are skipped right away while reading; hidden in the tray, Gimbo computes and draws much less
 - New "Reports" page in the sidebar: overall report for all drives, drive report and run report for a period (today up to all runs)
 - Saved reports in a list: open, show in folder or move to the recycle bin, location of your choice
 - If you like, a report per drive is saved automatically after every run, also for schedule and idle runs
@@ -21,14 +25,42 @@
 - Own symbol in the notification area, in Windows notifications and pop-ups: the tile with the blocks from the icon, easy to recognise and not mixed up with other Gimbo apps
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>
 
 <br>
 
 | Area | What is better now |
 |:--|:--|
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Extension records of the MFT itself were read as separate files, so the map showed wrong pieces |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Heavily fragmented files with an external attribute list are now read completely |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | A damaged MFT record no longer aborts the analysis, it is skipped |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | When direct reading is blocked, the analysis now falls back to reading the folders on any error |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Hard links are counted only once when reading the folders |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Encrypted files (EFS) can be moved; a file that cannot be moved no longer blocks the free space behind it |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Folders on FAT and exFAT drives are no longer touched |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | The SMART failure prediction is now reliably matched to the right disk |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | Wear from 90 % and temperature from SMART or NVMe now trigger the warning too, a fully worn SSD no longer shows “good” |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The “Afterwards” action (sleep, shutdown …) only runs when something was actually done, not after stopping or “nothing to do” |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | A batch no longer ends too early or twice when a drive is re-read in between |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | “Maintain now” and “Maintain all drives” in the tray no longer pause right away because the PC is in use |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The PC no longer goes to sleep during a run |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The scheduled task no longer ends Gimbo after 12 hours |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Schedule with a blocked drive (Xbox) no longer waits 5 minutes, and a hidden start also exits when there is nothing to do |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | After a stop, battery and in-use pauses work again on the next run; runs paused by hand stay paused |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Optimize and the other buttons stay usable while a run is already going on another disk |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Exit, restart and sign-out stop runs cleanly and record them in the history; restart asks first |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Boot optimization and another run on C: no longer get in each other's way |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A blocked drive no longer stays stuck at “Analysis” |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | All switches and fields in the settings are saved right away, nonsensical values are limited |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | A damaged settings file is read from the backup and no longer removes autostart |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Decimal numbers are accepted in the format of the chosen language (e.g. 2,5 % in German) |
+| <picture><img src="https://img.shields.io/badge/Update-E5A00D?style=flat-square" alt="Update"></picture> | Updates know alpha, beta and final versions; prereleases are only offered while a prerelease is running |
+| <picture><img src="https://img.shields.io/badge/Update-E5A00D?style=flat-square" alt="Update"></picture> | An automatic update never restarts in the middle of a scheduled run |
+| <picture><img src="https://img.shields.io/badge/Reports-EC4899?style=flat-square" alt="Reports"></picture> | Two reports in the same second no longer overwrite each other, an unreachable report folder is reported |
 | <picture><img src="https://img.shields.io/badge/History-8B5CF6?style=flat-square" alt="History"></picture> | Boot optimization, closing gaps and joining the MFT now show their names in the history instead of “Analysis” |
 | <picture><img src="https://img.shields.io/badge/Notices-F59E0B?style=flat-square" alt="Notices"></picture> | Durations like “1 min 26 s” no longer wrap between number and unit |
+| <picture><img src="https://img.shields.io/badge/Notices-F59E0B?style=flat-square" alt="Notices"></picture> | The shutdown message now names Gimbo Defragger |
+| <picture><img src="https://img.shields.io/badge/Notices-F59E0B?style=flat-square" alt="Notices"></picture> | Schedule messages from Windows appear with correct umlauts |
 
 </details>
 

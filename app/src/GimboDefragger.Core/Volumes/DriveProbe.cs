@@ -107,7 +107,9 @@ public static unsafe class DriveProbe
     private static int DiskNumber(SafeFileHandle vol)
     {
         byte* buf = stackalloc byte[256];
-        if (!Native.DeviceIoControl(vol, Native.IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, null, 0, buf, 256, out _, IntPtr.Zero)) return -1;
+        // über mehrere Platten verteilte Volumes: die erste Platte zählt (MORE_DATA liefert sie trotzdem)
+        if (!Native.DeviceIoControl(vol, Native.IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, null, 0, buf, 256, out _, IntPtr.Zero)
+            && Marshal.GetLastWin32Error() != Native.ERROR_MORE_DATA) return -1;
         int count = *(int*)buf;
         return count >= 1 ? *(int*)(buf + 8) : -1;
     }

@@ -120,17 +120,7 @@ public static class HealthProbe
 
         try
         {
-            using var smart = new ManagementObjectSearcher(@"root\WMI", "SELECT InstanceName, PredictFailure FROM MSStorageDriver_FailurePredictStatus");
-            smart.Options.Timeout = TimeSpan.FromSeconds(10);
-            foreach (ManagementObject o in smart.Get())
-            {
-                using (o)
-                {
-                    // Instanzname enthält die Laufwerksnummer nicht verlässlich; nur bei einem einzigen Eintrag oder passendem Index zuordnen
-                    if (o["PredictFailure"] is bool p && p && ((o["InstanceName"] as string)?.EndsWith("_" + diskNumber, StringComparison.Ordinal) ?? false))
-                        predict = true;
-                }
-            }
+            predict = SmartReader.PredictFailure(diskNumber) == true;
         }
         catch
         {
@@ -147,16 +137,6 @@ public static class HealthProbe
         {
             state = Worse(state, HealthState.Warning);
             notes.Add(L.T($"Nicht korrigierbare Fehler: {readUnc ?? 0} beim Lesen, {writeUnc ?? 0} beim Schreiben.", $"Uncorrectable errors: {readUnc ?? 0} reading, {writeUnc ?? 0} writing."));
-        }
-        if (wear is >= 90)
-        {
-            state = Worse(state, HealthState.Warning);
-            notes.Add(L.T($"Verschleiß {wear} %.", $"Wear {wear} %."));
-        }
-        if (temp is >= 60)
-        {
-            state = Worse(state, HealthState.Warning);
-            notes.Add(L.T($"Sehr warm: {temp} °C.", $"Very warm: {temp} °C."));
         }
         // Direkt von der Platte: ATA-Attribute oder NVMe-Health-Protokoll (genauer als die Windows-Zähler)
         var attrs = new List<SmartAttribute>();
@@ -208,6 +188,17 @@ public static class HealthProbe
                 notes.Add(L.T("Auffällig: ", "Attention: ") + string.Join(", ", attrs.Where(a => a.Status == SmartStatus.Warn).Select(a => $"{a.Name} {a.RawText}")));
             }
             else if (state == HealthState.Unknown) state = HealthState.Good;
+        }
+        // erst nach dem Zusammenführen prüfen: Verschleiß und Temperatur kommen oft nur aus SMART/NVMe
+        if (wear is >= 90)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T($"Verschleiß {wear} %.", $"Wear {wear} %."));
+        }
+        if (temp is >= 60)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T($"Sehr warm: {temp} °C.", $"Very warm: {temp} °C."));
         }
         if (state == HealthState.Unknown && (temp != null || hours != null)) state = HealthState.Good;
 

@@ -22,6 +22,8 @@ internal sealed class MftRecord
     public ushort Sequence;
     public bool IsDirectory;
     public long BaseIndex;
+    /// <summary>Erweiterungsdatensatz einer anderen Datei (Verweis auf den Basisdatensatz ≠ 0, auch für die MFT selbst mit Index 0).</summary>
+    public bool IsExtension;
     public string? Name;
     public byte NameSpace = 255;
     public long ParentRef;
@@ -30,6 +32,9 @@ internal sealed class MftRecord
     public long ResidentDataSize = -1;
     public bool HasAttributeList;
     public List<(uint Type, long Segment, long StartVcn)>? AttributeList;
+    /// <summary>Nicht-residente Attributliste (sehr zersplitterte Dateien, etwa die MFT selbst): Lage und Größe.</summary>
+    public List<Extent>? AttributeListRuns;
+    public long AttributeListSize;
     public List<MftStream> Streams = new();
 }
 
@@ -65,18 +70,46 @@ internal static class MftParser
         return true;
     }
 
+    /// <summary>
+    /// Schnelle Vorprüfung ohne Auswertung: lohnt sich der Datensatz? Kleine Dateien, die ganz in der MFT liegen, braucht
+    /// die Analyse nicht (das sind meist die meisten), Ordner, Erweiterungen und Dateien mit Lauflisten schon.
+    /// </summary>
+    public static bool Interesting(ReadOnlySpan<byte> rec, long index)
+    {
+        if (rec.Length < 48) return false;
+        ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(rec[0x16..]);
+        if ((flags & 1) == 0) return false;
+        if ((flags & 2) != 0 || index < 24) return true;
+        if (BinaryPrimitives.ReadUInt64LittleEndian(rec[0x20..]) != 0) return true;
+        int used = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(rec[0x18..]), (uint)rec.Length);
+        int limit = used > 0 ? used : rec.Length;
+        int pos = BinaryPrimitives.ReadUInt16LittleEndian(rec[0x14..]);
+        for (int guard = 0; pos + 16 <= limit && guard < 512; guard++)
+        {
+            uint type = BinaryPrimitives.ReadUInt32LittleEndian(rec[pos..]);
+            if (type == AttrEnd) break;
+            uint len = BinaryPrimitives.ReadUInt32LittleEndian(rec[(pos + 4)..]);
+            if (len < 16 || len > (uint)(limit - pos)) return true; // ungewöhnlich: lieber genau auswerten
+            if (rec[pos + 8] != 0 || type == AttrAttributeList) return true;
+            pos += (int)len;
+        }
+        return false;
+    }
+
     /// <summary>Wertet einen (bereits korrigierten) Datensatz aus; null, wenn er nicht benutzt wird oder ungültig ist.</summary>
     public static MftRecord? Parse(ReadOnlySpan<byte> rec, long index)
     {
         if (rec.Length < 48) return null;
         ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(rec[0x16..]);
         if ((flags & 1) == 0) return null;
+        ulong baseRef = BinaryPrimitives.ReadUInt64LittleEndian(rec[0x20..]);
         var r = new MftRecord
         {
             Index = index,
             Sequence = BinaryPrimitives.ReadUInt16LittleEndian(rec[0x10..]),
             IsDirectory = (flags & 2) != 0,
-            BaseIndex = (long)(BinaryPrimitives.ReadUInt64LittleEndian(rec[0x20..]) & 0xFFFFFFFFFFFF),
+            BaseIndex = (long)(baseRef & 0xFFFFFFFFFFFF),
+            IsExtension = baseRef != 0,
         };
         int used = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec[0x18..]);
         int limit = Math.Min(rec.Length, used > 0 ? used : rec.Length);
@@ -86,11 +119,11 @@ internal static class MftParser
         {
             uint type = BinaryPrimitives.ReadUInt32LittleEndian(rec[pos..]);
             if (type == AttrEnd) break;
-            int len = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec[(pos + 4)..]);
-            if (len < 16 || pos + len > limit) break;
-            var a = rec.Slice(pos, len);
+            uint len = BinaryPrimitives.ReadUInt32LittleEndian(rec[(pos + 4)..]);
+            if (len < 16 || len > (uint)(limit - pos)) break;
+            var a = rec.Slice(pos, (int)len);
             ParseAttribute(a, type, r);
-            pos += len;
+            pos += (int)len;
         }
         return r;
     }
@@ -108,9 +141,11 @@ internal static class MftParser
         if (!nonResident)
         {
             if (a.Length < 24) return;
-            int vlen = (int)BinaryPrimitives.ReadUInt32LittleEndian(a[16..]);
+            uint vlen32 = BinaryPrimitives.ReadUInt32LittleEndian(a[16..]);
             int vofs = BinaryPrimitives.ReadUInt16LittleEndian(a[20..]);
-            if (vofs + vlen > a.Length) return;
+            // Länge als vorzeichenlos prüfen: ein beschädigter Wert ≥ 2^31 darf nicht negativ durchrutschen
+            if (vofs > a.Length || vlen32 > (uint)(a.Length - vofs)) return;
+            int vlen = (int)vlen32;
             var v = a.Slice(vofs, vlen);
             switch (type)
             {
@@ -144,8 +179,18 @@ internal static class MftParser
             return;
         }
 
-        if (type == AttrAttributeList) { r.HasAttributeList = true; return; }
         if (a.Length < 64) return;
+        if (type == AttrAttributeList)
+        {
+            r.HasAttributeList = true;
+            int listRunOfs = BinaryPrimitives.ReadUInt16LittleEndian(a[32..]);
+            if (BinaryPrimitives.ReadInt64LittleEndian(a[16..]) == 0 && listRunOfs < a.Length)
+            {
+                r.AttributeListRuns = DecodeRuns(a[listRunOfs..], 0);
+                r.AttributeListSize = BinaryPrimitives.ReadInt64LittleEndian(a[48..]);
+            }
+            return;
+        }
         var s = new MftStream
         {
             Type = type,

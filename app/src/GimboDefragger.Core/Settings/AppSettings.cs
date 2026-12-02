@@ -198,28 +198,57 @@ public sealed class AppSettings
 
     private static string Target => OverridePath ?? FilePath;
 
+    /// <summary>Die Datei war da, ließ sich aber nicht lesen (auch die Sicherung nicht): dann nichts an Windows-Aufgaben ändern.</summary>
+    [JsonIgnore]
+    public bool LoadFailed { get; private set; }
+
     public static AppSettings Load()
     {
-        try
+        foreach (var file in new[] { Target, Target + ".bak" })
         {
-            if (File.Exists(Target))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Target), Json) ?? new AppSettings();
+            try
+            {
+                if (File.Exists(file) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json) is { } s)
+                {
+                    s.Normalize();
+                    return s;
+                }
+            }
+            catch
+            {
+                // kaputte Datei: die Sicherung versuchen
+            }
         }
-        catch
-        {
-            // kaputte Datei: Standardwerte
-        }
-        return new AppSettings();
+        return new AppSettings { LoadFailed = File.Exists(Target) };
+    }
+
+    /// <summary>Unsinnige Werte (Handeingabe, alte Versionen) auf einen gültigen Bereich bringen.</summary>
+    public void Normalize()
+    {
+        LargeFileMb = Math.Clamp(LargeFileMb, 1, 1024 * 1024);
+        ColdDays = Math.Clamp(ColdDays, 1, 3650);
+        SsdMinFragments = Math.Clamp(SsdMinFragments, 2, 100_000);
+        ConsolidateMoveMaxMb = Math.Clamp(ConsolidateMoveMaxMb, 1, 1024 * 1024);
+        IdleMinutes = Math.Clamp(IdleMinutes, 1, 24 * 60);
+        ReportRunDays = Math.Clamp(ReportRunDays, 1, 3650);
+        ScheduleMonthDay = Math.Clamp(ScheduleMonthDay, 1, 28);
+        BlockSize = Math.Clamp(BlockSize, 4, 32);
+        if (double.IsNaN(AutoMinFragmentation) || AutoMinFragmentation < 0) AutoMinFragmentation = 0;
+        if (AutoMinFragmentation > 100) AutoMinFragmentation = 100;
     }
 
     public void Save()
     {
+        Normalize();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
             string tmp = Target + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            // letzte gute Fassung als Sicherung behalten
+            if (File.Exists(Target)) File.Copy(Target, Target + ".bak", true);
             File.Move(tmp, Target, true);
+            LoadFailed = false;
         }
         catch
         {

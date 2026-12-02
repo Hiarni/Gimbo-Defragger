@@ -55,8 +55,17 @@ public static partial class ReportFiles
     public static List<ReportFile> List(string folder)
     {
         var list = new List<ReportFile>();
-        if (!Directory.Exists(folder)) return list;
-        foreach (var file in Directory.EnumerateFiles(folder, "*.html"))
+        IEnumerable<string> files;
+        try
+        {
+            if (!Directory.Exists(folder)) return list;
+            files = Directory.GetFiles(folder, "*.html");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return list; // Ordner gerade nicht erreichbar (Netzlaufwerk, Rechte)
+        }
+        foreach (var file in files)
         {
             try
             {

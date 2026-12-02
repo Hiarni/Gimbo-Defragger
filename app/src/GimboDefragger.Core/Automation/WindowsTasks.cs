@@ -69,17 +69,29 @@ public static class WindowsTasks
     {
         try
         {
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
             var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                // schtasks schreibt in der Konsolen-Codepage (sonst kaputte Umlaute, „Nächste Laufzeit“ wird nicht erkannt)
+                StandardOutputEncoding = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
+                StandardErrorEncoding = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
             };
             using var p = Process.Start(psi)!;
-            output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-            p.WaitForExit(15000);
-            return p.HasExited ? p.ExitCode : -1;
+            // beide Ausgaben gleichzeitig lesen und die Zeitgrenze wirklich einhalten (hängt schtasks, nicht ewig warten)
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(15000))
+            {
+                try { p.Kill(); } catch { }
+                output = "schtasks: Zeitüberschreitung";
+                return -1;
+            }
+            output = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
+            return p.ExitCode;
         }
         catch (Exception ex)
         {
@@ -155,7 +167,7 @@ public static class WindowsTasks
                 <Hidden>false</Hidden>
                 <RunOnlyIfIdle>false</RunOnlyIfIdle>
                 <WakeToRun>false</WakeToRun>
-                <ExecutionTimeLimit>PT12H</ExecutionTimeLimit>
+                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
                 <Priority>7</Priority>
               </Settings>
             """ + Action(exe, "--auto");

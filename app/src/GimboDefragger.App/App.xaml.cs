@@ -37,6 +37,8 @@ public partial class App
     private Notifier? _notifier;
     private SingleInstance? _single;
     private bool _startedAuto;
+    /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
+    private bool _autoPending;
     private bool _windowShown;
     private bool _exiting;
     private AppRelease? _release;
@@ -82,6 +84,9 @@ public partial class App
         CultureInfo.DefaultThreadCurrentUICulture = L.Culture;
         Thread.CurrentThread.CurrentCulture = L.Culture;
         Thread.CurrentThread.CurrentUICulture = L.Culture;
+        // Bindungen in WPF nutzen sonst en-US: „2,5“ würde als Eingabe abgelehnt
+        FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
+            new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(L.Culture.IetfLanguageTag)));
 
         DispatcherUnhandledException += (_, ex) =>
         {
@@ -176,7 +181,7 @@ public partial class App
         _win.Activate();
     }
 
-    public void ExitApp()
+    public async void ExitApp()
     {
         if (_exiting) return;
         if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && ScreenshotFolder == null)
@@ -186,7 +191,7 @@ public partial class App
                 return;
         }
         _exiting = true;
-        _vm?.StopAll();
+        await StopRunsAsync();
         _win?.SavePlacement();
         _settings.Save();
         _tray?.Dispose();
@@ -197,17 +202,30 @@ public partial class App
         Shutdown();
     }
 
-    private void Restart(string[] extra)
+    /// <summary>Alle Läufe anhalten und höchstens einige Sekunden warten, bis sie sauber beendet und im Verlauf stehen.</summary>
+    private async Task StopRunsAsync()
+    {
+        if (_vm == null) return;
+        _vm.StopAll();
+        for (int i = 0; i < 100 && _vm.Drives.Any(d => d.IsWorking); i++)
+            await Task.Delay(100);
+    }
+
+    private async void Restart(string[] extra)
     {
         try
         {
             var exe = ExePath;
-            if (exe.Length == 0) return;
-            var args = string.Join(" ", extra.Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
+            if (exe.Length == 0 || _exiting) return;
+            if (_vm != null && _vm.Drives.Any(d => d.IsRunning)
+                && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
+                                   "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
+                return;
+            _exiting = true;
+            await StopRunsAsync();
+            var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
             _settings.Save();
             Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
-            _vm?.StopAll();
-            _exiting = true;
             _tray?.Dispose();
             if (_win != null) _win.ReallyClose = true;
             _win?.Close();
@@ -216,7 +234,27 @@ public partial class App
         }
         catch (Exception ex)
         {
+            _exiting = false;
             Dialog.Info(ex.Message, DialogKind.Warning);
+        }
+    }
+
+    /// <summary>Abmelden oder Herunterfahren: Läufe anhalten und Einstellungen sichern, ohne Rückfrage.</summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        _exiting = true;
+        try
+        {
+            _vm?.StopAll();
+            _win?.SavePlacement();
+            _settings.Save();
+            if (_win != null) _win.ReallyClose = true;
+            _tray?.Dispose();
+        }
+        catch
+        {
+            // Windows wartet nicht lange; nichts darf das Abmelden aufhalten
         }
     }
 
@@ -246,6 +284,7 @@ public partial class App
     {
         if (_tray != null) _tray.Visible = _settings.TrayIcon;
         if (_vm?.Demo == true) return;
+        if (_settings.LoadFailed) return; // Einstellungen unlesbar: Autostart nicht versehentlich entfernen
         var err = WindowsTasks.SetAutostart(_settings.StartWithWindows, _settings.StartMinimized && _settings.TrayIcon, ExePath);
         if (err != null) ShowNotice(new Notice(NoticeKind.Warning, L.T("Autostart", "Autostart"), err));
     }
@@ -285,17 +324,26 @@ public partial class App
     {
         if (_vm == null) return;
         // warten, bis die Laufwerke eingelesen sind
-        for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing || (d.Supported && d.Model == null && d.State != DriveState.Failed)); i++)
-            await Task.Delay(500);
+        _autoPending = true;
+        try
+        {
+            for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing || (d.Supported && !d.Blocked && d.Model == null && d.State != DriveState.Failed)); i++)
+                await Task.Delay(500);
+        }
+        finally
+        {
+            _autoPending = false;
+        }
         await _vm.RunAutomaticAsync("schedule");
     }
 
-    private void OnBatchFinished(bool automatic)
+    private void OnBatchFinished(BatchOutcome outcome)
     {
         if (_vm == null || _exiting) return;
-        bool anyDone = _vm.Drives.Any(d => d.State == DriveState.Done);
+        bool automatic = outcome.Automatic;
         var action = _settings.After;
-        if (_vm.Demo || !anyDone) action = AfterRunAction.Nothing;
+        // nur wenn dieser Durchgang wirklich etwas erledigt hat (nicht nach Stopp oder „nichts zu tun“)
+        if (_vm.Demo || outcome.Completed == 0) action = AfterRunAction.Nothing;
         switch (action)
         {
             case AfterRunAction.CloseApp:
@@ -335,11 +383,13 @@ public partial class App
         try
         {
             using var http = AppUpdate.CreateClient();
-            var found = await AppUpdate.CheckGitHubAsync(http);
+            // Vorabversionen (Alpha/Beta) nur anbieten, solange selbst eine Vorabversion läuft
+            int stage = AppUpdate.ParseStage(MainViewModel.AppVersion);
+            var found = await AppUpdate.CheckGitHubAsync(http, includePrerelease: stage < AppUpdate.Final);
             _settings.LastUpdateCheck = DateTime.Now;
             _settings.Save();
             var current = AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0));
-            _release = AppUpdate.NewerThan(current, found);
+            _release = AppUpdate.NewerThan(current, stage, found);
             if (InstalledByWinget && _release != null)
             {
                 // winget-Installation: angeboten wird nur, was winget schon kennt. Ein neueres Release, das Microsoft noch prüft, wird nur genannt.
@@ -369,7 +419,8 @@ public partial class App
                 ? L.T($"Neue Version {_release.VersionText} verfügbar (winget).", $"New version {_release.VersionText} available (winget).")
                 : L.T($"Neue Version {_release.VersionText} verfügbar.", $"New version {_release.VersionText} available.");
             bool canWrite = InstalledByWinget || AppUpdate.CanWrite(ExePath);
-            if (_settings.AutoUpdate && canWrite && !InstalledByWinget && !_vm.AnyRunning && !manual)
+            if (_settings.AutoUpdate && canWrite && !InstalledByWinget && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
+                && !_autoPending && !_vm.Drives.Any(d => d.IsWorking))
             {
                 await InstallUpdateAsync();
                 return;

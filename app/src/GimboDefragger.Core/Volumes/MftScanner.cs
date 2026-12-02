@@ -59,8 +59,13 @@ internal sealed unsafe class MftScanner
                 {
                     long index = vOfs / _recSize + i;
                     var span = new Span<byte>(buf + (long)i * _recSize, _recSize);
-                    if (!MftParser.ApplyFixup(span)) continue;
-                    var r = MftParser.Parse(span, index);
+                    if (!MftParser.ApplyFixup(span) || !MftParser.Interesting(span, index)) continue;
+                    MftRecord? r;
+                    try { r = MftParser.Parse(span, index); }
+                    catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException)
+                    {
+                        continue; // ein beschädigter Datensatz darf nicht die ganze Analyse kippen
+                    }
                     if (r == null) continue;
                     Collect(partials, r);
                 }
@@ -75,7 +80,7 @@ internal sealed unsafe class MftScanner
 
     private static void Collect(Dictionary<long, Partial> partials, MftRecord r)
     {
-        if (r.BaseIndex != 0 && r.BaseIndex != r.Index)
+        if (r.IsExtension && r.BaseIndex != r.Index)
         {
             if (r.Streams.Count == 0 && r.Name == null) return;
             if (!partials.TryGetValue(r.BaseIndex, out var p)) partials[r.BaseIndex] = p = new Partial();
@@ -233,8 +238,9 @@ internal sealed unsafe class MftScanner
             if (!MftParser.ApplyFixup(span)) throw new InvalidDataException($"MFT-Datensatz {index} ist ungültig");
             var r = MftParser.Parse(span, index) ?? throw new InvalidDataException($"MFT-Datensatz {index} ist leer");
             var segs = r.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0).ToList();
-            if (r.AttributeList != null)
-                foreach (var (type, seg, _) in r.AttributeList)
+            var attrList = AttributeListOf(r);
+            if (attrList != null)
+                foreach (var (type, seg, _) in attrList)
                 {
                     if (type != MftParser.AttrData || seg == index) continue;
                     ReadVirtual(mftRuns, seg * _recSize, rb, _recSize, allowPartialCluster: true);
@@ -264,9 +270,10 @@ internal sealed unsafe class MftScanner
             var r0 = MftParser.Parse(span, 0) ?? throw new InvalidDataException("MFT-Datensatz 0 ist leer");
             var segs = r0.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0).ToList();
             var runs = segs.OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
-            if (r0.AttributeList != null)
+            var attrList = AttributeListOf(r0);
+            if (attrList != null)
             {
-                foreach (var (type, seg, _) in r0.AttributeList)
+                foreach (var (type, seg, _) in attrList)
                 {
                     if (type != MftParser.AttrData || seg == 0) continue;
                     byte* rb = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(_recSize, (int)_clusterSize), 4096);
@@ -286,6 +293,38 @@ internal sealed unsafe class MftScanner
             return runs;
         }
         finally { NativeMemory.AlignedFree(buf); }
+    }
+
+    /// <summary>Attributliste eines Datensatzes; liegt sie außerhalb (nicht-resident), wird sie vom Laufwerk gelesen.</summary>
+    private List<(uint Type, long Segment, long StartVcn)>? AttributeListOf(MftRecord r)
+    {
+        if (r.AttributeList != null) return r.AttributeList;
+        if (r.AttributeListRuns is not { Count: > 0 } runs || r.AttributeListSize <= 0 || r.AttributeListSize > 64L * 1024 * 1024) return null;
+        long clusters = runs.Where(e => !e.IsVirtual).Sum(e => e.Length);
+        long bytes = clusters * _clusterSize;
+        if (bytes < r.AttributeListSize) return null;
+        var data = new byte[r.AttributeListSize];
+        byte* buf = (byte*)NativeMemory.AlignedAlloc((nuint)_clusterSize, 4096);
+        try
+        {
+            long pos = 0;
+            foreach (var e in runs)
+            {
+                for (long c = 0; c < e.Length && pos < data.Length; c++)
+                {
+                    int take = (int)Math.Min(_clusterSize, data.Length - pos);
+                    if (e.IsVirtual) new Span<byte>(data, (int)pos, take).Clear();
+                    else
+                    {
+                        _vol.ReadRaw((e.Lcn + c) * _clusterSize, buf, (int)_clusterSize);
+                        new ReadOnlySpan<byte>(buf, take).CopyTo(data.AsSpan((int)pos, take));
+                    }
+                    pos += take;
+                }
+            }
+        }
+        finally { NativeMemory.AlignedFree(buf); }
+        return MftParser.ParseAttributeList(data);
     }
 
     /// <summary>Liest einen Bereich der MFT über ihre Lage auf dem Laufwerk (die MFT kann selbst fragmentiert sein).</summary>

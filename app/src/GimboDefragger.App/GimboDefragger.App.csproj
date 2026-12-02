@@ -13,7 +13,7 @@
     <AssemblyName>GimboDefragger</AssemblyName>
     <RootNamespace>GimboDefragger.App</RootNamespace>
     <Version>0.9.1</Version>
-    <InformationalVersion>0.9.1-alpha</InformationalVersion>
+    <InformationalVersion>0.9.1-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Gimbo Defragger</Product>
     <AssemblyTitle>Gimbo Defragger</AssemblyTitle>

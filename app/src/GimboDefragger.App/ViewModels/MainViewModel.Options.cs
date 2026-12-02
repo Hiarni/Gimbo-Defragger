@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
 
     public string VersionText => "Version " + AppVersion;
 
-    /// <summary>"0.9.0-alpha" (aus der InformationalVersion, ohne Commit-Kennung).</summary>
+    /// <summary>"0.9.1-beta" (aus der InformationalVersion, ohne Commit-Kennung).</summary>
     public static string AppVersion =>
         (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?").Split('+')[0];
 

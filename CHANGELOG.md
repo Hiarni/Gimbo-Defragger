@@ -12,8 +12,12 @@
 
 </div>
 
-## 0.9.1-alpha
+## 0.9.1-beta
 
+- Erste Beta: das ganze Programm gründlich durchgeprüft, 30 Fehler behoben
+- Optimieren plant auf Laufwerken mit sehr vielen Dateien um ein Vielfaches schneller (Lücken schließen: Rechenzeit von Minuten auf Sekundenbruchteile)
+- Große Dateien, für die keine passende Lücke frei ist, werden in wenige große Stücke zusammengelegt statt übersprungen
+- Schnellere Analyse: kleine Dateien, die ganz in der MFT liegen, werden beim Einlesen gleich übersprungen; versteckt im Infobereich rechnet und zeichnet Gimbo deutlich weniger
 - Neue Seite „Berichte“ in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht und Laufbericht für einen Zeitraum (heute bis alle Läufe)
 - Gespeicherte Berichte in einer Liste: öffnen, im Ordner zeigen oder in den Papierkorb legen, Speicherort frei wählbar
 - Auf Wunsch nach jedem Lauf automatisch einen Bericht je Laufwerk speichern, auch bei Zeitplan und Leerlauf
@@ -21,14 +25,42 @@
 - Eigenes Symbol im Infobereich, in Windows-Benachrichtigungen und Hinweisfenstern: die Kachel mit den Kästchen aus dem Icon, gut erkennbar und nicht mit anderen Gimbo-Programmen zu verwechseln
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
 | Bereich | Was jetzt besser ist |
 |:--|:--|
+| <picture><img src="https://img.shields.io/badge/Analyse-10B981?style=flat-square" alt="Analyse"></picture> | Erweiterungsdatensätze der MFT selbst wurden als eigene Dateien gelesen, die Karte zeigte dadurch falsche Teile |
+| <picture><img src="https://img.shields.io/badge/Analyse-10B981?style=flat-square" alt="Analyse"></picture> | Sehr zersplitterte Dateien mit ausgelagerter Attributliste werden jetzt vollständig erfasst |
+| <picture><img src="https://img.shields.io/badge/Analyse-10B981?style=flat-square" alt="Analyse"></picture> | Ein beschädigter MFT-Datensatz bricht die Analyse nicht mehr ab, er wird übersprungen |
+| <picture><img src="https://img.shields.io/badge/Analyse-10B981?style=flat-square" alt="Analyse"></picture> | Ist das direkte Lesen gesperrt, wechselt die Analyse bei jedem Fehler auf das Einlesen über die Ordner |
+| <picture><img src="https://img.shields.io/badge/Analyse-10B981?style=flat-square" alt="Analyse"></picture> | Hardlinks werden beim Einlesen über die Ordner nur noch einmal gezählt |
+| <picture><img src="https://img.shields.io/badge/Defragmentierung-3B82F6?style=flat-square" alt="Defragmentierung"></picture> | Verschlüsselte Dateien (EFS) lassen sich verschieben; eine nicht verschiebbare Datei sperrt nicht mehr den freien Platz dahinter |
+| <picture><img src="https://img.shields.io/badge/Defragmentierung-3B82F6?style=flat-square" alt="Defragmentierung"></picture> | Ordner auf FAT- und exFAT-Laufwerken werden nicht mehr angefasst |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-EF4444?style=flat-square" alt="Gesundheit"></picture> | Die SMART-Ausfallvorhersage wird jetzt sicher der richtigen Platte zugeordnet |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-EF4444?style=flat-square" alt="Gesundheit"></picture> | Verschleiß ab 90 % und Temperatur aus SMART oder NVMe lösen die Warnung jetzt auch aus, eine voll verbrauchte SSD zeigt nicht mehr „gut“ |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Die Aktion „Danach“ (Ruhezustand, Herunterfahren …) läuft nur noch, wenn wirklich etwas erledigt wurde, nicht nach Stopp oder „nichts zu tun“ |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Ein Durchgang endet nicht mehr zu früh oder doppelt, wenn ein Laufwerk zwischendurch neu eingelesen wird |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | „Jetzt pflegen“ und „Alle Laufwerke pflegen“ im Infobereich pausieren nicht mehr sofort, weil der PC benutzt wird |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Der PC schläft während eines Laufs nicht mehr ein |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Die geplante Aufgabe beendet Gimbo nicht mehr nach 12 Stunden |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Zeitplan mit gesperrtem Laufwerk (Xbox) wartet nicht mehr 5 Minuten, und ein unsichtbarer Start beendet sich auch, wenn nichts zu tun ist |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Nach einem Stopp setzen Akku- und Benutzungspause beim nächsten Lauf wieder richtig ein; von Hand pausierte Läufe bleiben pausiert |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Optimieren und die anderen Knöpfe bleiben nutzbar, während auf einer anderen Platte schon ein Lauf läuft |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Beenden, Neustart und Abmelden halten Läufe sauber an und tragen sie in den Verlauf ein; Neustart fragt vorher |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Boot-Optimierung und ein anderer Lauf auf C: kommen sich nicht mehr in die Quere |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein gesperrtes Laufwerk bleibt nicht mehr dauerhaft bei „Analyse“ hängen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Alle Schalter und Felder der Einstellungen werden sofort gespeichert, unsinnige Werte werden begrenzt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Eine beschädigte Einstellungsdatei wird aus der Sicherung gelesen und entfernt nicht mehr den Autostart |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Dezimalzahlen mit Komma (z. B. 2,5 %) werden angenommen |
+| <picture><img src="https://img.shields.io/badge/Update-E5A00D?style=flat-square" alt="Update"></picture> | Updates kennen Alpha, Beta und fertige Versionen; Vorabversionen werden nur angeboten, solange selbst eine läuft |
+| <picture><img src="https://img.shields.io/badge/Update-E5A00D?style=flat-square" alt="Update"></picture> | Ein Auto-Update startet nie mitten in einen geplanten Lauf hinein |
+| <picture><img src="https://img.shields.io/badge/Berichte-EC4899?style=flat-square" alt="Berichte"></picture> | Zwei Berichte in derselben Sekunde überschreiben sich nicht mehr, ein nicht erreichbarer Berichtsordner wird gemeldet |
 | <picture><img src="https://img.shields.io/badge/Verlauf-8B5CF6?style=flat-square" alt="Verlauf"></picture> | Boot-Optimierung, Lücken schließen und MFT zusammenfügen stehen im Verlauf jetzt mit ihrem Namen statt als „Analyse“ |
 | <picture><img src="https://img.shields.io/badge/Hinweise-F59E0B?style=flat-square" alt="Hinweise"></picture> | Zeitangaben wie „1 min 26 s“ werden nicht mehr zwischen Zahl und Einheit umbrochen |
+| <picture><img src="https://img.shields.io/badge/Hinweise-F59E0B?style=flat-square" alt="Hinweise"></picture> | Die Meldung beim Herunterfahren nennt jetzt Gimbo Defragger |
+| <picture><img src="https://img.shields.io/badge/Hinweise-F59E0B?style=flat-square" alt="Hinweise"></picture> | Zeitplan-Meldungen von Windows erscheinen mit richtigen Umlauten |
 
 </details>
 

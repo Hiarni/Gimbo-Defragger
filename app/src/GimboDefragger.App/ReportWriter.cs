@@ -47,9 +47,23 @@ public static class ReportWriter
     private static string Save(string folder, string name, string html)
     {
         Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, ReportFiles.SafeName(name) + ".html");
-        File.WriteAllText(file, html, new UTF8Encoding(false));
-        return file;
+        string stem = Path.Combine(folder, ReportFiles.SafeName(name));
+        // zwei Berichte in derselben Sekunde: nicht überschreiben, sondern durchnummerieren
+        for (int n = 1; ; n++)
+        {
+            string file = n == 1 ? stem + ".html" : $"{stem} ({n}).html";
+            try
+            {
+                using var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write);
+                using var w = new StreamWriter(fs, new UTF8Encoding(false));
+                w.Write(html);
+                return file;
+            }
+            catch (IOException) when (File.Exists(file) && n < 100)
+            {
+                // belegt: nächste Nummer
+            }
+        }
     }
 
     // ================= Laufwerk =================

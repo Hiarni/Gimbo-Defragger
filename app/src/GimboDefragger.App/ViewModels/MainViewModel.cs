@@ -32,15 +32,26 @@ public sealed record FragmentedRow(string Name, string Folder, int Fragments, st
 
 public sealed record HealthRow(string Label, string Value, UiTone Tone = UiTone.Neutral, string Tip = "");
 
+/// <summary>Ergebnis eines Durchgangs: automatisch gestartet (Zeitplan/Leerlauf) und wie viele Läufe wirklich fertig wurden.</summary>
+public sealed record BatchOutcome(bool Automatic, int Completed);
+
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly DispatcherTimer _tick;
     private readonly Dictionary<int, SemaphoreSlim> _diskGates = new();
     private int _cells = 4000;
     private int _tickCount;
-    private bool _batchActive;
+    // Durchgang: offene Läufe werden gezählt; erst bei 0 ist er fertig (auch wenn ein Laufwerk zwischendurch neu einliest)
+    private int _outstanding;
+    private int _preparing;
+    private bool _batchAutomatic;
+    private bool _batchActive => _outstanding > 0;
     private int _batchTotal, _batchDone;
     private readonly List<(DriveViewModel Drive, RunReport? Report)> _batchResults = new();
+    /// <summary>Laufwerke, die gerade automatisch (Zeitplan/Leerlauf) gepflegt werden.</summary>
+    private readonly HashSet<DriveViewModel> _autoJobs = new();
+    /// <summary>Von der Automatik pausiert (PC in Benutzung bzw. Akku); nur diese werden wieder fortgesetzt.</summary>
+    private readonly HashSet<DriveViewModel> _autoPausedDrives = new(), _batteryPausedDrives = new();
     private bool _autoPaused;
 
     public MainViewModel(AppSettings settings, bool demo)
@@ -82,7 +93,7 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action<string>? NavigateRequested;
 
     /// <summary>Alle Läufe eines Durchgangs sind fertig (für "danach" und Beenden nach Automatik).</summary>
-    public event Action<bool>? BatchFinished;
+    public event Action<BatchOutcome>? BatchFinished;
 
     [ObservableProperty] private DriveViewModel? _selected;
     [ObservableProperty]
@@ -135,7 +146,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public int RunningCount => Drives.Count(d => d.IsWorking && d.State != DriveState.Analyzing);
 
-    public bool AnyRunning => Drives.Any(d => d.IsRunning || d.State == DriveState.Queued);
+    /// <summary>Ein Durchgang läuft oder wird vorbereitet (auch während ein Laufwerk dafür neu eingelesen wird).</summary>
+    public bool AnyRunning => _outstanding > 0 || _preparing > 0 || Drives.Any(d => d.IsRunning || d.State == DriveState.Queued);
 
     public bool AnyPaused => Drives.Any(d => d.State == DriveState.Paused);
 
@@ -512,14 +524,21 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ================= Takt =================
 
+    /// <summary>Hauptfenster sichtbar; versteckt wird weniger oft neu gerechnet.</summary>
+    public bool WindowVisible { get; set; } = true;
+
     private void Tick()
     {
         _tickCount++;
         foreach (var d in Drives) if (d.IsRunning) d.Poll();
         if (_tickCount % 4 == 0)
         {
-            if (Selected?.IsRunning == true) RefreshStats(full: false);
-            foreach (var d in Drives) if (d.IsRunning && d != Selected) d.RefreshStats();
+            // Fenster versteckt (Infobereich): Statistik nur alle 10 s statt jede Sekunde neu rechnen
+            if (WindowVisible || _tickCount % 40 == 0)
+            {
+                if (Selected?.IsRunning == true) RefreshStats(full: false);
+                foreach (var d in Drives) if (d.IsRunning && d != Selected) d.RefreshStats();
+            }
             OnPropertyChanged(nameof(RunningText));
             OnPropertyChanged(nameof(OverallProgress));
             CheckBattery();
@@ -542,13 +561,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ================= Aktionen =================
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task AnalyzeAsync()
     {
         if (Selected is { } d) await d.AnalyzeAsync(Settings);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task AnalyzeCheckedAsync()
     {
         var list = Drives.Where(d => d.IsChecked && d.Supported).ToList();
@@ -556,10 +575,10 @@ public sealed partial class MainViewModel : ObservableObject
         await Task.WhenAll(list.Select(d => d.AnalyzeAsync(Settings)));
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task OptimizeAsync() => StartBatchAsync(Selected is { } d ? [(d, JobKind.Optimize)] : [], false);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task DefragmentAsync()
     {
         if (Selected is not { } d) return;
@@ -571,15 +590,15 @@ public sealed partial class MainViewModel : ObservableObject
         await StartBatchAsync([(d, JobKind.Defragment)], false);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TrimAsync() => StartBatchAsync(Selected is { } d ? [(d, JobKind.Retrim)] : [], false);
 
     /// <summary>Nur freien Platz zusammenfassen.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ConsolidateAsync() => StartBatchAsync(Selected is { } d ? [(d, JobKind.Consolidate)] : [], false);
 
     /// <summary>Boot-Optimierung: Start-Layout von Windows erneuern und Startdateien in Ladereihenfolge nach vorn.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task BootOptimizeAsync()
     {
         if (Selected is not { } d) return;
@@ -588,18 +607,28 @@ public sealed partial class MainViewModel : ObservableObject
             Dialog.Info(L.T("Die Boot-Optimierung gilt nur für das Windows-Laufwerk.", "Boot optimization only applies to the Windows drive."));
             return;
         }
+        if (d.IsWorking) return;
         if (Settings.RefreshBootLayout && !Demo)
         {
             StatusLine = L.T("Windows erstellt das Start-Layout neu …", "Windows is rebuilding the boot layout …");
+            // solange als „wartet“ markieren, damit kein anderer Lauf auf C: dazwischen startet
+            _preparing++;
+            d.State = DriveState.Queued;
             d.Phase = StatusLine;
-            await SystemTools.RefreshBootLayoutAsync(CancellationToken.None);
+            try { await SystemTools.RefreshBootLayoutAsync(CancellationToken.None); }
+            finally
+            {
+                d.State = DriveState.Idle;
+                d.Phase = "";
+                _preparing--;
+            }
             d.Model = null; // neu einlesen, damit die Startdateien stimmen
         }
         await StartBatchAsync([(d, JobKind.BootOptimize)], false);
     }
 
     /// <summary>MFT zusammenfügen.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task MftOptimizeAsync() => StartBatchAsync(Selected is { } d ? [(d, JobKind.MftOptimize)] : [], false);
 
     private static string MftHint(VolumeModel model)
@@ -610,7 +639,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Ausgewählte Laufwerke pflegen: HDDs optimieren, SSDs TRIM, jeweils was nötig ist.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task MaintainCheckedAsync()
     {
         var list = Drives.Where(d => d.IsChecked && d.Supported && !d.IsWorking).ToList();
@@ -618,21 +647,44 @@ public sealed partial class MainViewModel : ObservableObject
         await MaintainAsync(list, automatic: false, force: true);
     }
 
-    /// <summary>Automatik (Zeitplan, Leerlauf, Infobereich): Laufwerke laut Einstellungen, nur wo nötig.</summary>
+    /// <summary>
+    /// Pflege laut Einstellungen, nur wo nötig. reason "schedule"/"idle" läuft unbeaufsichtigt (pausiert bei Benutzung,
+    /// keine Rückfragen); "manual"/"tray" hat der Nutzer selbst angestoßen und läuft wie ein normaler Lauf.
+    /// </summary>
     public async Task RunAutomaticAsync(string reason)
     {
-        if (!CanWork || AnyRunning) return;
-        AutomaticRun = true;
+        bool unattended = reason is "schedule" or "idle";
+        if (AnyRunning) return;
+        if (!CanWork)
+        {
+            if (unattended) BatchFinished?.Invoke(new BatchOutcome(true, 0));
+            return;
+        }
+        AutomaticRun = unattended;
         Settings.LastAutoRun = DateTime.Now;
         Settings.Save();
-        var list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && !d.Info.Removable).ToList();
-        await MaintainAsync(list, automatic: true, force: false);
-        AutomaticRun = false;
+        try
+        {
+            var list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && !d.Info.Removable).ToList();
+            await MaintainAsync(list, automatic: unattended, force: false);
+        }
+        finally
+        {
+            AutomaticRun = false;
+        }
     }
 
     private async Task MaintainAsync(List<DriveViewModel> list, bool automatic, bool force)
     {
-        foreach (var d in list.Where(d => d.Model == null)) await d.AnalyzeAsync(Settings);
+        _preparing++;
+        try
+        {
+            foreach (var d in list.Where(d => d.Model == null && !d.Blocked)) await d.AnalyzeAsync(Settings);
+        }
+        finally
+        {
+            _preparing--;
+        }
         var jobs = new List<(DriveViewModel, JobKind)>();
         foreach (var d in list)
         {
@@ -645,17 +697,17 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Notify?.Invoke(new Notice(NoticeKind.Done, L.T("Alles in Ordnung", "All fine"),
                 L.T($"{list.Count} {(list.Count == 1 ? "Laufwerk" : "Laufwerke")} geprüft, keine Pflege nötig.", $"{list.Count} {(list.Count == 1 ? "drive" : "drives")} checked, no maintenance needed.")));
-            BatchFinished?.Invoke(automatic);
+            BatchFinished?.Invoke(new BatchOutcome(automatic, 0));
             return;
         }
-        await StartBatchAsync(jobs, automatic);
+        if (!await StartBatchAsync(jobs, automatic)) BatchFinished?.Invoke(new BatchOutcome(automatic, 0));
     }
 
     /// <summary>Startet Läufe; verschiedene Platten gleichzeitig, dieselbe Platte nacheinander.</summary>
-    private async Task StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic)
+    private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic)
     {
         jobs = jobs.Where(j => j.Drive.Supported && !j.Drive.IsWorking).ToList();
-        if (jobs.Count == 0 || !CanWork) return;
+        if (jobs.Count == 0 || !CanWork) return false;
 
         // SMART-Schutz: viel Schreiben auf einem angeschlagenen Laufwerk ist riskant
         if (Settings.CheckHealthFirst && !automatic)
@@ -678,38 +730,55 @@ public sealed partial class MainViewModel : ObservableObject
                     d.ResultText = L.T("Automatik übersprungen: Gesundheitswerte auffällig", "Automatic run skipped: health values look bad");
                 }
         }
-        if (jobs.Count == 0) return;
+        if (jobs.Count == 0) return false;
 
-        bool first = !_batchActive;
-        if (first)
+        if (_outstanding == 0)
         {
-            _batchActive = true;
             _batchTotal = 0;
             _batchDone = 0;
-            _batchResults.Clear();
+            lock (_batchResults) _batchResults.Clear();
+            _batchAutomatic = automatic;
+            Power.KeepAwake(true); // Windows soll während der Läufe nicht einschlafen
         }
+        else
+        {
+            _batchAutomatic &= automatic;
+        }
+        _outstanding += jobs.Count;
         _batchTotal += jobs.Count;
+        if (automatic) foreach (var (d, _) in jobs) _autoJobs.Add(d);
         var tasks = jobs.Select(async j =>
         {
-            var report = await j.Drive.RunAsync(j.Job, Settings, GateFor(j.Drive), automatic);
-            _batchDone++;
-            lock (_batchResults) _batchResults.Add((j.Drive, report));
-            if (j.Drive == Selected) RefreshSelected();
+            RunReport? report = null;
+            try
+            {
+                report = await j.Drive.RunAsync(j.Job, Settings, GateFor(j.Drive), automatic);
+            }
+            finally
+            {
+                _batchDone++;
+                lock (_batchResults) _batchResults.Add((j.Drive, report));
+                _autoJobs.Remove(j.Drive);
+                if (j.Drive == Selected) RefreshSelected();
+                if (--_outstanding == 0) FinishBatch();
+            }
         }).ToList();
         OnPropertyChanged(nameof(AnyRunning));
         await Task.WhenAll(tasks);
-        if (Drives.Any(d => d.IsWorking && d.State != DriveState.Analyzing)) return; // andere Läufe dieses Durchgangs laufen noch
-        _batchActive = false;
-        FinishBatch(automatic);
+        return true;
     }
 
-    private void FinishBatch(bool automatic)
+    private void FinishBatch()
     {
+        bool automatic = _batchAutomatic;
+        Power.KeepAwake(false);
+        ClearAutoPause();
         List<(DriveViewModel Drive, RunReport? Report)> results;
         lock (_batchResults) results = _batchResults.ToList();
-        var done = results.Where(r => r.Report is { Cancelled: false }).ToList();
-        int failed = results.Count(r => r.Report == null || r.Drive.State == DriveState.Failed);
-        int cancelled = results.Count(r => r.Report is { Cancelled: true });
+        var done = results.Where(r => r.Report is { Cancelled: false } && r.Drive.State != DriveState.Failed).ToList();
+        int failed = results.Count(r => r.Drive.State == DriveState.Failed);
+        // ohne Bericht und nicht fehlgeschlagen: in der Warteschlange gestoppt
+        int cancelled = results.Count(r => r.Drive.State != DriveState.Failed && r.Report is null or { Cancelled: true });
         long moved = done.Sum(r => r.Report!.FilesMoved);
         int fine = done.Count(r => r.Report!.Job != JobKind.Retrim && r.Report.FilesMoved == 0);
         string frag = done.Where(r => r.Report!.Job != JobKind.Retrim).Select(r => $"{r.Drive.Letter} {Fmt.Percent(r.Report!.FragmentationBefore, 0)} → {Fmt.Percent(r.Report.FragmentationAfter, 0)}").FirstOrDefault() ?? "";
@@ -723,7 +792,16 @@ public sealed partial class MainViewModel : ObservableObject
         StatusLine = title;
         LoadHistory();
         AutoSaveReports(done.Select(r => r.Drive).Distinct());
-        BatchFinished?.Invoke(automatic);
+        BatchFinished?.Invoke(new BatchOutcome(automatic, done.Count));
+    }
+
+    /// <summary>Pausen der Automatik vergessen (Durchgang zu Ende oder vom Nutzer gestoppt).</summary>
+    private void ClearAutoPause()
+    {
+        _autoPaused = false;
+        _batteryPaused = false;
+        _autoPausedDrives.Clear();
+        _batteryPausedDrives.Clear();
     }
 
     [RelayCommand]
@@ -740,13 +818,14 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (anyActive) d.Pause(); else d.Resume();
         }
-        _autoPaused = false;
+        ClearAutoPause();
     }
 
     [RelayCommand]
     public void StopAll()
     {
         foreach (var d in Drives.Where(d => d.IsWorking)) d.Stop();
+        ClearAutoPause();
     }
 
     [RelayCommand]
@@ -783,13 +862,19 @@ public sealed partial class MainViewModel : ObservableObject
         bool battery = OnBattery();
         if (battery && !_batteryPaused && Drives.Any(d => d.State == DriveState.Running))
         {
-            foreach (var d in Drives.Where(d => d.State == DriveState.Running)) d.Pause();
+            foreach (var d in Drives.Where(d => d.State == DriveState.Running))
+            {
+                d.Pause();
+                _batteryPausedDrives.Add(d);
+            }
             _batteryPaused = true;
             StatusLine = L.T("Akkubetrieb: pausiert", "On battery: paused");
         }
         else if (!battery && _batteryPaused)
         {
-            foreach (var d in Drives.Where(d => d.State == DriveState.Paused)) d.Resume();
+            // nur fortsetzen, was der Akku pausiert hat (nicht, was der Nutzer selbst angehalten hat)
+            foreach (var d in _batteryPausedDrives.Where(d => d.State == DriveState.Paused && !_autoPausedDrives.Contains(d))) d.Resume();
+            _batteryPausedDrives.Clear();
             _batteryPaused = false;
             StatusLine = L.T("Netzbetrieb: geht weiter", "On mains power: resumed");
         }
@@ -798,17 +883,23 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Automatische Läufe pausieren, solange jemand am PC arbeitet oder ein Vollbild läuft.</summary>
     private void CheckUserPresence()
     {
-        if (!AutomaticRun || !Settings.PauseWhenUserActive || Demo) return;
+        // nur Läufe von Zeitplan und Leerlauf; was der Nutzer selbst startet, läuft weiter
+        if ((_autoJobs.Count == 0 && !_autoPaused) || !Settings.PauseWhenUserActive || Demo) return;
         string? busy = UserPresence.BusyReason(Settings.PauseOnFullscreen, true, 2);
-        if (busy != null && !_autoPaused && Drives.Any(d => d.State == DriveState.Running))
+        if (busy != null && !_autoPaused && _autoJobs.Any(d => d.State == DriveState.Running))
         {
-            foreach (var d in Drives.Where(d => d.State == DriveState.Running)) d.Pause();
+            foreach (var d in _autoJobs.Where(d => d.State == DriveState.Running).ToList())
+            {
+                d.Pause();
+                _autoPausedDrives.Add(d);
+            }
             _autoPaused = true;
             StatusLine = L.T("Pausiert: PC wird benutzt", "Paused: PC in use");
         }
         else if (busy == null && _autoPaused)
         {
-            foreach (var d in Drives.Where(d => d.State == DriveState.Paused)) d.Resume();
+            foreach (var d in _autoPausedDrives.Where(d => d.State == DriveState.Paused && !_batteryPausedDrives.Contains(d))) d.Resume();
+            _autoPausedDrives.Clear();
             _autoPaused = false;
             StatusLine = L.T("PC frei: geht weiter", "PC free: resumed");
         }

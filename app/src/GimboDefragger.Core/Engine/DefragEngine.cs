@@ -12,8 +12,13 @@ namespace GimboDefragger.Core.Engine;
 /// </summary>
 public sealed class DefragEngine
 {
-    /// <summary>Größe eines Verschiebeschritts (Cluster); dazwischen lässt sich pausieren und abbrechen.</summary>
-    public int ChunkClusters { get; set; } = 8192;
+    /// <summary>Größe eines Verschiebeschritts in Clustern (0 = aus <see cref="ChunkBytes"/>); dazwischen lässt sich pausieren und abbrechen.</summary>
+    public int ChunkClusters { get; set; }
+
+    /// <summary>Größe eines Verschiebeschritts in Bytes: groß genug für wenige Metadaten-Schreibvorgänge, klein genug für schnelles Pausieren.</summary>
+    public long ChunkBytes { get; set; } = 64L * 1024 * 1024;
+
+    private long Chunk => ChunkClusters > 0 ? ChunkClusters : Math.Clamp(ChunkBytes / Math.Max(512, _m.Info.ClusterSize), 16, 1 << 20);
 
     /// <summary>Wartezeit, wenn NTFS frisch freigegebene Cluster noch nicht hergibt.</summary>
     public TimeSpan BusyWait { get; set; } = TimeSpan.FromMilliseconds(400);
@@ -195,7 +200,7 @@ public sealed class DefragEngine
             list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable)
                 .OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
         BeginPhase(list.Sum(f => f.Clusters));
-        int noSpace = 0;
+        int noSpace = 0, inPieces = 0;
         foreach (var f in list)
         {
             Checkpoint();
@@ -216,13 +221,47 @@ public sealed class DefragEngine
                 long target;
                 lock (_m.Sync) target = _m.Free.FirstFit(n);
                 if (target >= 0) ok = MoveFile(f, target);
+                else if (MoveInFewPieces(f)) { ok = true; inPieces++; }
                 else noSpace++;
             }
             if (!ok && f.Fragments > 1) _filesSkipped++;
             Advance(n);
         }
+        if (inPieces > 0)
+            Note(L.T($"{inPieces} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
+                     $"{inPieces} large files: no gap for the whole file, so they were joined into a few large pieces"));
         if (noSpace > 0)
             Note(L.T($"{noSpace} Dateien: keine zusammenhängende freie Lücke, die groß genug ist", $"{noSpace} files: no contiguous free gap large enough"));
+    }
+
+    /// <summary>
+    /// Passt eine Datei in keine Lücke, kommt sie in die größten Lücken (nach Lage geordnet): aus vielen Fragmenten werden
+    /// wenige große Stücke. Nur wenn das die Zahl der Stücke mindestens halbiert, sonst lohnt das Schreiben nicht.
+    /// </summary>
+    private bool MoveInFewPieces(FileItem f)
+    {
+        long n = f.Clusters;
+        if (n <= 0 || f.Fragments < 4) return false;
+        List<LcnRange> gaps;
+        lock (_m.Sync)
+        {
+            if (_m.Free.TotalFree < n) return false;
+            gaps = _m.Free.ToList();
+        }
+        gaps.Sort((a, b) => b.Length.CompareTo(a.Length));
+        var chosen = new List<LcnRange>();
+        long sum = 0;
+        int maxPieces = f.Fragments / 2;
+        foreach (var g in gaps)
+        {
+            if (sum >= n || chosen.Count >= maxPieces) break;
+            long take = Math.Min(g.Length, n - sum);
+            chosen.Add(new LcnRange(g.Lcn, take));
+            sum += take;
+        }
+        if (sum < n || chosen.Count < 2) return false;
+        chosen.Sort((a, b) => a.Lcn.CompareTo(b.Lcn));
+        return MoveCore(f, need => need == n ? chosen : null, keepFirst: false, countAsMoved: true, allowSystem: false);
     }
 
     /// <summary>Bereich am Ende für große, selten genutzte Dateien.</summary>
@@ -276,13 +315,12 @@ public sealed class DefragEngine
             Note(L.T("Keine Startdateien gefunden (nur auf dem Windows-Laufwerk, Layout entsteht nach einigen Starts).", "No boot files found (only on the Windows drive; the layout appears after a few starts)."));
             return;
         }
+        // Rang laut Start-Layout: einmal als Wörterbuch, jeder Pfad nur einmal gebildet (sonst Tausende × Tausende Vergleiche)
+        var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var order = BootOrder ?? [];
-        int Rank(FileItem f)
-        {
-            int i = order.FindIndex(p => p.Equals(_m.PathOf(f), StringComparison.OrdinalIgnoreCase));
-            return i < 0 ? int.MaxValue : i;
-        }
-        boot = boot.OrderBy(Rank).ToList();
+        for (int i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
+        boot = boot.Select(f => (File: f, Rank: rank.TryGetValue(_m.PathOf(f), out int r) ? r : int.MaxValue))
+            .OrderBy(x => x.Rank).Select(x => x.File).ToList();
         BeginPhase(boot.Sum(f => f.Clusters));
         long cursor = 0;
         foreach (var f in boot)
@@ -399,7 +437,7 @@ public sealed class DefragEngine
     {
         long limit = Math.Min(_backStart, _m.TotalClusters);
         long maxEvict = Math.Max(1, (long)_s.ConsolidateMoveMaxMb * 1024 * 1024 / _m.Info.ClusterSize);
-        var bySize = new SortedSet<SizeKey>(Comparer<SizeKey>.Create((a, b) =>
+        var bySize = new OrderedIndex<SizeKey>(Comparer<SizeKey>.Create((a, b) =>
         {
             int c = a.Clusters.CompareTo(b.Clusters);
             if (c != 0) return c;
@@ -409,7 +447,8 @@ public sealed class DefragEngine
         var byKey = new Dictionary<ulong, FileItem>();
         var byStart = new Dictionary<long, FileItem>();
         ulong nextKey = 1;
-        var keyOf = new Dictionary<FileItem, ulong>(ReferenceEqualityComparer.Instance);
+        // je Datei der Schlüssel, unter dem sie im Index steht (Größe und Lage zum Zeitpunkt der Aufnahme)
+        var keyOf = new Dictionary<FileItem, SizeKey>(ReferenceEqualityComparer.Instance);
 
         bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && f.FirstLcn < limit
             && !(_backStart != long.MaxValue && Classifier.IsCold(f, _s));
@@ -417,19 +456,19 @@ public sealed class DefragEngine
         void AddIdx(FileItem f)
         {
             if (!Candidate(f)) return;
-            var k = nextKey++;
-            keyOf[f] = k;
-            byKey[k] = f;
-            bySize.Add(new SizeKey(f.Clusters, f.FirstLcn, k));
+            var key = new SizeKey(f.Clusters, f.FirstLcn, nextKey++);
+            keyOf[f] = key;
+            byKey[key.Key] = f;
+            bySize.Add(key);
             byStart[f.FirstLcn] = f;
         }
 
-        void RemoveIdx(FileItem f, long oldLcn)
+        void RemoveIdx(FileItem f)
         {
-            if (!keyOf.Remove(f, out var k)) return;
-            byKey.Remove(k);
-            bySize.Remove(new SizeKey(f.Clusters, oldLcn, k));
-            if (byStart.TryGetValue(oldLcn, out var s) && ReferenceEquals(s, f)) byStart.Remove(oldLcn);
+            if (!keyOf.Remove(f, out var key)) return;
+            byKey.Remove(key.Key);
+            bySize.Remove(key);
+            if (byStart.TryGetValue(key.Lcn, out var s) && ReferenceEquals(s, f)) byStart.Remove(key.Lcn);
         }
 
         lock (_m.Sync)
@@ -450,17 +489,19 @@ public sealed class DefragEngine
             if (gap.Lcn > lastReported) { Advance(gap.Lcn - lastReported); lastReported = gap.Lcn; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
 
-            // größte Datei hinter der Lücke, die hineinpasst
+            // größte Datei hinter der Lücke, die hineinpasst. Dateien vor der Lücke sind fertig (die Lücken wandern nur
+            // nach hinten) und fliegen dabei aus dem Index, sonst würde jede Lücke sie erneut durchsuchen.
             FileItem? pick = null;
-            foreach (var k in bySize.GetViewBetween(new SizeKey(1, long.MaxValue, 0), new SizeKey(len, long.MinValue, ulong.MaxValue)).Reverse())
+            var bound = new SizeKey(len, long.MinValue, ulong.MaxValue);
+            while (bySize.TryFloor(bound, out var k))
             {
                 var f = byKey[k.Key];
                 if (f.FirstLcn > gap.Lcn && f.Fragments == 1 && f.Movable) { pick = f; break; }
+                RemoveIdx(f);
             }
             if (pick != null)
             {
-                long old = pick.FirstLcn;
-                RemoveIdx(pick, old);
+                RemoveIdx(pick);
                 if (!MoveFile(pick, gap.Lcn))
                 {
                     // nicht verschiebbar: bleibt draußen; die Lücke wird im nächsten Durchgang neu bewertet
@@ -479,8 +520,7 @@ public sealed class DefragEngine
                 lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, next.FirstLcn + next.Clusters);
                 if (target >= 0 && target + next.Clusters <= limit)
                 {
-                    long old = next.FirstLcn;
-                    RemoveIdx(next, old);
+                    RemoveIdx(next);
                     evictions++;
                     bool moved = MoveFile(next, target, countAsMoved: false);
                     AddIdx(next);
@@ -498,7 +538,14 @@ public sealed class DefragEngine
     /// Verschiebt die Datei zusammenhängend nach target (bei keepFirst bleibt das erste Stück liegen und der Rest kommt direkt dahinter).
     /// true, wenn die Datei danach so liegt wie geplant.
     /// </summary>
-    private bool MoveFile(FileItem f, long target, bool keepFirst = false, bool countAsMoved = true, bool allowSystem = false)
+    private bool MoveFile(FileItem f, long target, bool keepFirst = false, bool countAsMoved = true, bool allowSystem = false) =>
+        MoveCore(f, n => [new LcnRange(target, n)], keepFirst, countAsMoved, allowSystem);
+
+    /// <summary>
+    /// Verschiebt die Datei in die Zielbereiche, die <paramref name="plan"/> für die zu verschiebende Clusterzahl liefert
+    /// (der Reihe nach gefüllt, in Dateireihenfolge). Prüft vorher Lage und Ziel gegen die Wirklichkeit und gleicht danach ab.
+    /// </summary>
+    private bool MoveCore(FileItem f, Func<long, List<LcnRange>?> plan, bool keepFirst, bool countAsMoved, bool allowSystem)
     {
         Checkpoint();
         if (!f.Movable && !(allowSystem && (f.Flags & FileFlags.Mft) != 0 && (f.Flags & FileFlags.Locked) == 0)) return false;
@@ -521,31 +568,41 @@ public sealed class DefragEngine
         if (keepFirst && parts.Count > 0) parts.RemoveAt(0);
         long n = parts.Sum(e => e.Length);
         if (n == 0) return true;
+        var targets = plan(n);
+        if (targets == null || targets.Count == 0 || targets.Sum(r => r.Length) != n) return false;
 
         lock (_m.Sync)
         {
-            if (!_m.Free.IsFree(target, n)) return false;
+            foreach (var r in targets)
+                if (!_m.Free.IsFree(r.Lcn, r.Length)) return false;
         }
-        if (!_dry && !_vol.IsFreeNow(target, n))
+        if (!_dry)
         {
-            // Windows oder ein anderes Programm hat dort inzwischen geschrieben
-            lock (_m.Sync) _m.MarkForeign(new LcnRange(target, n));
-            return false;
+            foreach (var r in targets)
+            {
+                if (_vol.IsFreeNow(r.Lcn, r.Length)) continue;
+                // Windows oder ein anderes Programm hat dort inzwischen geschrieben
+                lock (_m.Sync) _m.MarkForeign(r);
+                return false;
+            }
         }
 
-        lock (_m.Sync) _m.Free.Allocate(target, n);
+        lock (_m.Sync)
+            foreach (var r in targets) _m.Free.Allocate(r.Lcn, r.Length);
         var oldKind = f.Kind;
         var busy = Extents.Physical(f.Extents);
-        busy.Add(new LcnRange(target, n));
+        busy.AddRange(targets);
         _m.Map!.Busy = busy.ToArray();
 
         // 2. In Schritten verschieben (Abbruch zwischen zwei Schritten ist sicher, danach wird trotzdem abgeglichen)
-        long dest = target;
+        long chunk = Chunk;
+        int ti = 0;
+        long toff = 0;
         bool failed = false;
         OperationCanceledException? cancel = null;
         var expected = f.Extents;
         bool locked = false;
-        bool refused = false;
+        LcnRange? refused = null;
         try
         {
             foreach (var part in parts)
@@ -554,18 +611,21 @@ public sealed class DefragEngine
                 while (done < part.Length)
                 {
                     Checkpoint();
-                    long cnt = Math.Min(ChunkClusters, part.Length - done);
+                    var tr = targets[ti];
+                    long dest = tr.Lcn + toff;
+                    long cnt = Math.Min(chunk, Math.Min(part.Length - done, tr.Length - toff));
                     var r = _dry ? MoveResult.Ok : MoveWithRetry(f, part.Vcn + done, dest, cnt);
                     if (r != MoveResult.Ok)
                     {
                         failed = true;
                         locked = r is MoveResult.Locked or MoveResult.Gone;
-                        refused = r == MoveResult.TargetBusy && dest == target;
+                        if (r == MoveResult.TargetBusy && toff == 0) refused = tr;
                         break;
                     }
                     expected = Extents.Remap(expected, part.Vcn + done, cnt, dest) ?? expected;
                     done += cnt;
-                    dest += cnt;
+                    toff += cnt;
+                    if (toff == tr.Length && ti < targets.Count - 1) { ti++; toff = 0; }
                     _bytesMoved += cnt * _m.Info.ClusterSize;
                 }
                 if (failed) break;
@@ -581,12 +641,12 @@ public sealed class DefragEngine
         var after = _dry ? expected : (_vol.QueryExtents(f) ?? expected);
         lock (_m.Sync)
         {
-            _m.Free.Release(target, n);
-            // Reservierung nur für Teile zurückgeben, die nicht genutzt wurden: ApplyNewLayout belegt die echten neuen Bereiche
+            // Reservierung zurückgeben; ApplyNewLayout belegt danach die wirklich genutzten neuen Bereiche
+            foreach (var r in targets) _m.Free.Release(r.Lcn, r.Length);
             _m.ApplyNewLayout(f, after, oldKind);
             if (!failed && countAsMoved) _m.SetFlags(f, FileFlags.Moved);
             // Ziel von NTFS abgelehnt, obwohl es frei schien: als belegt merken, sonst würde es immer wieder versucht
-            if (refused && _m.Free.IsFree(target, n)) _m.MarkForeign(new LcnRange(target, n));
+            if (refused is { } rf && _m.Free.IsFree(rf.Lcn, rf.Length)) _m.MarkForeign(rf);
         }
         _m.Map!.Busy = [];
         if (locked) MarkLocked(f);
