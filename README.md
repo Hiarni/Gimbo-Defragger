@@ -46,7 +46,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt. Dazu Pflege im Leerlauf, Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
 | **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows und gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
 | **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML zum Ansehen, Drucken oder Weitergeben, auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
-| **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt beim Darüberfahren, Menü mit Pause, Stopp und „Danach“ |
+| **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp und „Danach“ |
 | **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe, Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
 | **Analyse** | NTFS wird direkt aus der MFT gelesen: Hunderttausende Dateien in wenigen Sekunden. FAT32 und exFAT über die Ordner. Erkennt HDD, SSD, Anschluss (NVMe, SATA, USB) und TRIM selbst. Laufwerke, auf denen Windows Fremdprogramme sperrt (z. B. Xbox-Spielelaufwerke), pflegt Gimbo über die Windows-Laufwerksoptimierung |
 
@@ -89,7 +89,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
-<td width="50%"><img src="docs/screenshots/tray-karte.png" alt="Infobereich"><br><sub><b>Infobereich · Karte beim Darüberfahren</b></sub></td>
+<td width="50%"><img src="docs/screenshots/tray-karte.png" alt="Infobereich"><br><sub><b>Infobereich · Karte per Klick</b></sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/berichte.png" alt="Berichte"><br><sub><b>Berichte · Gesamt, Laufwerk, Läufe</b></sub></td>

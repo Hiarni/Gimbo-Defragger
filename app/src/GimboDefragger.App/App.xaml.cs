@@ -30,6 +30,8 @@ public partial class App
     /// <summary>Über winget installiert: Updates laufen dann über winget statt über den eigenen Austausch der EXE.</summary>
     public static bool InstalledByWinget { get; } = WingetPackage.IsWingetInstall(ExePath);
 
+    static App() => FocusFrames.Install();
+
     private AppSettings _settings = new();
     private MainViewModel? _vm;
     private MainWindow? _win;

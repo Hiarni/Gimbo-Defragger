@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.0.2-beta
+
+- Notification area icon: the progress card now appears on left-click instead of on hover, a double-click opens the window; hovering only shows the short Windows tooltip
+- Focus frames only on controls and everywhere in the rounded Windows 11 style
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | After Alt+Tab or a click on an empty spot a dashed frame appeared around the window, page or list |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Navigation bar, weekdays, view switches and list entries had the old dashed frame when using the keyboard |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | The notification area card opened as soon as the mouse merely passed over it and flashed briefly before the window opened |
+
+</details>
+
 ## 1.0.1-beta
 
 - The “Schedule and automation” page now uses the full width like Settings: when to maintain on the left, what automation does on the right

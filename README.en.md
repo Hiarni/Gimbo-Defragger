@@ -45,7 +45,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up. Plus maintenance when idle, pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
 | **Other defragmenters** | Windows' scheduled drive optimization and tasks or services of other defragmenters can be turned off so several programs do not work against each other |
 | **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML to view, print or share, saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
-| **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on hover, menu with pause, stop and "afterwards" |
+| **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on click, double-click opens the window, menu with pause, stop and "afterwards" |
 | **More** | Windows notifications with the result, history of all runs, updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
 | **Analysis** | NTFS is read directly from the MFT: hundreds of thousands of files in a few seconds. FAT32 and exFAT through the folders. Detects HDD, SSD, connection (NVMe, SATA, USB) and TRIM by itself. Drives on which Windows blocks third-party tools (e.g. Xbox game drives) are maintained through the Windows drive optimizer |
 
@@ -88,7 +88,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>
-<td width="50%"><img src="docs/screenshots/en/tray-karte.png" alt="Notification area"><br><sub><b>Notification area · card on hover</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/tray-karte.png" alt="Notification area"><br><sub><b>Notification area · card on click</b></sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/en/berichte.png" alt="Reports"><br><sub><b>Reports · overall, drive, runs</b></sub></td>

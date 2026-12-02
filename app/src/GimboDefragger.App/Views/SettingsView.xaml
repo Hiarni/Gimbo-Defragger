@@ -71,7 +71,7 @@
                 <c:SettingCard Header="{l:T 'Dabei nur im Infobereich starten', 'Start in the notification area only'}" Icon="ArrowMinimize24" IsEnabled="{Binding StartWithWindows}" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding StartMinimized}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Beim Darüberfahren zeigt eine Karte den Fortschritt, der Rechtsklick öffnet das Menü.', 'Hovering shows a card with the progress, right-click opens the menu.'}" Header="{l:T 'Symbol im Infobereich', 'Notification area icon'}" Icon="Pin24" Tone="Info">
+                <c:SettingCard Description="{l:T 'Ein Klick zeigt eine Karte mit dem Fortschritt, ein Doppelklick öffnet das Fenster, der Rechtsklick das Menü.', 'A click shows a card with the progress, a double-click opens the window, right-click opens the menu.'}" Header="{l:T 'Symbol im Infobereich', 'Notification area icon'}" Icon="Pin24" Tone="Info">
                     <ui:ToggleSwitch IsChecked="{Binding TrayIcon}" />
                 </c:SettingCard>
                 <c:SettingCard Description="{l:T 'Laufende Optimierungen arbeiten im Hintergrund weiter. Beenden über das Menü im Infobereich.', 'Running optimizations keep working in the background. Exit via the notification area menu.'}" Header="{l:T 'Beim Schließen in den Infobereich', 'Close to the notification area'}" Icon="Dismiss24" IsEnabled="{Binding TrayIcon}" Tone="Info">

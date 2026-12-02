@@ -8,23 +8,29 @@ using Forms = System.Windows.Forms;
 namespace GimboDefragger.App.Services;
 
 /// <summary>
-/// Symbol im Infobereich: beim Darüberfahren eine Karte mit dem Fortschritt (statt des Text-Tooltips), beim Rechtsklick
-/// ein Menü im Stil des Programms, Linksklick öffnet das Fenster. Hinweise laufen über <see cref="Notifier"/>.
+/// Symbol im Infobereich: Darüberfahren zeigt nur den Windows-Tooltip, ein Linksklick öffnet (und schließt) eine Karte
+/// mit dem Fortschritt, ein Doppelklick öffnet das Fenster, der Rechtsklick ein Menü im Stil des Programms.
+/// Hinweise laufen über <see cref="Notifier"/>.
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
+    /// <summary>So lange bleibt die Karte, wenn die Maus weder über Symbol noch Karte ist (sonst bis zum Klick daneben).</summary>
+    private const int AwayMs = 6000;
+
     private readonly ITrayHost _host;
     private readonly Notifier _notices;
     private readonly System.Drawing.Icon _iconImage;
     private readonly ShellIcon _shell;
-    private readonly DispatcherTimer _hover;
+    private readonly DispatcherTimer _click;
     private readonly DispatcherTimer _watch;
     private readonly DispatcherTimer _tip;
     private FlyoutWindow? _card;
     private System.Windows.Controls.ContextMenu? _menu;
     private TrayNative.Point _lastPoint;
     private long _lastMove;
-    private int _misses;
+    private long _awaySince;
+    private long _dblClickAt;
+    private bool _buttonWasDown;
     private int _ticks;
     private bool _visible;
     private bool _disposed;
@@ -37,8 +43,9 @@ public sealed class TrayIcon : IDisposable
         _shell = new ShellIcon(_iconImage.Handle, App.Title, text => LogSink?.Invoke(text));
         _shell.Message += OnMessage;
         _shell.AddedChanged += _ => RaiseAvailable();
-        _hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        _hover.Tick += (_, _) => { _hover.Stop(); if (OverIcon(2) || MovedRecently(500)) ShowCard(); };
+        // Ein einfacher Klick zählt erst, wenn kein Doppelklick mehr kommen kann (sonst blitzt die Karte vor dem Fenster auf)
+        _click = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(Forms.SystemInformation.DoubleClickTime, 200, 900)) };
+        _click.Tick += (_, _) => { _click.Stop(); ToggleCard(); };
         _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         _watch.Tick += (_, _) => Watch();
         _tip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -96,17 +103,24 @@ public sealed class TrayIcon : IDisposable
             case ShellIcon.WmMouseMove:
                 _lastPoint = new TrayNative.Point { X = x, Y = y };
                 _lastMove = Environment.TickCount64;
-                if (_card?.IsVisible != true && _menu?.IsOpen != true && !_hover.IsEnabled) _hover.Start();
-                break;
-            case ShellIcon.NinPopupOpen:
-                if (_menu?.IsOpen != true) ShowCard();
                 break;
             case ShellIcon.WmLButtonUp:
+                // das Loslassen nach einem Doppelklick ist kein neuer Klick
+                if (Environment.TickCount64 - _dblClickAt < 1000) { _dblClickAt = 0; break; }
+                _lastPoint = new TrayNative.Point { X = x, Y = y };
+                if (_click.IsEnabled) { OpenWindow(); break; } // zweiter Klick ohne eigene Doppelklick-Meldung
+                _click.Start();
+                break;
+            case ShellIcon.WmLButtonDblClk:
+                _dblClickAt = Environment.TickCount64;
+                OpenWindow();
+                break;
             case ShellIcon.NinKeySelect:
-                HideCard();
-                _host.Open();
+                // Tastatur (Eingabe/Leertaste auf dem Symbol): Karte wie beim Klick
+                ToggleCard();
                 break;
             case ShellIcon.WmContextMenu:
+                _click.Stop();
                 HideCard();
                 ShowMenu();
                 break;
@@ -123,10 +137,22 @@ public sealed class TrayIcon : IDisposable
     // Liegt das Symbol im Überlaufbereich, meldet Windows nicht immer seine Lage; dann zählen die Mausmeldungen des Symbols.
     private bool MovedRecently(int ms) => Environment.TickCount64 - _lastMove < ms;
 
+    private void OpenWindow()
+    {
+        _click.Stop();
+        HideCard();
+        _host.Open();
+    }
+
+    private void ToggleCard()
+    {
+        if (_card is { IsVisible: true }) HideCard();
+        else if (_menu?.IsOpen != true) ShowCard();
+    }
+
     private void ShowCard()
     {
         if (_disposed || !_visible) return;
-        _hover.Stop();
         try
         {
             if (_card is null)
@@ -137,7 +163,8 @@ public sealed class TrayIcon : IDisposable
             }
             _card.SetCard(TrayCard.Build(_host.State(), DateTime.Now));
             _card.ShowAt(_shell.Bounds() ?? IconRect(), corner: false);
-            _misses = 0;
+            _awaySince = 0;
+            _buttonWasDown = true; // der Klick, der die Karte geöffnet hat, zählt nicht als Klick daneben
             _ticks = 0;
             _watch.Start();
         }
@@ -150,7 +177,6 @@ public sealed class TrayIcon : IDisposable
 
     private void HideCard()
     {
-        _hover.Stop();
         _watch.Stop();
         if (_card is { } c)
         {
@@ -159,13 +185,23 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>Solange die Maus über Symbol oder Karte ist, bleibt die Karte und wird jede Sekunde aufgefrischt.</summary>
+    /// <summary>
+    /// Die Karte bleibt, bis man daneben klickt (oder das Symbol erneut anklickt) und wird jede Sekunde aufgefrischt.
+    /// Ist die Maus länger weg von Symbol und Karte, schließt sie von selbst.
+    /// </summary>
     private void Watch()
     {
         if (_card is not { IsVisible: true } card) { _watch.Stop(); return; }
         var p = TrayNative.Cursor();
-        if (OverIcon(4) || MovedRecently(1500) || card.CardRect().Contains(p, 6)) _misses = 0;
-        else if (++_misses >= 3) { HideCard(); return; }
+        bool near = OverIcon(4) || card.CardRect().Contains(p, 6);
+        // Klick daneben: Maustaste gedrückt, aber weder über Karte noch über Symbol (das Symbol schaltet selbst um)
+        bool down = TrayNative.AnyMouseButtonDown();
+        if (down && !_buttonWasDown && !near) { HideCard(); return; }
+        _buttonWasDown = down;
+        long now = Environment.TickCount64;
+        if (near || MovedRecently(1500)) _awaySince = 0;
+        else if (_awaySince == 0) _awaySince = now;
+        else if (now - _awaySince > AwayMs) { HideCard(); return; }
         if (++_ticks % 7 == 0)
         {
             try { card.SetCard(TrayCard.Build(_host.State(), DateTime.Now)); }
@@ -226,7 +262,7 @@ public sealed class TrayIcon : IDisposable
     {
         _disposed = true;
         AvailableChanged = null;
-        _hover.Stop();
+        _click.Stop();
         _watch.Stop();
         _tip.Stop();
         HideCard();

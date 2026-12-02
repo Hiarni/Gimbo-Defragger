@@ -23,6 +23,10 @@ public static partial class TrayNative
         return p;
     }
 
+    /// <summary>Linke, rechte oder mittlere Maustaste ist gedrückt oder wurde seit der letzten Abfrage gedrückt.</summary>
+    public static bool AnyMouseButtonDown() =>
+        (GetAsyncKeyState(0x01) & 0x8001) != 0 | (GetAsyncKeyState(0x02) & 0x8001) != 0 | (GetAsyncKeyState(0x04) & 0x8001) != 0;
+
     /// <summary>Bildschirm- und Arbeitsbereich (ohne Taskleiste) des Bildschirms, auf dem der Punkt liegt.</summary>
     public static (Rect Monitor, Rect Work) MonitorAt(Point p)
     {
@@ -124,6 +128,9 @@ public static partial class TrayNative
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out Point p);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromPoint(Point p, int flags);

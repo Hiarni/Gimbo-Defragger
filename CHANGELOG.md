@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.0.2-beta
+
+- Symbol im Infobereich: Die Karte mit dem Fortschritt erscheint erst per Linksklick statt beim Darüberfahren, ein Doppelklick öffnet das Fenster; beim Darüberfahren zeigt Windows nur den kurzen Tooltip
+- Fokusrahmen nur noch an Bedienelementen und überall im runden Windows-11-Stil
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Nach Alt+Tab oder einem Klick ins Leere erschien ein gestrichelter Rahmen um Fenster, Seite oder Liste |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Navigationsleiste, Wochentage, Ansichts-Umschalter und Listeneinträge hatten bei Tastaturbedienung den alten gestrichelten Rahmen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die Karte am Infobereich ging auf, sobald die Maus nur darüberstrich, und blitzte vor dem Öffnen des Fensters kurz auf |
+
+</details>
+
 ## 1.0.1-beta
 
 - Die Seite „Zeitplan und Automatik“ nutzt jetzt wie die Einstellungen die ganze Breite: links, wann gepflegt wird, rechts, was die Automatik dabei tut
