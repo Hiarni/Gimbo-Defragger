@@ -1,0 +1,212 @@
+<UserControl
+    x:Class="GimboDefragger.App.Views.SettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="clr-namespace:GimboDefragger.App.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:l="clr-namespace:GimboDefragger.App"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:GimboDefragger.App.ViewModels"
+    d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <Style x:Key="Num" BasedOn="{StaticResource {x:Type TextBox}}" TargetType="TextBox">
+            <Setter Property="Width" Value="90" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="Layout" Margin="0,0,24,24" HorizontalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ColLeft" Width="*" />
+                <ColumnDefinition x:Name="ColGap" Width="20" />
+                <ColumnDefinition x:Name="ColRight" Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <c:UiPageHeader Grid.ColumnSpan="3" Subtitle="{l:T 'Alles wird sofort gespeichert.', 'Everything is saved right away.'}" Symbol="Settings24" Title="{l:T 'Einstellungen', 'Settings'}" Tone="Neutral" />
+
+
+            <!-- Linke Spalte: Programm -->
+            <StackPanel x:Name="LeftCol" Grid.Row="1" Grid.Column="0">
+                <!-- Darstellung -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Darstellung', 'Appearance'}" />
+                <c:SettingCard Header="{l:T 'Design', 'Theme'}" Icon="DarkTheme24" Tone="Purple">
+                    <ComboBox Width="190" SelectedIndex="{Binding ThemeIndex}">
+                        <ComboBoxItem Content="{l:T 'Wie Windows', 'Like Windows'}" />
+                        <ComboBoxItem Content="{l:T 'Hell', 'Light'}" />
+                        <ComboBoxItem Content="{l:T 'Dunkel', 'Dark'}" />
+                    </ComboBox>
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Aussehen der Kästchen auf der Karte.', 'Look of the blocks on the map.'}" Header="{l:T 'Kästchen-Stil', 'Block style'}" Icon="Grid24" Tone="Accent">
+                    <ComboBox Width="190" SelectedIndex="{Binding MapStyleIndex}">
+                        <ComboBoxItem Content="{l:T 'Klassisch', 'Classic'}" />
+                        <ComboBoxItem Content="{l:T 'Flach', 'Flat'}" />
+                        <ComboBoxItem Content="{l:T 'Weich', 'Soft'}" />
+                        <ComboBoxItem Content="{l:T 'Füllstand', 'Fill level'}" />
+                        <ComboBoxItem Content="{l:T 'Punkte', 'Dots'}" />
+                    </ComboBox>
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Gilt nach einem Neustart des Programms.', 'Applies after restarting the program.'}" Header="{l:T 'Sprache', 'Language'}" Icon="LocalLanguage24" Tone="Info">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Margin="0,0,8,0" Command="{Binding RestartCommand}" Content="{l:T 'Neu starten', 'Restart'}" Icon="{ui:SymbolIcon ArrowClockwise24}" Visibility="{Binding LanguageChanged, Converter={StaticResource Vis}}" />
+                        <ComboBox Width="190" SelectedIndex="{Binding LanguageIndex}">
+                            <ComboBoxItem Content="{l:T 'Wie Windows', 'Like Windows'}" />
+                            <ComboBoxItem Content="Deutsch" />
+                            <ComboBoxItem Content="English" />
+                        </ComboBox>
+                    </StackPanel>
+                </c:SettingCard>
+
+                <!-- Start und Infobereich -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Start und Infobereich', 'Startup and notification area'}" />
+                <c:SettingCard Description="{l:T 'Über die Windows-Aufgabenplanung, damit beim Anmelden keine Rückfrage nach Administratorrechten kommt.', 'Through Windows Task Scheduler so no administrator prompt appears when you sign in.'}" Header="{l:T 'Mit Windows starten', 'Start with Windows'}" Icon="Rocket24" Tone="Accent">
+                    <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" />
+                </c:SettingCard>
+                <c:SettingCard Header="{l:T 'Dabei nur im Infobereich starten', 'Start in the notification area only'}" Icon="ArrowMinimize24" IsEnabled="{Binding StartWithWindows}" Tone="Accent">
+                    <ui:ToggleSwitch IsChecked="{Binding StartMinimized}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Beim Darüberfahren zeigt eine Karte den Fortschritt, der Rechtsklick öffnet das Menü.', 'Hovering shows a card with the progress, right-click opens the menu.'}" Header="{l:T 'Symbol im Infobereich', 'Notification area icon'}" Icon="Pin24" Tone="Info">
+                    <ui:ToggleSwitch IsChecked="{Binding TrayIcon}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Laufende Optimierungen arbeiten im Hintergrund weiter. Beenden über das Menü im Infobereich.', 'Running optimizations keep working in the background. Exit via the notification area menu.'}" Header="{l:T 'Beim Schließen in den Infobereich', 'Close to the notification area'}" Icon="Dismiss24" IsEnabled="{Binding TrayIcon}" Tone="Info">
+                    <ui:ToggleSwitch IsChecked="{Binding CloseToTray}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Ergebnis, Warnungen und neue Versionen als Windows-Benachrichtigung.', 'Results, warnings and new versions as Windows notifications.'}" Header="{l:T 'Benachrichtigungen', 'Notifications'}" Icon="Alert24" Tone="Warn">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.Notifications}" />
+                </c:SettingCard>
+
+                <!-- Ablauf und Sicherheit -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Ablauf und Sicherheit', 'Run and safety'}" />
+                <c:SettingCard Description="{l:T 'Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach, denn viel Schreiben auf einem angeschlagenen Laufwerk ist riskant.', 'With bad values Gimbo asks before optimizing, because heavy writing on a failing drive is risky.'}" Header="{l:T 'Vorher die Gesundheit (SMART) prüfen', 'Check health (SMART) first'}" Icon="HeartPulse24" Tone="Error">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.CheckHealthFirst}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Geht von selbst weiter, sobald das Netzteil wieder steckt.', 'Continues by itself once the charger is plugged in again.'}" Header="{l:T 'Im Akkubetrieb pausieren', 'Pause on battery'}" Icon="Battery524" Tone="Warn">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.PauseOnBattery}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Wenn alle Läufe fertig sind.', 'When all runs are done.'}" Header="{l:T 'Danach', 'Afterwards'}" Icon="WeatherMoon24" Tone="Purple">
+                    <ComboBox Width="210" SelectedIndex="{Binding AfterRunIndex}">
+                        <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
+                        <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
+                        <ComboBoxItem Content="{l:T 'Energie sparen (Standby)', 'Sleep'}" />
+                        <ComboBoxItem Content="{l:T 'Ruhezustand', 'Hibernate'}" />
+                        <ComboBoxItem Content="{l:T 'Herunterfahren', 'Shut down'}" />
+                    </ComboBox>
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Ein Pfad oder Muster je Zeile, zum Beispiel D:\\VMs oder *.vhdx. Diese Dateien werden nie verschoben.', 'One path or pattern per line, for example D:\\VMs or *.vhdx. These files are never moved.'}" Header="{l:T 'Ausschließen', 'Exclude'}" Icon="Prohibited24" Tone="Neutral" Wide="True">
+                    <TextBox MinHeight="70" AcceptsReturn="True" Text="{Binding ExclusionsText, UpdateSourceTrigger=LostFocus}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" />
+                </c:SettingCard>
+
+                <!-- Updates -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Updates', 'Updates'}" />
+                <c:SettingCard Description="{l:T 'Einmal am Tag auf GitHub nach einer neuen Version sehen.', 'Look for a new version on GitHub once a day.'}" Header="{l:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Icon="ArrowSync24" Tone="Accent">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.UpdateCheck}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Lädt neue Versionen selbst und installiert sie, wenn gerade nichts läuft. Die Prüfsumme wird geprüft.', 'Downloads new versions by itself and installs them when nothing is running. The checksum is verified.'}" Header="{l:T 'Updates automatisch installieren', 'Install updates automatically'}" Icon="ArrowDownload24" IsEnabled="{Binding Settings.UpdateCheck}" Tone="Accent">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.AutoUpdate}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{Binding UpdateStatus}" Header="{Binding VersionText}" Icon="Info24" Tone="Info">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Margin="0,0,8,0" Appearance="Primary" Command="{Binding InstallUpdateNowCommand}" Content="{l:T 'Jetzt aktualisieren', 'Update now'}" Icon="{ui:SymbolIcon ArrowDownload24}" Visibility="{Binding UpdateAvailable, Converter={StaticResource Vis}}" />
+                        <ui:Button Margin="0,0,8,0" Command="{Binding CheckUpdateNowCommand}" Content="{l:T 'Nach Updates suchen', 'Check for updates'}" Icon="{ui:SymbolIcon ArrowSync24}" />
+                        <ui:Button Command="{Binding OpenGitHubCommand}" Content="GitHub" Icon="{ui:SymbolIcon Open24}" />
+                    </StackPanel>
+                </c:SettingCard>
+
+                <!-- Über und Rechtliches -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Über und Rechtliches', 'About and legal'}" />
+                <c:SettingCard Description="{Binding LegalText}" Header="{l:T 'Lizenz und Hinweise', 'License and notices'}" Icon="Certificate24" Tone="Neutral">
+                    <ui:Button Command="{Binding ShowLicensesCommand}" Content="{l:T 'Lizenzen anzeigen', 'Show licenses'}" Icon="{ui:SymbolIcon DocumentBulletList24}" />
+                </c:SettingCard>
+            </StackPanel>
+
+            <!-- Rechte Spalte: Laufwerke -->
+            <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="2">
+                <!-- Optimieren -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Festplatten (HDD): Optimieren', 'Hard disks (HDD): optimize'}" />
+                <c:SettingCard Description="{l:T 'Was Windows beim Start lädt (Prefetch-Layout) und die Ordnerverzeichnisse kommen an den Anfang der Platte. Dort liest eine HDD am schnellsten.', 'What Windows loads at startup (prefetch layout) and the folder indexes go to the start of the disk, where an HDD reads fastest.'}" Header="{l:T 'Startdateien und Ordner nach vorn', 'Boot files and folders to the front'}" Icon="ArrowUp24" Tone="Ok">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.HddBootFilesFront}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Filme, Archive und Abbilder, die lange nicht geändert wurden, machen vorne Platz. Besteht ein Laufwerk fast nur aus solchen Dateien, bleibt es, wie es ist.', 'Videos, archives and images not changed for a long time make room at the front. Drives consisting almost only of such files are left as they are.'}" Header="{l:T 'Große, selten genutzte Dateien nach hinten', 'Large, rarely used files to the end'}" Icon="ArrowDown24" Tone="Ok">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.HddLargeToEnd}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Daten zusammenschieben, damit der freie Platz am Stück liegt und neue Dateien nicht zersplittert landen.', 'Pack data together so free space is in one piece and new files are not written in pieces.'}" Header="{l:T 'Lücken schließen', 'Close gaps'}" Icon="ArrowMinimizeVertical24" Tone="Ok">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.HddConsolidate}" />
+                </c:SettingCard>
+                <c:SettingCard Header="{l:T 'Große Dateien ab', 'Large files from'}" Icon="DocumentData24" Tone="Neutral">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox Style="{StaticResource Num}" Text="{Binding Settings.LargeFileMb, UpdateSourceTrigger=LostFocus}" />
+                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="MB" />
+                    </StackPanel>
+                </c:SettingCard>
+                <c:SettingCard Header="{l:T 'Selten genutzt nach', 'Rarely used after'}" Icon="Clock24" Tone="Neutral">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox Style="{StaticResource Num}" Text="{Binding Settings.ColdDays, UpdateSourceTrigger=LostFocus}" />
+                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
+                    </StackPanel>
+                </c:SettingCard>
+
+                <!-- SSD -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="SSD" />
+                <c:SettingCard Description="{l:T 'SSDs lesen verstreute Daten fast so schnell wie zusammenhängende. Gimbo fasst nur sehr zersplitterte Dateien an und schont so die SSD. Die eigentliche Pflege ist TRIM.', 'SSDs read scattered data almost as fast as contiguous data. Gimbo only touches heavily split files to spare the SSD. The real maintenance is TRIM.'}" Header="{l:T 'Defragmentieren erst ab so vielen Teilen', 'Defragment only from this many pieces'}" Icon="PuzzlePiece24" Tone="Info">
+                    <TextBox Style="{StaticResource Num}" Text="{Binding Settings.SsdMinFragments, UpdateSourceTrigger=LostFocus}" />
+                </c:SettingCard>
+
+                <!-- Leistung -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Leistung', 'Performance'}" />
+                <c:SettingCard Description="{l:T 'Wie viel Rechenzeit Gimbo bekommt. Niedrig: der PC bleibt flott, Läufe dauern etwas länger.', 'How much CPU time Gimbo gets. Low: the PC stays responsive, runs take a little longer.'}" Header="{l:T 'Prozesspriorität', 'Process priority'}" Icon="TopSpeed24" Tone="Accent">
+                    <ComboBox Width="190" SelectedIndex="{Binding ProcessPriorityIndex}">
+                        <ComboBoxItem Content="{l:T 'Niedrig', 'Low'}" />
+                        <ComboBoxItem Content="{l:T 'Unter normal', 'Below normal'}" />
+                        <ComboBoxItem Content="Normal" />
+                        <ComboBoxItem Content="{l:T 'Höher als normal', 'Above normal'}" />
+                    </ComboBox>
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Windows-Hintergrundmodus für Lesen und Schreiben auch bei Läufen, die du selbst startest (automatische Läufe stellst du unter Zeitplan ein).', 'Windows background mode for reading and writing also for runs you start yourself (automatic runs are set under Schedule).'}" Header="{l:T 'Manuelle Läufe schonend im Hintergrund', 'Gentle background priority for manual runs'}" Icon="LeafTwo24" Tone="Ok">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.BackgroundPriorityManual}" />
+                </c:SettingCard>
+
+                <!-- Boot und MFT -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Boot-Optimierung und MFT', 'Boot optimization and MFT'}" />
+                <c:SettingCard Description="{l:T 'Vor der Boot-Optimierung lässt Gimbo Windows das Start-Layout neu erstellen (Prefetch). Das dauert einige Minuten, danach liegen genau die richtigen Dateien vorn.', 'Before boot optimization Gimbo lets Windows rebuild the boot layout (prefetch). This takes a few minutes; afterwards exactly the right files are at the front.'}" Header="{l:T 'Start-Layout vorher neu erstellen', 'Rebuild the boot layout first'}" Icon="Rocket24" Tone="Purple">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.RefreshBootLayout}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{Binding MftZoneNote}" Header="{l:T 'MFT-Reserve (für alle Laufwerke)', 'MFT reserve (all drives)'}" Icon="Database24" Tone="Purple">
+                    <ComboBox Width="190" SelectedIndex="{Binding MftZoneUi}" ToolTip="{l:T 'Platz, den NTFS für das Wachsen der MFT freihält. Mehr Reserve hält die MFT bei sehr vielen Dateien in einem Stück.', 'Space NTFS keeps free for the MFT to grow. More reserve keeps the MFT in one piece with very many files.'}">
+                        <ComboBoxItem Content="{l:T '12,5 % (Standard)', '12.5 % (default)'}" />
+                        <ComboBoxItem Content="25 %" />
+                        <ComboBoxItem Content="37,5 %" />
+                        <ComboBoxItem Content="50 %" />
+                    </ComboBox>
+                </c:SettingCard>
+
+                <!-- Andere Defragmentierer -->
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Andere Defragmentierer', 'Other defragmenters'}" />
+                <TextBlock Margin="2,0,0,8" Style="{StaticResource Muted}" Text="{l:T 'Laufen mehrere Programme nach eigenem Plan, arbeiten sie gegeneinander und schreiben unnötig viel. Was hier aus ist, startet nicht mehr von selbst.', 'If several programs run on their own schedules they work against each other and write needlessly. What is off here no longer starts by itself.'}" TextWrapping="Wrap" />
+                <c:UiInfoBar Margin="0,0,0,6" Symbol="Info24" Text="{Binding OthersStatus}" Tone="Info" />
+                <ItemsControl ItemsSource="{Binding Others}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ForeignToggle}">
+                            <c:SettingCard Description="{Binding Hint}" Header="{Binding Display}" Icon="Wrench24" Tone="Warn">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Margin="0,0,10,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Ui.Error}" Text="{Binding Error}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                    <ui:ToggleSwitch IsChecked="{Binding Enabled}" />
+                                </StackPanel>
+                            </c:SettingCard>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'So arbeitet Gimbo Defragger', 'How Gimbo Defragger works'}" />
+                <Border Padding="16,12" Style="{StaticResource Card}">
+                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Verschoben wird ausschließlich über die Defragmentier-Schnittstelle von Windows: Das Dateisystem kopiert die Daten selbst und schaltet erst danach um. Auch bei Stromausfall bleibt jede Datei gültig. Vor jedem Schritt prüft Gimbo die echte Lage der Datei und ob das Ziel wirklich frei ist. NTFS wird direkt aus der MFT gelesen, das geht auch bei Millionen Dateien in Sekunden. Verschiedene Platten werden gleichzeitig bearbeitet, mehrere Laufwerke auf derselben Platte nacheinander.', 'Moving happens only through the Windows defragmentation interface: the file system copies the data itself and switches over only afterwards. Every file stays valid even after a power cut. Before each step Gimbo checks the real location of the file and that the target is really free. NTFS is read directly from the MFT, which takes seconds even for millions of files. Different disks are processed at the same time, several drives on the same disk one after another.'}" TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

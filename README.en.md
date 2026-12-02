@@ -1,0 +1,104 @@
+<div align="center">
+
+<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <a href="README.md">Deutsch</a> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <b>English</b>
+
+<img src="docs/banner.png" width="760" alt="Gimbo Defragger">
+
+**Defragments and organizes drives, made for HDDs, gentle on SSDs.**
+
+Colourful block map · several drives at once · boot optimization and MFT · schedule and idle automation · all SMART values · TRIM for SSDs
+
+[Download](../../releases) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
+
+<sub>Windows 10/11 (64-bit) · ZIP or winget · NTFS, FAT32, exFAT · English and German · light and dark · <b>Alpha</b></sub>
+
+</div>
+
+![Drives](docs/screenshots/en/start.png)
+
+> **Alpha version.** Analysis and moving have been tested on real drives and on a dedicated test disk (checksums of all files
+> before and after moving, `chkdsk`). Still: back up important data before the first optimization and start with a **dry run**.
+
+## Quick start
+
+1. Unzip the ZIP from [Releases](../../releases) and run `Gimbo Defragger.exe`. It asks for administrator rights, which every defragmenter needs.
+   Or with winget: `winget install Hiarni.GimboDefragger`, then run `gimbo-defragger` (Win+R); the first start creates a Start menu entry, updates then come through winget. The package is being submitted to Microsoft and becomes available once approved.
+2. The drives are analysed right away. Click one on the left, the map shows its state.
+3. **Optimize** (hard disk) or **Run TRIM** (SSD). Several at once: tick them and press **Maintain**. More actions under **More …**.
+4. Under **Schedule**, let Gimbo take care of maintenance by itself and optionally turn off Windows' own drive optimizer.
+
+> If Windows shows a SmartScreen warning: *More info* → *Run anyway*.
+
+## Features
+
+| Area | What it does |
+|---|---|
+| **Block map** | The whole drive as coloured blocks: files, fragmented, folders, large files, boot files, MFT, MFT reserve, system, free. During a run the areas being moved light up and moved data turns green. Hovering a block shows its position, shares and the files in it. Style selectable (flat, soft, fill level, dots, classic) |
+| **Optimize (HDD)** | Joins split files, moves Windows boot files and folders to the fastest zone at the front, moves large files that have not changed for a long time to the end and closes gaps until free space is in one piece |
+| **More actions** | Defragment only · Consolidate free space · **Boot optimization** (Windows rebuilds the boot layout, boot files move to the front in load order) · **Optimize the MFT** (join the Master File Table) |
+| **SSD** | TRIM through the Windows drive optimizer. Only heavily split files get defragmented (limit adjustable), sparing the SSD |
+| **Several drives** | Compact, normal or detailed list with status and progress per drive. Tick and **Maintain** does the right thing per drive. Different disks run at the same time, drives on the same disk one after another |
+| **Progress** | Percent, running time, speed, estimated time left and "done around", per drive and overall, also in the notification area card. Pause and stop at any time, "afterwards" selectable (exit, sleep, hibernate, shut down) |
+| **Health (SMART)** | All values straight from the drive: the full attribute table for SATA (value, worst, threshold, raw), the health log for NVMe (wear, data written, spare, unsafe shutdowns, media errors …). Every value explains its meaning on hover. With bad values Gimbo asks before optimizing |
+| **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up. Plus maintenance when idle, pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
+| **Other defragmenters** | Windows' scheduled drive optimization and tasks or services of other defragmenters can be turned off so several programs do not work against each other |
+| **Report** | Per drive as HTML: map, figures, all SMART values, the most fragmented files and the history |
+| **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on hover, menu with pause, stop and "afterwards" |
+| **More** | Windows notifications with the result, history of all runs, updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
+| **Analysis** | NTFS is read directly from the MFT: hundreds of thousands of files in a few seconds. FAT32 and exFAT through the folders. Detects HDD, SSD, connection (NVMe, SATA, USB) and TRIM by itself. Drives on which Windows blocks third-party tools (e.g. Xbox game drives) are maintained through the Windows drive optimizer |
+
+## What you can rely on
+
+- **Only Windows itself moves data.** Gimbo exclusively uses the NTFS defragmentation interface (`FSCTL_MOVE_FILE`): the file system copies the data and switches over only afterwards. Every file stays valid even after a power cut.
+- **Check first, then move.** Before every step Gimbo reads the real location of the file and whether the target is really free. If another program changed something, it re-plans instead of carrying on blindly.
+- **System files stay where they are.** Page file, hibernation file, NTFS metadata, shadow copies and locked files are never touched. The MFT is only joined when you explicitly ask for it.
+- **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation, data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with bad SMART values.
+
+## Map colours
+
+| Colour | Meaning |
+|---|---|
+| <picture><img src="https://img.shields.io/badge/-%20-4C8DF0?style=flat-square" alt="4C8DF0"></picture> | Files in one piece |
+| <picture><img src="https://img.shields.io/badge/-%20-F24E5E?style=flat-square" alt="F24E5E"></picture> | Fragmented, scattered in several pieces |
+| <picture><img src="https://img.shields.io/badge/-%20-F5B83D?style=flat-square" alt="F5B83D"></picture> | Folder indexes |
+| <picture><img src="https://img.shields.io/badge/-%20-2DC2B4?style=flat-square" alt="2DC2B4"></picture> | Large files (videos, archives, images) |
+| <picture><img src="https://img.shields.io/badge/-%20-A78BFA?style=flat-square" alt="A78BFA"></picture> | Windows boot files |
+| <picture><img src="https://img.shields.io/badge/-%20-E06CF0?style=flat-square" alt="E06CF0"></picture> | MFT, the NTFS index |
+| <picture><img src="https://img.shields.io/badge/-%20-4A3F6B?style=flat-square" alt="4A3F6B"></picture> | MFT reserve (free, but kept for the MFT) |
+| <picture><img src="https://img.shields.io/badge/-%20-7A8092?style=flat-square" alt="7A8092"></picture> | System, fixed (page file, hibernation, locked) |
+| <picture><img src="https://img.shields.io/badge/-%20-3FD38A?style=flat-square" alt="3FD38A"></picture> | Optimized during this run |
+| <picture><img src="https://img.shields.io/badge/-%20-3A3D45?style=flat-square" alt="3A3D45"></picture> | Free |
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/optimieren.png" alt="Several drives at once"><br><sub><b>Several drives at once · time left · "afterwards"</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/ergebnis.png" alt="After optimizing"><br><sub><b>After optimizing · data at the front, free space in one piece</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/smart-hdd.png" alt="SMART values"><br><sub><b>All SMART values with explanations</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/liste-ausfuehrlich.png" alt="Detailed list"><br><sub><b>Detailed drive list</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/zeitplan.png" alt="Schedule and automation"><br><sub><b>Schedule and automation</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/einstellungen.png" alt="Settings"><br><sub><b>Settings</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/tray-karte.png" alt="Notification area"><br><sub><b>Notification area · card on hover</b></sub></td>
+</tr>
+</table>
+
+## Why HDDs are treated differently
+
+A hard disk reads about twice as fast at the outside (the start) as at the inside, and every jump of the read head costs milliseconds.
+Gimbo therefore puts what Windows needs at startup and every day at the front, moves rarely used large files to the end and makes sure
+free space is in one piece, so new files are written contiguously right away. An SSD has no read head: TRIM is the real maintenance
+there, moving data would only cause needless wear.
+
+## License and legal
+
+- [MIT License](LICENSE) © 2026 Hiarni. Libraries used and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also in the program under *Settings → About and legal*.
+- Provided without warranty. Gimbo only moves data through the Windows interface; still, back up your data before optimizing important drives.
+- Microsoft, Windows, Xbox and NTFS are trademarks of the Microsoft group of companies. Gimbo Defragger is not affiliated with Microsoft.

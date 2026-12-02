@@ -1,0 +1,215 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using GimboDefragger.Core.Util;
+
+namespace GimboDefragger.Core.Settings;
+
+public enum AfterRunAction
+{
+    Nothing,
+    CloseApp,
+    Sleep,
+    Hibernate,
+    Shutdown,
+}
+
+public enum ThemeChoice
+{
+    System,
+    Light,
+    Dark,
+}
+
+public enum ScheduleFrequency
+{
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+public sealed class AppSettings
+{
+    public UiLanguage Language { get; set; } = UiLanguage.Auto;
+
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+
+    // ---------------- Start und Infobereich ----------------
+
+    /// <summary>Mit Windows starten (Aufgabe in der Aufgabenplanung, damit keine UAC-Abfrage kommt).</summary>
+    public bool StartWithWindows { get; set; }
+
+    /// <summary>Beim Start mit Windows nur im Infobereich.</summary>
+    public bool StartMinimized { get; set; } = true;
+
+    /// <summary>Schließen-Knopf versteckt das Fenster im Infobereich statt das Programm zu beenden.</summary>
+    public bool CloseToTray { get; set; } = true;
+
+    /// <summary>Symbol im Infobereich zeigen.</summary>
+    public bool TrayIcon { get; set; } = true;
+
+    /// <summary>Hinweise als Windows-Benachrichtigung (Ergebnis, Warnungen, Updates).</summary>
+    public bool Notifications { get; set; } = true;
+
+    // ---------------- Automatik ----------------
+
+    /// <summary>Zeitplan aktiv (Aufgabe in der Windows-Aufgabenplanung).</summary>
+    public bool ScheduleEnabled { get; set; }
+
+    public ScheduleFrequency ScheduleFrequency { get; set; } = ScheduleFrequency.Weekly;
+
+    /// <summary>Wochentage für "wöchentlich" (0 = Sonntag … 6 = Samstag).</summary>
+    public List<int> ScheduleDays { get; set; } = new() { 0 };
+
+    /// <summary>Tag im Monat für "monatlich".</summary>
+    public int ScheduleMonthDay { get; set; } = 1;
+
+    /// <summary>Uhrzeit "HH:mm".</summary>
+    public string ScheduleTime { get; set; } = "03:00";
+
+    /// <summary>Laufwerke für Automatik ("C:", "D:" …); leer = alle unterstützten.</summary>
+    public List<string> AutoDrives { get; set; } = new();
+
+    /// <summary>HDDs automatisch erst ab dieser Fragmentierung (Prozent) optimieren.</summary>
+    public double AutoMinFragmentation { get; set; } = 3;
+
+    /// <summary>SSDs bei der Automatik per TRIM pflegen.</summary>
+    public bool AutoTrimSsd { get; set; } = true;
+
+    /// <summary>Automatisch arbeiten, wenn der PC eine Weile nicht benutzt wird (höchstens einmal am Tag).</summary>
+    public bool IdleAutomation { get; set; }
+
+    public int IdleMinutes { get; set; } = 10;
+
+    /// <summary>Pausieren, solange jemand am PC arbeitet (gilt für automatische Läufe).</summary>
+    public bool PauseWhenUserActive { get; set; } = true;
+
+    /// <summary>Auch bei Spielen und Filmen im Vollbild pausieren.</summary>
+    public bool PauseOnFullscreen { get; set; } = true;
+
+    /// <summary>Automatische Läufe mit niedriger Ein-/Ausgabe-Priorität (bremst andere Programme nicht).</summary>
+    public bool BackgroundPriority { get; set; } = true;
+
+    public DateTime LastAutoRun { get; set; }
+
+    /// <summary>Priorität des Programms: 0 niedrig, 1 unter normal, 2 normal, 3 höher als normal.</summary>
+    public int ProcessPriority { get; set; } = 1;
+
+    /// <summary>Auch manuelle Läufe schonend im Hintergrund (Windows-Hintergrundmodus für Ein-/Ausgabe).</summary>
+    public bool BackgroundPriorityManual { get; set; }
+
+    /// <summary>Vor der Boot-Optimierung Windows das Start-Layout neu erstellen lassen.</summary>
+    public bool RefreshBootLayout { get; set; } = true;
+
+    // ---------------- Sicherheit ----------------
+
+    /// <summary>Vor dem Optimieren auf SMART-Warnungen prüfen und nachfragen.</summary>
+    public bool CheckHealthFirst { get; set; } = true;
+
+    // ---------------- Update ----------------
+
+    public bool UpdateCheck { get; set; } = true;
+
+    public bool AutoUpdate { get; set; }
+
+    public DateTime LastUpdateCheck { get; set; }
+
+    public string? SkippedVersion { get; set; }
+
+    /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
+    public bool WingetShortcutCreated { get; set; }
+
+    /// <summary>Kantenlänge eines Kästchens der Karte in Pixeln.</summary>
+    public int BlockSize { get; set; } = 10;
+
+    /// <summary>Aussehen der Kästchen (0 klassisch, 1 flach, 2 weich, 3 Füllstand, 4 Punkte).</summary>
+    public int MapStyle { get; set; } = 1;
+
+    /// <summary>Laufwerksliste: 0 kompakt (nur Name), 1 normal, 2 ausführlich.</summary>
+    public int DriveListMode { get; set; } = 1;
+
+    /// <summary>Ab dieser Größe gilt eine Datei als groß (wandert bei HDDs nach hinten).</summary>
+    public int LargeFileMb { get; set; } = 256;
+
+    /// <summary>Große Dateien, die so lange nicht geändert wurden, gelten als selten genutzt.</summary>
+    public int ColdDays { get; set; } = 30;
+
+    /// <summary>HDD: Startdateien von Windows und Ordner nach vorne (schnellste Zone).</summary>
+    public bool HddBootFilesFront { get; set; } = true;
+
+    /// <summary>HDD: große, selten genutzte Dateien ans Ende.</summary>
+    public bool HddLargeToEnd { get; set; } = true;
+
+    /// <summary>HDD: Lücken schließen, freien Platz am Stück.</summary>
+    public bool HddConsolidate { get; set; } = true;
+
+    /// <summary>Dateien bis zu dieser Größe dürfen beim Zusammenschieben kurz ausweichen, um Lücken zu schließen.</summary>
+    public int ConsolidateMoveMaxMb { get; set; } = 512;
+
+    /// <summary>SSD: nur Dateien mit mindestens so vielen Fragmenten defragmentieren (schont die SSD).</summary>
+    public int SsdMinFragments { get; set; } = 20;
+
+    /// <summary>Probelauf: planen und zeigen, aber nichts verschieben.</summary>
+    public bool DryRun { get; set; }
+
+    public bool PauseOnBattery { get; set; } = true;
+
+    public AfterRunAction After { get; set; } = AfterRunAction.Nothing;
+
+    /// <summary>Ausgeschlossene Pfade oder Muster (* und ?), z. B. "D:\VMs\*" oder "*.vhdx".</summary>
+    public List<string> Exclusions { get; set; } = new();
+
+    public string? LastDrive { get; set; }
+
+    public double WindowLeft { get; set; } = double.NaN;
+    public double WindowTop { get; set; } = double.NaN;
+    public double WindowWidth { get; set; } = 1320;
+    public double WindowHeight { get; set; } = 860;
+    public bool WindowMaximized { get; set; }
+
+    // ---------------- Laden und Speichern ----------------
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
+    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboDefragger");
+
+    public static string FilePath => Path.Combine(Folder, "settings.json");
+
+    /// <summary>Für Tests und Screenshots: anderer Speicherort.</summary>
+    public static string? OverridePath { get; set; }
+
+    private static string Target => OverridePath ?? FilePath;
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(Target))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Target), Json) ?? new AppSettings();
+        }
+        catch
+        {
+            // kaputte Datei: Standardwerte
+        }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
+            string tmp = Target + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.Move(tmp, Target, true);
+        }
+        catch
+        {
+            // Einstellungen sind nicht kritisch
+        }
+    }
+}

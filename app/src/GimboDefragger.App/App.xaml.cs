@@ -1,0 +1,657 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using GimboDefragger.App.Controls;
+using GimboDefragger.App.Services;
+using GimboDefragger.App.ViewModels;
+using GimboDefragger.Core.Automation;
+using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Settings;
+using GimboDefragger.Core.Util;
+using Wpf.Ui.Appearance;
+
+namespace GimboDefragger.App;
+
+/// <summary>
+/// Start: <c>--demo</c> simulierte Laufwerke (nichts wird angefasst), <c>--auto</c> Automatik (Zeitplan), <c>--tray</c> nur im
+/// Infobereich starten, <c>--screenshots &lt;Ordner&gt; --lang de|en</c> fotografiert die Oberfläche unsichtbar mit Demodaten.
+/// </summary>
+public partial class App
+{
+    public static string Title => "Gimbo Defragger";
+
+    public static string? ScreenshotFolder { get; private set; }
+
+    /// <summary>Echter Pfad der laufenden EXE (auch beim Start über die winget-Verknüpfung „gimbo-defragger“).</summary>
+    public static string ExePath { get; } = Environment.ProcessPath is { } p ? WingetPackage.RealPath(p) : "";
+
+    /// <summary>Über winget installiert: Updates laufen dann über winget statt über den eigenen Austausch der EXE.</summary>
+    public static bool InstalledByWinget { get; } = WingetPackage.IsWingetInstall(ExePath);
+
+    private AppSettings _settings = new();
+    private MainViewModel? _vm;
+    private MainWindow? _win;
+    private TrayIcon? _tray;
+    private Notifier? _notifier;
+    private SingleInstance? _single;
+    private bool _startedAuto;
+    private bool _windowShown;
+    private bool _exiting;
+    private AppRelease? _release;
+    private bool _mapStyles;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        var args = e.Args;
+        bool demo = Has(args, "--demo");
+        bool auto = Has(args, "--auto");
+        bool tray = Has(args, "--tray");
+        bool restart = Has(args, "--restart");
+        _mapStyles = Has(args, "--map-styles");
+        string? lang = null;
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals("--screenshots", StringComparison.OrdinalIgnoreCase)) ScreenshotFolder = args[i + 1];
+            if (args[i].Equals("--lang", StringComparison.OrdinalIgnoreCase)) lang = args[i + 1];
+        }
+        if (ScreenshotFolder != null)
+        {
+            demo = !Has(args, "--real"); // --real: echte Laufwerke nur analysieren (braucht Administratorrechte)
+            AppSettings.OverridePath = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-shots-{Environment.ProcessId}.json");
+            RunHistory.OverridePath = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-shots-{Environment.ProcessId}-history.json");
+        }
+
+        if (ScreenshotFolder == null)
+        {
+            _single = new SingleInstance(restart ? TimeSpan.FromSeconds(15) : TimeSpan.Zero);
+            if (!_single.IsFirst)
+            {
+                _single.SignalFirst(auto);
+                Shutdown();
+                return;
+            }
+        }
+
+        _settings = AppSettings.Load();
+        if (ScreenshotFolder != null) _settings = new AppSettings { CheckHealthFirst = false, Notifications = false };
+        L.Set(lang switch { "de" => UiLanguage.German, "en" => UiLanguage.English, _ => _settings.Language });
+        CultureInfo.DefaultThreadCurrentCulture = L.Culture;
+        CultureInfo.DefaultThreadCurrentUICulture = L.Culture;
+        Thread.CurrentThread.CurrentCulture = L.Culture;
+        Thread.CurrentThread.CurrentUICulture = L.Culture;
+
+        DispatcherUnhandledException += (_, ex) =>
+        {
+            if (ScreenshotFolder != null)
+            {
+                Directory.CreateDirectory(ScreenshotFolder);
+                File.AppendAllText(Path.Combine(ScreenshotFolder, "FEHLER.txt"), ex.Exception + Environment.NewLine + Environment.NewLine);
+                ex.Handled = true;
+                Shutdown(1);
+                return;
+            }
+            ex.Handled = true;
+            Dialog.Info(ex.Exception.Message, DialogKind.Warning);
+        };
+
+        ThemeBrushes.Ensure();
+        ApplyTheme();
+        MainViewModel.ApplyProcessPriority(_settings);
+
+        _vm = new MainViewModel(_settings, demo);
+        _win = new MainWindow(_vm)
+        {
+            CanHideToTray = () => _tray?.Available == true,
+            ExitRequested = ExitApp,
+        };
+        MainWindow = _win;
+        _vm.ApplyTheme = ApplyTheme;
+        _vm.ApplyStartOptions = ApplyStartOptions;
+        _vm.CheckUpdate = CheckUpdateAsync;
+        _vm.InstallUpdate = InstallUpdateAsync;
+        _vm.RestartApp = () => Restart([]);
+        _vm.Notify += ShowNotice;
+        _vm.BatchFinished += OnBatchFinished;
+
+        if (ScreenshotFolder != null)
+        {
+            StartScreenshots();
+            return;
+        }
+
+        _notifier = new Notifier(OnNoticeActivated);
+        _notifier.Register();
+        _tray = new TrayIcon(new AppTrayHost(this, _vm), _notifier) { Visible = _settings.TrayIcon };
+        _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")));
+
+        _startedAuto = auto;
+        bool hidden = (auto || tray) && _tray.Available;
+        if (!hidden) ShowMainWindow();
+        if (auto) _ = AutoAfterAnalysisAsync();
+
+        if (!InstalledByWinget) AppUpdate.CleanupOld(ExePath);
+        if (!demo) ApplyStartOptions();
+        AfterWingetStart(args);
+        _ = UpdateLoopAsync();
+    }
+
+    /// <summary>winget: einmal einen Startmenü-Eintrag anlegen (portable Pakete haben keinen) und nach einem Update über winget
+    /// das Ergebnis melden.</summary>
+    private void AfterWingetStart(string[] args)
+    {
+        if (InstalledByWinget && !_settings.WingetShortcutCreated && ExePath.Length > 0)
+        {
+            StartMenuShortcut.Create(Title, ExePath, L.T("Defragmentiert und ordnet Festplatten", "Defragments and organizes drives"));
+            _settings.WingetShortcutCreated = true;
+            _settings.Save();
+        }
+        int wi = Array.FindIndex(args, a => a.Equals("--nach-winget-update", StringComparison.OrdinalIgnoreCase));
+        if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int code) && _vm != null)
+        {
+            string text = WingetPackage.ResultText(code, MainViewModel.AppVersion);
+            _vm.UpdateStatus = text;
+            var kind = WingetPackage.Interpret(code) switch
+            {
+                WingetUpgradeResult.Updated => NoticeKind.Done,
+                WingetUpgradeResult.NotYetAvailable => NoticeKind.Info,
+                _ => NoticeKind.Warning,
+            };
+            ShowNotice(new Notice(kind, L.T("Update über winget", "Update via winget"), text));
+        }
+    }
+
+    private static bool Has(string[] args, string a) => args.Any(x => x.Equals(a, StringComparison.OrdinalIgnoreCase));
+
+    // ================= Fenster, Beenden =================
+
+    public void ShowMainWindow()
+    {
+        if (_win == null) return;
+        _windowShown = true;
+        if (!_win.IsVisible) _win.Show();
+        if (_win.WindowState == WindowState.Minimized) _win.WindowState = WindowState.Normal;
+        _win.Activate();
+    }
+
+    public void ExitApp()
+    {
+        if (_exiting) return;
+        if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && ScreenshotFolder == null)
+        {
+            if (!Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und beenden?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
+                                "Optimizations are still running. Stop safely and exit?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
+                return;
+        }
+        _exiting = true;
+        _vm?.StopAll();
+        _win?.SavePlacement();
+        _settings.Save();
+        _tray?.Dispose();
+        _notifier?.Dispose();
+        if (_win != null) _win.ReallyClose = true;
+        _win?.Close();
+        _single?.Dispose();
+        Shutdown();
+    }
+
+    private void Restart(string[] extra)
+    {
+        try
+        {
+            var exe = ExePath;
+            if (exe.Length == 0) return;
+            var args = string.Join(" ", extra.Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
+            _settings.Save();
+            Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
+            _vm?.StopAll();
+            _exiting = true;
+            _tray?.Dispose();
+            if (_win != null) _win.ReallyClose = true;
+            _win?.Close();
+            _single?.Dispose();
+            Shutdown();
+        }
+        catch (Exception ex)
+        {
+            Dialog.Info(ex.Message, DialogKind.Warning);
+        }
+    }
+
+    // ================= Design =================
+
+    private void ApplyTheme()
+    {
+        var window = MainWindow;
+        if (_settings.Theme == ThemeChoice.System)
+        {
+            if (window != null) SystemThemeWatcher.Watch(window);
+            bool dark = ApplicationThemeManager.GetSystemTheme() == SystemTheme.Dark;
+            ApplicationThemeManager.Apply(dark ? ApplicationTheme.Dark : ApplicationTheme.Light);
+        }
+        else
+        {
+            if (window != null) SystemThemeWatcher.UnWatch(window);
+            ApplicationThemeManager.Apply(_settings.Theme == ThemeChoice.Light ? ApplicationTheme.Light : ApplicationTheme.Dark);
+        }
+        ThemeBrushes.Refresh();
+        _vm?.ThemeChanged();
+    }
+
+    // ================= Start mit Windows, Infobereich =================
+
+    private void ApplyStartOptions()
+    {
+        if (_tray != null) _tray.Visible = _settings.TrayIcon;
+        if (_vm?.Demo == true) return;
+        var err = WindowsTasks.SetAutostart(_settings.StartWithWindows, _settings.StartMinimized && _settings.TrayIcon, ExePath);
+        if (err != null) ShowNotice(new Notice(NoticeKind.Warning, L.T("Autostart", "Autostart"), err));
+    }
+
+    // ================= Hinweise =================
+
+    private void ShowNotice(Notice n)
+    {
+        if (!_settings.Notifications && n.Kind is NoticeKind.Done or NoticeKind.Info) return;
+        _notifier?.Show(n);
+    }
+
+    private void OnNoticeActivated(string action, string path)
+    {
+        switch (action)
+        {
+            case Notifier.ActionFolder:
+                ShowMainWindow();
+                _win?.ShowPage("history");
+                break;
+            case Notifier.ActionUpdate:
+                ShowMainWindow();
+                _win?.ShowPage("settings");
+                break;
+            case Notifier.ActionInstall:
+                _ = InstallUpdateAsync();
+                break;
+            default:
+                ShowMainWindow();
+                break;
+        }
+    }
+
+    // ================= Automatik =================
+
+    private async Task AutoAfterAnalysisAsync()
+    {
+        if (_vm == null) return;
+        // warten, bis die Laufwerke eingelesen sind
+        for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing || (d.Supported && d.Model == null && d.State != DriveState.Failed)); i++)
+            await Task.Delay(500);
+        await _vm.RunAutomaticAsync("schedule");
+    }
+
+    private void OnBatchFinished(bool automatic)
+    {
+        if (_vm == null || _exiting) return;
+        bool anyDone = _vm.Drives.Any(d => d.State == DriveState.Done);
+        var action = _settings.After;
+        if (_vm.Demo || !anyDone) action = AfterRunAction.Nothing;
+        switch (action)
+        {
+            case AfterRunAction.CloseApp:
+                ExitApp();
+                return;
+            case AfterRunAction.Sleep:
+                Power.Sleep();
+                break;
+            case AfterRunAction.Hibernate:
+                Power.Hibernate();
+                break;
+            case AfterRunAction.Shutdown:
+                Power.Shutdown();
+                break;
+        }
+        // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
+        if (automatic && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
+    }
+
+    // ================= Update =================
+
+    private async Task UpdateLoopAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        while (!_exiting)
+        {
+            if (_settings.UpdateCheck && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20))
+                await CheckUpdateAsync(false);
+            await Task.Delay(TimeSpan.FromHours(1));
+        }
+    }
+
+    private async Task CheckUpdateAsync(bool manual)
+    {
+        if (_vm == null) return;
+        if (manual) _vm.UpdateStatus = L.T("Suche nach Updates …", "Checking for updates …");
+        try
+        {
+            using var http = AppUpdate.CreateClient();
+            var found = await AppUpdate.CheckGitHubAsync(http);
+            _settings.LastUpdateCheck = DateTime.Now;
+            _settings.Save();
+            var current = AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0));
+            _release = AppUpdate.NewerThan(current, found);
+            if (InstalledByWinget && _release != null)
+            {
+                // winget-Installation: angeboten wird nur, was winget schon kennt. Ein neueres Release, das Microsoft noch prüft, wird nur genannt.
+                Version? inWinget = null;
+                bool wingetOk = false;
+                try { inWinget = await WingetPackage.CheckAsync(http); wingetOk = true; } catch { }
+                if (wingetOk && (inWinget == null || inWinget <= current))
+                {
+                    _vm.UpdateAvailable = false;
+                    _vm.UpdateStatus = L.T($"Version {_release.VersionText} ist erschienen und kommt in den nächsten Tagen über winget (Microsoft prüft neue Versionen vor der Freigabe).",
+                                           $"Version {_release.VersionText} has been released and arrives via winget in the next days (Microsoft reviews new versions first).");
+                    _release = null;
+                    return;
+                }
+                if (inWinget != null) _release = new AppRelease(inWinget, "winget");
+            }
+            if (_release == null)
+            {
+                _vm.UpdateAvailable = false;
+                _vm.UpdateStatus = InstalledByWinget
+                    ? L.T("Du hast die neueste Version (installiert über winget).", "You have the latest version (installed via winget).")
+                    : L.T("Du hast die neueste Version.", "You have the latest version.");
+                return;
+            }
+            _vm.UpdateAvailable = true;
+            _vm.UpdateStatus = InstalledByWinget
+                ? L.T($"Neue Version {_release.VersionText} verfügbar (winget).", $"New version {_release.VersionText} available (winget).")
+                : L.T($"Neue Version {_release.VersionText} verfügbar.", $"New version {_release.VersionText} available.");
+            bool canWrite = InstalledByWinget || AppUpdate.CanWrite(ExePath);
+            if (_settings.AutoUpdate && canWrite && !InstalledByWinget && !_vm.AnyRunning && !manual)
+            {
+                await InstallUpdateAsync();
+                return;
+            }
+            if (!manual && _settings.SkippedVersion == _release.VersionText) return;
+            ShowNotice(new Notice(NoticeKind.Update, L.T("Neue Version verfügbar", "New version available"),
+                L.T($"Gimbo Defragger {_release.VersionText} ist da.", $"Gimbo Defragger {_release.VersionText} is available."))
+            {
+                CanInstallUpdate = canWrite,
+                ReplaceKey = Notice.ReplaceUpdate,
+            });
+        }
+        catch (Exception ex)
+        {
+            if (manual) _vm.UpdateStatus = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + ex.Message;
+        }
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (_vm == null) return;
+        if (_release == null) await CheckUpdateAsync(true);
+        if (_release == null) return;
+        if (_vm.AnyRunning)
+        {
+            Dialog.Info(L.T("Bitte erst warten, bis die laufenden Optimierungen fertig sind.", "Please wait until the running optimizations are finished."));
+            return;
+        }
+        if (InstalledByWinget)
+        {
+            UpdateWithWinget(_release);
+            return;
+        }
+        var exe = ExePath;
+        try
+        {
+            _vm.UpdateStatus = L.T($"Lade Version {_release.VersionText} …", $"Downloading version {_release.VersionText} …");
+            using var http = AppUpdate.CreateClient();
+            var progress = new Progress<double>(p => _vm.UpdateStatus = L.T($"Lade Version {_release.VersionText} … {p:P0}", $"Downloading version {_release.VersionText} … {p:P0}"));
+            var newExe = await AppUpdate.PrepareAsync(http, _release, exe, progress);
+            AppUpdate.Swap(exe, newExe);
+            Restart([_windowShown ? "" : "--tray"]);
+        }
+        catch (Exception ex)
+        {
+            _vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
+            ShowNotice(new Notice(NoticeKind.Error, L.T("Update fehlgeschlagen", "Update failed"), ex.Message));
+        }
+    }
+
+    /// <summary>winget tauscht die EXE nur, wenn Gimbo beendet ist: Ein Hilfsskript wartet darauf, ruft „winget upgrade“ auf
+    /// und startet Gimbo mit dem Ergebnis neu.</summary>
+    private void UpdateWithWinget(AppRelease offer)
+    {
+        if (!Dialog.OkCancel(L.T($"Gimbo Defragger wird jetzt beendet und mit winget auf Version {offer.VersionText} aktualisiert. Ein Konsolenfenster zeigt den Fortschritt, danach startet Gimbo neu.",
+                                 $"Gimbo Defragger now closes and is updated to version {offer.VersionText} with winget. A console window shows the progress, then Gimbo restarts.")))
+            return;
+        try
+        {
+            string script = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-winget-{Guid.NewGuid().ToString("N")[..6]}.cmd");
+            File.WriteAllText(script, WingetPackage.UpgradeScript(), new System.Text.UTF8Encoding(false));
+            var psi = new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { UseShellExecute = false };
+            psi.Environment["GIMBO_EXE"] = ExePath;
+            psi.Environment["GIMBO_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+            Process.Start(psi);
+            ExitApp();
+        }
+        catch (Exception ex)
+        {
+            _vm!.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
+        }
+    }
+
+    // ================= Screenshots =================
+
+    private void StartScreenshots()
+    {
+        var win = _win!;
+        win.WindowStartupLocation = WindowStartupLocation.Manual;
+        win.Left = -32000;
+        win.Top = -32000;
+        win.Width = 1440;
+        win.Height = 900;
+        win.WindowState = WindowState.Normal;
+        win.ShowActivated = false;
+        win.ShowInTaskbar = false;
+        win.Show();
+        _ = ShootAsync(win, _vm!, ScreenshotFolder!);
+    }
+
+    private async Task ShootAsync(MainWindow win, MainViewModel vm, string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            async Task Settle(int ms = 600)
+            {
+                await Task.Delay(ms);
+                for (int i = 0; i < 300 && vm.Drives.Any(d => d.State == DriveState.Analyzing); i++) await Task.Delay(100);
+                await Task.Delay(500);
+            }
+
+            if (_mapStyles)
+            {
+                // Vorschau aller Kästchen-Stile, dunkel und hell
+                vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+                await Settle(1500);
+                foreach (var theme in new[] { ThemeChoice.Dark, ThemeChoice.Light })
+                {
+                    _settings.Theme = theme;
+                    ApplyTheme();
+                    foreach (var st in Enum.GetValues<MapStyle>())
+                    {
+                        vm.MapStyleValue = st;
+                        await Task.Delay(700);
+                        Save(win, Path.Combine(folder, $"stil-{(theme == ThemeChoice.Dark ? "dunkel" : "hell")}-{(int)st}-{st}.png"));
+                    }
+                }
+                return;
+            }
+
+            if (!vm.Demo)
+            {
+                // Echte Laufwerke: nur analysieren und abfotografieren, nichts verschieben
+                await Settle(2000);
+                for (int i = 0; i < 1200 && vm.Drives.Any(d => d.Supported && !d.Blocked && d.Model == null && d.State != DriveState.Failed); i++) await Task.Delay(500);
+                foreach (var d in vm.Drives.ToList())
+                {
+                    vm.Selected = d;
+                    await Settle(1500);
+                    Save(win, Path.Combine(folder, $"echt-{d.Letter.TrimEnd(':')}.png"));
+                }
+                _settings.Theme = ThemeChoice.Light;
+                ApplyTheme();
+                await Task.Delay(900);
+                Save(win, Path.Combine(folder, "echt-hell.png"));
+                return;
+            }
+
+            // Laufwerke analysiert, D: gewählt, zwei angekreuzt
+            vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+            await Settle(1500);
+            Save(win, Path.Combine(folder, "start.png"));
+
+            // Mehrere Laufwerke gleichzeitig (D: und F: liegen auf verschiedenen Platten)
+            foreach (var d in vm.Drives) d.IsChecked = d.Letter is "D:" or "F:" or "C:";
+            _ = vm.MaintainCheckedCommand.ExecuteAsync(null);
+            await Task.Delay(3500);
+            Save(win, Path.Combine(folder, "optimieren.png"));
+            SaveElement(TrayCard.Build(AppTrayHost.Snapshot(vm), DateTime.Now), Path.Combine(folder, "tray-karte.png"));
+            vm.StopAll();
+            for (int i = 0; i < 100 && vm.AnyRunning; i++) await Task.Delay(100);
+            foreach (var d in vm.Drives) d.IsChecked = false;
+
+            // SSD
+            vm.Selected = vm.Drives.First(d => d.IsSsd);
+            await Settle();
+            Save(win, Path.Combine(folder, "ssd.png"));
+
+            // Archiv komplett optimieren: Ergebnis
+            vm.Selected = vm.Drives.First(d => d.Letter == "E:");
+            await Settle();
+            await vm.OptimizeCommand.ExecuteAsync(null);
+            await Task.Delay(800);
+            Save(win, Path.Combine(folder, "ergebnis.png"));
+            SaveElement(NoticeCard.Build(new Notice(NoticeKind.Done, L.T("Pflege fertig", "Maintenance done"),
+                L.T("E: Archiv: 1 816 Dateien verschoben in 1 min 26 s", "E: Archive: 1,816 files moved in 1 min 26 s"))
+                { Counts = new RunCounts(2, 1, 0, 0, "E: 14 % → 0 %") }, _ => { }, () => { }), Path.Combine(folder, "hinweis-fertig.png"));
+
+            // Laufwerksliste ausführlich und kompakt
+            vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+            vm.DriveListMode = 2;
+            await Task.Delay(700);
+            Save(win, Path.Combine(folder, "liste-ausfuehrlich.png"));
+            vm.DriveListMode = 0;
+            await Task.Delay(700);
+            Save(win, Path.Combine(folder, "liste-kompakt.png"));
+            vm.DriveListMode = 1;
+
+            // Alle SMART-Werte (HDD mit Attributen, SSD mit NVMe-Protokoll)
+            foreach (var (letter, name) in new[] { ("E:", "smart-hdd.png"), ("C:", "smart-ssd.png") })
+            {
+                var sw = new Views.SmartWindow(vm.Drives.First(d => d.Letter == letter))
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -32000,
+                    Top = -32000,
+                    ShowActivated = false,
+                    ShowInTaskbar = false,
+                };
+                sw.Show();
+                await Task.Delay(700);
+                Save(sw, Path.Combine(folder, name));
+                sw.Close();
+            }
+
+            // Seiten
+            win.ShowPage("schedule");
+            vm.ScheduleEnabled = true;
+            await Task.Delay(500);
+            Save(win, Path.Combine(folder, "zeitplan.png"));
+            win.ShowPage("history");
+            await Task.Delay(500);
+            Save(win, Path.Combine(folder, "verlauf.png"));
+            win.ShowPage("settings");
+            await Task.Delay(500);
+            Save(win, Path.Combine(folder, "einstellungen.png"));
+            // Schmales Fenster: eine Spalte
+            win.Width = 1040;
+            win.Height = 800;
+            await Task.Delay(700);
+            Save(win, Path.Combine(folder, "einstellungen-schmal.png"));
+            win.SettingsPage.ScrollToEnd();
+            await Task.Delay(400);
+            Save(win, Path.Combine(folder, "einstellungen-schmal-unten.png"));
+            win.Width = 1440;
+            win.Height = 900;
+            await Task.Delay(500);
+            win.SettingsPage.ScrollToEnd();
+            await Task.Delay(400);
+            Save(win, Path.Combine(folder, "einstellungen-unten.png"));
+
+            // Helles Design
+            win.ShowPage("drives");
+            vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+            _settings.Theme = ThemeChoice.Light;
+            ApplyTheme();
+            await Task.Delay(900);
+            Save(win, Path.Combine(folder, "start-hell.png"));
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(Path.Combine(folder, "FEHLER.txt"), ex.ToString());
+        }
+        finally
+        {
+            try { File.Delete(AppSettings.OverridePath!); } catch { }
+            try { File.Delete(RunHistory.OverridePath!); } catch { }
+            Shutdown();
+        }
+    }
+
+    public static void Save(Window win, string file)
+    {
+        var root = (FrameworkElement)win.Content;
+        root.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(win);
+        int w = (int)Math.Ceiling(root.ActualWidth * dpi.DpiScaleX), h = (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY);
+        var rtb = new RenderTargetBitmap(w, h, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+        // Grund wie Mica (das Fenster selbst wird nicht mitgerendert)
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            var back = Current.TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black;
+            dc.DrawRectangle(back, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+        }
+        rtb.Render(dv);
+        rtb.Render(root);
+        Write(rtb, file);
+    }
+
+    private static void SaveElement(FrameworkElement e, string file)
+    {
+        var host = new System.Windows.Controls.Border
+        {
+            Padding = new Thickness(24),
+            Background = Current.TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black,
+            Child = e,
+        };
+        host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        var rtb = new RenderTargetBitmap((int)Math.Ceiling(host.ActualWidth * 2), (int)Math.Ceiling(host.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+        rtb.Render(host);
+        Write(rtb, file);
+    }
+
+    private static void Write(BitmapSource bmp, string file)
+    {
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using var fs = File.Create(file);
+        enc.Save(fs);
+    }
+}

@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>GimboDefragger</AssemblyName>
+    <RootNamespace>GimboDefragger.App</RootNamespace>
+    <Version>0.9.0</Version>
+    <InformationalVersion>0.9.0-alpha</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Gimbo Defragger</Product>
+    <AssemblyTitle>Gimbo Defragger</AssemblyTitle>
+    <Company>Hiarni</Company>
+    <Copyright>Copyright © 2026 Hiarni</Copyright>
+    <ApplicationIcon>Assets\GimboDefragger.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <!-- Windows-Benachrichtigungen brauchen die Windows-SDK-Projektion; selten genutzt, daher nicht vorkompilieren -->
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\GimboDefragger.ico" />
+    <Resource Include="Assets\icon-256.png" />
+    <Resource Include="Assets\icon-32.png" />
+  </ItemGroup>
+
+  <!-- Lizenz und Drittanbieter-Hinweise in der EXE, damit sie auch offline anzeigbar sind -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\LICENSE" LogicalName="LICENSE.txt" />
+    <EmbeddedResource Include="..\..\..\THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GimboDefragger.Core\GimboDefragger.Core.csproj" />
+  </ItemGroup>
+
+</Project>

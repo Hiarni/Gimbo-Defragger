@@ -1,0 +1,103 @@
+using System.Buffers.Binary;
+using System.Text;
+using GimboDefragger.Core.Model;
+using GimboDefragger.Core.Volumes;
+
+namespace GimboDefragger.Core.Tests;
+
+public class MftParserTests
+{
+    [Fact]
+    public void Runs_roundtrip_with_negative_offsets_and_sparse()
+    {
+        Extent[] e = [new(0, 5000, 16), new(16, 1200, 300), new(316, -1, 64), new(380, 900_000_000, 3), new(383, 7, 1)];
+        var bytes = MftParser.EncodeRuns(e);
+        var back = MftParser.DecodeRuns(bytes, 0);
+        Assert.Equal(e, back);
+    }
+
+    [Fact]
+    public void Parses_synthetic_file_record()
+    {
+        var rec = BuildRecord(sequence: 3, directory: false, name: "Bericht.pdf", parent: 1234, runs: [new(0, 4096, 10), new(10, 100, 5)], dataSize: 61000);
+        Assert.True(MftParser.ApplyFixup(rec));
+        var r = MftParser.Parse(rec, 777)!;
+        Assert.NotNull(r);
+        Assert.Equal(3, r.Sequence);
+        Assert.Equal("Bericht.pdf", r.Name);
+        Assert.Equal(1234, r.ParentRef & 0xFFFFFFFFFFFF);
+        var data = Assert.Single(r.Streams);
+        Assert.Equal(MftParser.AttrData, data.Type);
+        Assert.Equal(61000, data.DataSize);
+        Assert.Equal([new Extent(0, 4096, 10), new Extent(10, 100, 5)], data.Runs);
+        Assert.Equal(2, Extents.CountFragments(data.Runs.ToArray()));
+    }
+
+    [Fact]
+    public void Broken_fixup_is_rejected()
+    {
+        var rec = BuildRecord(1, false, "x", 5, [new(0, 10, 1)], 100);
+        rec[510] ^= 0xFF; // Sektorende passt nicht mehr zur Update-Sequenz
+        Assert.False(MftParser.ApplyFixup(rec));
+    }
+
+    /// <summary>Baut einen 1024-Byte-FILE-Datensatz mit $STANDARD_INFORMATION, $FILE_NAME und nicht-residentem $DATA.</summary>
+    internal static byte[] BuildRecord(ushort sequence, bool directory, string name, long parent, Extent[] runs, long dataSize)
+    {
+        var b = new byte[1024];
+        Encoding.ASCII.GetBytes("FILE").CopyTo(b, 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(4), 0x30); // Update-Sequenz-Offset
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(6), 3);    // 1 + 2 Sektoren
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0x10), sequence);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0x14), 0x38); // erstes Attribut
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0x16), (ushort)(1 | (directory ? 2 : 0)));
+        int pos = 0x38;
+
+        // $STANDARD_INFORMATION (resident, 48 Bytes)
+        pos = Resident(b, pos, MftParser.AttrStandardInfo, new byte[48]);
+        // $FILE_NAME
+        var fn = new byte[66 + name.Length * 2];
+        BinaryPrimitives.WriteInt64LittleEndian(fn, parent | (1L << 48));
+        fn[64] = (byte)name.Length;
+        fn[65] = 1; // Win32
+        Encoding.Unicode.GetBytes(name).CopyTo(fn, 66);
+        pos = Resident(b, pos, MftParser.AttrFileName, fn);
+        // $DATA nicht-resident
+        var rl = MftParser.EncodeRuns(runs);
+        int len = (64 + rl.Length + 7) & ~7;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos), MftParser.AttrData);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos + 4), (uint)len);
+        b[pos + 8] = 1;
+        BinaryPrimitives.WriteInt64LittleEndian(b.AsSpan(pos + 16), 0);
+        BinaryPrimitives.WriteInt64LittleEndian(b.AsSpan(pos + 24), runs.Sum(r => r.Length) - 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(pos + 32), 64);
+        BinaryPrimitives.WriteInt64LittleEndian(b.AsSpan(pos + 48), dataSize);
+        rl.CopyTo(b, pos + 64);
+        pos += len;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos), MftParser.AttrEnd);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(0x18), (uint)(pos + 8));
+
+        // Update-Sequenz: Sektorenden sichern und durch die Kennung ersetzen
+        ushort usn = 0x4242;
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0x30), usn);
+        for (int i = 1; i <= 2; i++)
+        {
+            int end = i * 512 - 2;
+            b[0x30 + i * 2] = b[end];
+            b[0x30 + i * 2 + 1] = b[end + 1];
+            BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(end), usn);
+        }
+        return b;
+    }
+
+    private static int Resident(byte[] b, int pos, uint type, byte[] value)
+    {
+        int len = (24 + value.Length + 7) & ~7;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos), type);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos + 4), (uint)len);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos + 16), (uint)value.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(pos + 20), 24);
+        value.CopyTo(b, pos + 24);
+        return pos + len;
+    }
+}

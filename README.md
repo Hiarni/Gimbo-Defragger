@@ -1,0 +1,105 @@
+<div align="center">
+
+<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <b>Deutsch</b> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <a href="README.en.md">English</a>
+
+<img src="docs/banner.png" width="760" alt="Gimbo Defragger">
+
+**Defragmentiert und ordnet Festplatten, gemacht für HDDs, schonend für SSDs.**
+
+Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung und MFT · Zeitplan und Leerlauf-Automatik · alle SMART-Werte · TRIM für SSDs
+
+[Download](../../releases) · [Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Änderungen](CHANGELOG.md)
+
+<sub>Windows 10/11 (64 Bit) · ZIP oder winget · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel · <b>Alpha</b></sub>
+
+</div>
+
+![Laufwerke](docs/screenshots/start.png)
+
+> **Alpha-Version.** Die Analyse und das Verschieben sind auf echten Laufwerken und einer eigens angelegten Test-Platte geprüft
+> (Prüfsummen aller Dateien vor und nach dem Verschieben, `chkdsk`). Trotzdem gilt: Vor dem ersten Optimieren wichtige Daten
+> sichern und mit dem **Probelauf** beginnen.
+
+## Schnellstart
+
+1. ZIP aus [Releases](../../releases) entpacken und `Gimbo Defragger.exe` starten. Es fragt nach Administratorrechten, die braucht jedes Defragmentierprogramm.
+   Oder mit winget: `winget install Hiarni.GimboDefragger`, dann `gimbo-defragger` starten (Win+R); beim ersten Start entsteht ein Startmenü-Eintrag, Updates kommen dann über winget. Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
+2. Die Laufwerke werden sofort analysiert. Links eines anklicken, die Karte zeigt seinen Zustand.
+3. **Optimieren** (Festplatte) oder **TRIM ausführen** (SSD). Mehrere auf einmal: ankreuzen und **Pflegen**. Weitere Aktionen unter **Mehr …**.
+4. Unter **Zeitplan** einstellen, dass Gimbo die Pflege künftig selbst erledigt, und auf Wunsch die Windows-eigene Laufwerksoptimierung abschalten.
+
+> Zeigt Windows eine SmartScreen-Warnung: *Weitere Informationen* → *Trotzdem ausführen*.
+
+## Funktionen
+
+| Bereich | Was es tut |
+|---|---|
+| **Kästchen-Karte** | Das ganze Laufwerk als farbige Kästchen: Dateien, fragmentiert, Ordner, große Dateien, Startdateien, MFT, MFT-Reserve, System, frei. Während des Laufs leuchten die bewegten Bereiche, Verschobenes wird grün. Beim Darüberfahren zeigt jedes Kästchen Lage, Anteile und die Dateien darin. Stil wählbar (flach, weich, Füllstand, Punkte, klassisch) |
+| **Optimieren (HDD)** | Fügt zersplitterte Dateien zusammen, holt Startdateien von Windows und Ordner nach vorn in die schnellste Zone, schiebt große, lange nicht geänderte Dateien nach hinten und schließt die Lücken, bis der freie Platz am Stück liegt |
+| **Weitere Aktionen** | Nur defragmentieren · Freien Platz zusammenfassen · **Boot-Optimierung** (Windows erstellt das Start-Layout neu, die Startdateien kommen in Ladereihenfolge an den Anfang) · **MFT optimieren** (Master File Table zusammenfügen) |
+| **SSD** | TRIM über die Laufwerksoptimierung von Windows. Defragmentiert werden nur sehr zersplitterte Dateien (Grenze einstellbar), das schont die SSD |
+| **Mehrere Laufwerke** | Liste kompakt, normal oder ausführlich, mit Zustand und Fortschritt je Laufwerk. Ankreuzen und **Pflegen** macht je Laufwerk das Richtige. Verschiedene Platten laufen gleichzeitig, Laufwerke auf derselben Platte nacheinander |
+| **Fortschritt** | Prozent, Laufzeit, Tempo, geschätzte Restzeit und „fertig gegen“, je Laufwerk und gesamt, auch in der Karte am Infobereich. Pause und Stopp jederzeit, „Danach“ wählbar (Programm beenden, Energie sparen, Ruhezustand, Herunterfahren) |
+| **Gesundheit (SMART)** | Alle Werte direkt von der Platte: bei SATA die komplette Attributtabelle (Wert, Tiefstwert, Grenze, Rohwert), bei NVMe das Health-Protokoll (Verschleiß, geschrieben, Reserve, unsichere Abschaltungen, Medienfehler …). Jeder Wert erklärt beim Darüberfahren, was er bedeutet. Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach |
+| **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt. Dazu Pflege im Leerlauf, Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
+| **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows und gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
+| **Bericht** | Je Laufwerk als HTML: Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien und der Verlauf |
+| **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt beim Darüberfahren, Menü mit Pause, Stopp und „Danach“ |
+| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe, Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
+| **Analyse** | NTFS wird direkt aus der MFT gelesen: Hunderttausende Dateien in wenigen Sekunden. FAT32 und exFAT über die Ordner. Erkennt HDD, SSD, Anschluss (NVMe, SATA, USB) und TRIM selbst. Laufwerke, auf denen Windows Fremdprogramme sperrt (z. B. Xbox-Spielelaufwerke), pflegt Gimbo über die Windows-Laufwerksoptimierung |
+
+## Darauf ist Verlass
+
+- **Verschoben wird nur über Windows selbst.** Gimbo nutzt ausschließlich die Defragmentier-Schnittstelle von NTFS (`FSCTL_MOVE_FILE`): Das Dateisystem kopiert die Daten und schaltet erst danach um. Auch bei Stromausfall bleibt jede Datei gültig.
+- **Erst prüfen, dann bewegen.** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel wirklich frei ist. Hat ein anderes Programm etwas geändert, wird umgeplant statt blind weitergemacht.
+- **Systemdateien bleiben, wo sie sind.** Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien werden nicht angefasst. Die MFT wird nur auf ausdrücklichen Wunsch zusammengefügt.
+- **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung, Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit auffälligen SMART-Werten fasst die Automatik nicht schreibend an.
+
+## Die Farben der Karte
+
+| Farbe | Bedeutung |
+|---|---|
+| <picture><img src="https://img.shields.io/badge/-%20-4C8DF0?style=flat-square" alt="4C8DF0"></picture> | Dateien in einem Stück |
+| <picture><img src="https://img.shields.io/badge/-%20-F24E5E?style=flat-square" alt="F24E5E"></picture> | Fragmentiert, in mehreren Stücken verstreut |
+| <picture><img src="https://img.shields.io/badge/-%20-F5B83D?style=flat-square" alt="F5B83D"></picture> | Ordnerverzeichnisse |
+| <picture><img src="https://img.shields.io/badge/-%20-2DC2B4?style=flat-square" alt="2DC2B4"></picture> | Große Dateien (Filme, Archive, Abbilder) |
+| <picture><img src="https://img.shields.io/badge/-%20-A78BFA?style=flat-square" alt="A78BFA"></picture> | Startdateien von Windows |
+| <picture><img src="https://img.shields.io/badge/-%20-E06CF0?style=flat-square" alt="E06CF0"></picture> | MFT, das Inhaltsverzeichnis von NTFS |
+| <picture><img src="https://img.shields.io/badge/-%20-4A3F6B?style=flat-square" alt="4A3F6B"></picture> | MFT-Reserve (frei, aber für die MFT freigehalten) |
+| <picture><img src="https://img.shields.io/badge/-%20-7A8092?style=flat-square" alt="7A8092"></picture> | System, fest (Auslagerung, Ruhezustand, gesperrt) |
+| <picture><img src="https://img.shields.io/badge/-%20-3FD38A?style=flat-square" alt="3FD38A"></picture> | In diesem Lauf optimiert |
+| <picture><img src="https://img.shields.io/badge/-%20-3A3D45?style=flat-square" alt="3A3D45"></picture> | Frei |
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/optimieren.png" alt="Mehrere Laufwerke gleichzeitig"><br><sub><b>Mehrere Laufwerke gleichzeitig · Restzeit · „Danach“</b></sub></td>
+<td width="50%"><img src="docs/screenshots/ergebnis.png" alt="Nach dem Optimieren"><br><sub><b>Nach dem Optimieren · Daten vorne, freier Platz am Stück</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/smart-hdd.png" alt="SMART-Werte"><br><sub><b>Alle SMART-Werte mit Erklärung</b></sub></td>
+<td width="50%"><img src="docs/screenshots/liste-ausfuehrlich.png" alt="Ausführliche Liste"><br><sub><b>Laufwerksliste ausführlich</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/zeitplan.png" alt="Zeitplan und Automatik"><br><sub><b>Zeitplan und Automatik</b></sub></td>
+<td width="50%"><img src="docs/screenshots/einstellungen.png" alt="Einstellungen"><br><sub><b>Einstellungen</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
+<td width="50%"><img src="docs/screenshots/tray-karte.png" alt="Infobereich"><br><sub><b>Infobereich · Karte beim Darüberfahren</b></sub></td>
+</tr>
+</table>
+
+## Warum HDDs anders behandelt werden
+
+Eine Festplatte liest außen (am Anfang) etwa doppelt so schnell wie innen, und jeder Sprung des Lesekopfs kostet Millisekunden.
+Gimbo legt deshalb, was Windows beim Start und im Alltag braucht, nach vorn, schiebt selten genutzte große Dateien ans Ende und sorgt
+dafür, dass der freie Platz am Stück liegt. Neue Dateien landen dann gleich zusammenhängend. Eine SSD hat keinen Lesekopf: Für sie ist
+TRIM die eigentliche Pflege, Verschieben wäre nur unnötiger Verschleiß.
+
+## Lizenz und Rechtliches
+
+- [MIT-Lizenz](LICENSE) © 2026 Hiarni. Verwendete Bibliotheken und ihre Lizenzen: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), auch im Programm unter *Einstellungen → Über und Rechtliches*.
+- Bereitgestellt ohne Gewähr. Gimbo verschiebt nur über die Schnittstelle von Windows, trotzdem gilt: Vor dem Optimieren wichtiger Laufwerke Daten sichern.
+- Microsoft, Windows, Xbox und NTFS sind Marken der Microsoft-Unternehmensgruppe. Gimbo Defragger steht in keiner Verbindung zu Microsoft.

@@ -1,0 +1,544 @@
+using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
+using GimboDefragger.Core.Automation;
+using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Health;
+using GimboDefragger.Core.Model;
+using GimboDefragger.Core.Settings;
+using GimboDefragger.Core.Util;
+using GimboDefragger.Core.Volumes;
+
+namespace GimboDefragger.App.ViewModels;
+
+public enum DriveState
+{
+    Idle,
+    Analyzing,
+    Queued,
+    Running,
+    Paused,
+    Done,
+    Failed,
+}
+
+/// <summary>Ein Laufwerk mit eigenem Lauf: Analyse, Optimieren, TRIM, Fortschritt, Gesundheit.</summary>
+public sealed partial class DriveViewModel : ObservableObject
+{
+    private DefragEngine? _engine;
+    private CancellationTokenSource? _cts;
+    private IVolume? _openVolume;
+
+    public DriveViewModel(VolumeInfo info, Func<IVolume> open, bool demo)
+    {
+        Info = info;
+        Open = open;
+        Demo = demo;
+    }
+
+    public VolumeInfo Info { get; private set; }
+
+    public Func<IVolume> Open { get; }
+
+    public bool Demo { get; }
+
+    [ObservableProperty] private VolumeModel? _model;
+    [ObservableProperty] private VolumeStats? _stats;
+    [ObservableProperty] private DriveHealth? _health;
+    [ObservableProperty] private bool _isChecked;
+    [ObservableProperty] private DriveState _state;
+    [ObservableProperty] private string _phase = "";
+    [ObservableProperty] private string _currentFile = "";
+    [ObservableProperty] private double _progress;
+    [ObservableProperty] private string _speedText = "";
+    [ObservableProperty] private string _elapsedText = "";
+    [ObservableProperty] private string _remainingText = "";
+    [ObservableProperty] private double _remainingSeconds;
+    [ObservableProperty] private string _resultText = "";
+    [ObservableProperty] private GimboDefragger.App.Controls.UiTone _resultTone = GimboDefragger.App.Controls.UiTone.Ok;
+    [ObservableProperty] private RunReport? _lastReport;
+
+    /// <summary>Windows sperrt den Zugriff (z. B. Xbox-Spielefilter): Analyse und Optimierung über die Windows-Laufwerksoptimierung.</summary>
+    [ObservableProperty] private bool _blocked;
+
+    [ObservableProperty] private string _blockedText = "";
+
+    public string Letter => Info.Letter;
+
+    public string Title => string.IsNullOrWhiteSpace(Info.Label) ? L.T("Lokaler Datenträger", "Local disk") : Info.Label;
+
+    public string Name => $"{Letter} {Title}";
+
+    public bool IsHdd => Info.Media == MediaKind.Hdd;
+
+    public bool IsSsd => Info.Media == MediaKind.Ssd;
+
+    public bool Supported => Info.Supported;
+
+    public bool IsWorking => State is DriveState.Analyzing or DriveState.Queued or DriveState.Running or DriveState.Paused;
+
+    public bool IsRunning => State is DriveState.Running or DriveState.Paused;
+
+    public bool CanTrim => IsSsd && Info.Trim;
+
+    public string Detail
+    {
+        get
+        {
+            var parts = new List<string> { Info.MediaText };
+            if (!string.IsNullOrEmpty(Info.Bus)) parts.Add(Info.Bus);
+            parts.Add(Fmt.Bytes(Info.TotalBytes));
+            if (Info.IsSystem) parts.Add(L.T("System", "System"));
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public string LongDetail
+    {
+        get
+        {
+            var parts = new List<string> { Info.MediaText };
+            if (!string.IsNullOrEmpty(Info.Model)) parts.Add(Info.Model);
+            if (!string.IsNullOrEmpty(Info.Bus)) parts.Add(Info.Bus);
+            parts.Add(Info.FileSystem);
+            parts.Add(L.T($"Cluster {Fmt.Bytes(Info.ClusterSize)}", $"cluster {Fmt.Bytes(Info.ClusterSize)}"));
+            if (Info.Media == MediaKind.Ssd) parts.Add(Info.Trim ? "TRIM" : L.T("ohne TRIM", "no TRIM"));
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public double UsedFraction => Info.TotalBytes > 0 ? (double)Info.UsedBytes / Info.TotalBytes : 0;
+
+    public string SpaceText => L.T($"{Fmt.Bytes(Info.FreeBytes)} frei von {Fmt.Bytes(Info.TotalBytes)}", $"{Fmt.Bytes(Info.FreeBytes)} free of {Fmt.Bytes(Info.TotalBytes)}");
+
+    public double Fragmentation => Stats?.Fragmentation ?? 0;
+
+    public string FragText => !Supported
+        ? L.T($"{Info.FileSystem} nicht unterstützt", $"{Info.FileSystem} not supported")
+        : Stats == null ? L.T("nicht analysiert", "not analysed") : Fmt.Percent(Stats.Fragmentation) + " " + L.T("fragmentiert", "fragmented");
+
+    public string ProgressText => Fmt.Percent(Progress, 0);
+
+    /// <summary>"Demo HDD 7200 · 96 GB frei"</summary>
+    public string ModelLine => string.Join(" · ", new[] { Info.Model, L.T($"{Fmt.Bytes(Info.FreeBytes)} frei", $"{Fmt.Bytes(Info.FreeBytes)} free") }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    public HealthState HealthStateValue => Health?.State ?? HealthState.Unknown;
+
+    public string HealthText => Health?.Summary ?? L.T("SMART …", "SMART …");
+
+    /// <summary>"38 °C · 14 302 h · 7 % verbraucht"</summary>
+    public string HealthLine
+    {
+        get
+        {
+            var h = Health;
+            if (h == null) return SpaceText;
+            var parts = new List<string>();
+            if (h.Temperature is { } t) parts.Add($"{t} °C");
+            if (h.PowerOnHours is { } hrs) parts.Add(Fmt.Number(hrs) + " h");
+            if (h.Wear is { } w) parts.Add(L.T($"Verschleiß {w} %", $"wear {w} %"));
+            return parts.Count > 0 ? string.Join(" · ", parts) : L.T("keine Werte", "no values");
+        }
+    }
+
+    partial void OnHealthChanged(DriveHealth? value)
+    {
+        OnPropertyChanged(nameof(HealthStateValue));
+        OnPropertyChanged(nameof(HealthText));
+        OnPropertyChanged(nameof(HealthLine));
+    }
+
+    /// <summary>Was die Automatik bzw. "Pflegen" hier tun würde.</summary>
+    public JobKind? RecommendedJob(AppSettings s) => AutoPlan.Choose(Info, Stats, s);
+
+    partial void OnStatsChanged(VolumeStats? value)
+    {
+        if (value != null) Info = Info with { FreeBytes = value.FreeClusters * Info.ClusterSize };
+        OnPropertyChanged(nameof(FragText));
+        OnPropertyChanged(nameof(SpaceText));
+        OnPropertyChanged(nameof(UsedFraction));
+        OnPropertyChanged(nameof(Fragmentation));
+        OnPropertyChanged(nameof(ModelLine));
+    }
+
+    partial void OnStateChanged(DriveState value)
+    {
+        OnPropertyChanged(nameof(IsWorking));
+        OnPropertyChanged(nameof(IsRunning));
+    }
+
+    partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
+
+    // ================= Analyse =================
+
+    public async Task AnalyzeAsync(AppSettings settings)
+    {
+        if (!Supported || IsWorking) return;
+        State = DriveState.Analyzing;
+        Phase = L.T("Analysiere …", "Analysing …");
+        Progress = 0;
+        try
+        {
+            var progress = new Progress<ScanProgress>(p => Progress = p.Total > 0 ? (double)p.Done / p.Total : 0);
+            var model = await Task.Run(() =>
+            {
+                var vol = Volume();
+                try { return Analyzer.Analyze(vol, settings, progress, CancellationToken.None); }
+                finally { Release(vol); }
+            });
+            Model = model;
+            Stats = model.ComputeStats();
+            State = DriveState.Idle;
+            if (Health == null) _ = LoadHealthAsync();
+        }
+        catch (VolumeBlockedException bx)
+        {
+            Blocked = true;
+            BlockedText = bx.Message;
+            Phase = L.T("Analyse durch Windows …", "Analysis by Windows …");
+            double? frag = Demo ? 0.12 : await Retrim.AnalyzeAsync(Letter, CancellationToken.None);
+            Stats = new VolumeStats
+            {
+                FileClusters = 1000,
+                FragmentedClusters = (long)Math.Round((frag ?? 0) * 1000),
+                FreeClusters = Info.FreeBytes / Math.Max(1, Info.ClusterSize),
+                UsedClusters = Info.UsedBytes / Math.Max(1, Info.ClusterSize),
+                ClusterSize = Info.ClusterSize,
+            };
+            State = DriveState.Idle;
+            if (Health == null) _ = LoadHealthAsync();
+        }
+        catch (Exception ex)
+        {
+            State = DriveState.Failed;
+            ResultTone = GimboDefragger.App.Controls.UiTone.Error;
+            ResultText = L.T($"Analyse fehlgeschlagen: {ex.Message}", $"Analysis failed: {ex.Message}");
+        }
+        finally
+        {
+            Phase = "";
+            Progress = 0;
+        }
+    }
+
+    public async Task LoadHealthAsync()
+    {
+        if (Demo)
+        {
+            Health = DemoHealth();
+            return;
+        }
+        int disk = Info.DiskNumber;
+        Health = await Task.Run(() => HealthProbe.Query(disk));
+    }
+
+    private DriveHealth DemoHealth()
+    {
+        if (Info.Media == MediaKind.Ssd)
+        {
+            var log = new byte[512];
+            log[1] = 314 & 0xFF;
+            log[2] = 314 >> 8; // 41 °C
+            log[3] = 100;
+            log[4] = 10;
+            log[5] = 7;
+            BitConverter.GetBytes(52_000_000UL).CopyTo(log, 32);
+            BitConverter.GetBytes(38_500_000UL).CopyTo(log, 48);
+            BitConverter.GetBytes(1_842UL).CopyTo(log, 112);
+            BitConverter.GetBytes(6_120UL).CopyTo(log, 128);
+            BitConverter.GetBytes(37UL).CopyTo(log, 144);
+            BitConverter.GetBytes(12UL).CopyTo(log, 176);
+            var values = SmartReader.ParseNvme(log, out var t, out var hrs, out var used, out _);
+            return new DriveHealth { State = HealthState.Good, Temperature = t, PowerOnHours = hrs, Wear = used, NvmeValues = values, BytesWritten = SmartReader.NvmeWritten(log), PowerCycles = 1842, UnsafeShutdowns = 37 };
+        }
+        bool bad = Letter == "E:";
+        var a = new List<SmartAttribute>
+        {
+            DemoAttr(1, 200, 200, 51, 0), DemoAttr(3, 178, 175, 21, 6075), DemoAttr(4, 98, 98, 0, 2210), DemoAttr(5, 200, 200, 140, bad ? 8 : 0),
+            DemoAttr(7, 100, 253, 0, 0), DemoAttr(9, 81, 81, 0, bad ? 38211 : 14302), DemoAttr(10, 100, 100, 0, 0), DemoAttr(12, 98, 98, 0, 2187),
+            DemoAttr(192, 200, 200, 0, 133), DemoAttr(193, 196, 196, 0, 13452), DemoAttr(194, 112, 98, 0, bad ? 46 : 38),
+            DemoAttr(196, 200, 200, 0, bad ? 8 : 0), DemoAttr(197, 200, 200, 0, bad ? 3 : 0), DemoAttr(198, 100, 253, 0, 0), DemoAttr(199, 200, 200, 0, 0), DemoAttr(200, 100, 253, 0, 0),
+        };
+        var notes = new List<string>();
+        if (bad) notes.Add(L.T("Auffällig: Neu zugewiesene Sektoren 8, Schwebende Sektoren 3", "Attention: reallocated sectors 8, pending sectors 3"));
+        return new DriveHealth
+        {
+            State = bad ? HealthState.Warning : HealthState.Good,
+            Temperature = bad ? 46 : 38,
+            PowerOnHours = bad ? 38211 : 14302,
+            PowerCycles = 2187,
+            Reallocated = bad ? 8 : 0,
+            Pending = bad ? 3 : 0,
+            SpindleRpm = bad ? 5400 : 7200,
+            Attributes = a,
+            Notes = notes,
+        };
+    }
+
+    private static SmartAttribute DemoAttr(int id, int cur, int worst, int thr, long raw)
+    {
+        // gleiche Bewertung wie bei echten Platten
+        bool crit = id is 5 or 10 or 184 or 187 or 196 or 197 or 198;
+        var st = crit && raw > 0 ? SmartStatus.Warn : SmartStatus.Ok;
+        string rawText = id == 194 ? $"{raw} °C" : id == 9 ? Fmt.Number(raw) + " h" : Fmt.Number(raw);
+        return new SmartAttribute(id, SmartReader.NameOf(id), cur, worst, thr, raw, rawText, st, st == SmartStatus.Warn ? L.T("Sollte 0 sein", "Should be 0") : "");
+    }
+
+    // ================= Läufe =================
+
+    /// <summary>Optimieren oder Defragmentieren. Wartet vorher auf die Platte (dieselbe physische Platte nie doppelt).</summary>
+    public async Task<RunReport?> RunAsync(JobKind job, AppSettings settings, SemaphoreSlim diskGate, bool automatic, CancellationToken outer = default)
+    {
+        if (!Supported || IsWorking) return null;
+        _cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        var ct = _cts.Token;
+        State = DriveState.Queued;
+        Phase = L.T("Wartet auf die Platte …", "Waiting for the disk …");
+        ResultText = "";
+        try
+        {
+            await diskGate.WaitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            State = DriveState.Idle;
+            Phase = "";
+            return null;
+        }
+        try
+        {
+            if (Model == null && !Blocked)
+            {
+                State = DriveState.Idle;
+                await AnalyzeAsync(settings);
+                if (Model == null && !Blocked) return null;
+            }
+            if (job == JobKind.Retrim) return await TrimAsync(settings, automatic, ct);
+            if (Blocked) return await WindowsOptimizeAsync(job, automatic, ct);
+
+            State = DriveState.Running;
+            var vol = Volume();
+            var model = Model;
+            if (model.Map == null) model.BuildMap(4000);
+            _engine = new DefragEngine(vol, model, settings)
+            {
+                LowIoPriority = automatic ? settings.BackgroundPriority : settings.BackgroundPriorityManual,
+                BootOrder = job == JobKind.BootOptimize ? Classifier.ReadBootLayout(Info.Root) : null,
+            };
+            RemainingText = "";
+            var sw = Stopwatch.StartNew();
+            RunReport report;
+            try
+            {
+                report = await Task.Run(() => _engine.Run(job, ct));
+            }
+            finally
+            {
+                Release(vol);
+            }
+            Poll();
+            LastReport = report;
+            Stats = model.ComputeStats();
+            ResultText = report.Summary;
+            ResultTone = report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Ok;
+            State = report.Cancelled ? DriveState.Idle : DriveState.Done;
+            RunHistory.Add(new HistoryEntry
+            {
+                Time = DateTime.Now,
+                Drive = Letter,
+                Label = Title,
+                Job = job,
+                Automatic = automatic,
+                Cancelled = report.Cancelled,
+                DryRun = report.DryRun,
+                FragmentationBefore = report.FragmentationBefore,
+                FragmentationAfter = report.FragmentationAfter,
+                FilesMoved = report.FilesMoved,
+                BytesMoved = report.BytesMoved,
+                Duration = report.Duration,
+                Text = string.Join(" · ", report.Notes),
+            });
+            if (report.DryRun) Model = null; // Probelauf: Modell zeigt nur die Planung
+            return report;
+        }
+        catch (Exception ex)
+        {
+            State = DriveState.Failed;
+            ResultTone = GimboDefragger.App.Controls.UiTone.Error;
+            ResultText = L.T($"Fehler: {ex.Message}", $"Error: {ex.Message}");
+            RunHistory.Add(new HistoryEntry { Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Failed = true, Text = ex.Message });
+            return null;
+        }
+        finally
+        {
+            _engine = null;
+            Phase = "";
+            CurrentFile = "";
+            diskGate.Release();
+        }
+    }
+
+    private async Task<RunReport?> TrimAsync(AppSettings settings, bool automatic, CancellationToken ct)
+    {
+        State = DriveState.Running;
+        Phase = L.T("TRIM wird ausgeführt …", "Running TRIM …");
+        var sw = Stopwatch.StartNew();
+        bool ok;
+        string output;
+        if (Demo)
+        {
+            for (int i = 1; i <= 20 && !ct.IsCancellationRequested; i++)
+            {
+                await Task.Delay(120, CancellationToken.None);
+                Progress = i / 20.0;
+            }
+            ok = !ct.IsCancellationRequested;
+            output = "";
+        }
+        else
+        {
+            try
+            {
+                (ok, output) = await Retrim.RunAsync(Letter, new Progress<double>(p => Progress = p), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                ok = false;
+                output = L.T("abgebrochen", "cancelled");
+            }
+        }
+        var report = new RunReport { Job = JobKind.Retrim, Cancelled = ct.IsCancellationRequested, Duration = sw.Elapsed };
+        ResultText = ok
+            ? L.T($"TRIM fertig in {Fmt.Duration(sw.Elapsed)}: die SSD kennt jetzt alle freien Bereiche", $"TRIM done in {Fmt.Duration(sw.Elapsed)}: the SSD now knows all free areas")
+            : L.T("TRIM nicht möglich: ", "TRIM not possible: ") + LastLine(output);
+        State = ok ? DriveState.Done : report.Cancelled ? DriveState.Idle : DriveState.Failed;
+        ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
+        LastReport = report;
+        RunHistory.Add(new HistoryEntry
+        {
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Retrim, Automatic = automatic,
+            Cancelled = report.Cancelled, Failed = !ok && !report.Cancelled, Duration = sw.Elapsed, Text = ok ? "" : LastLine(output),
+            FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation,
+        });
+        Progress = 0;
+        return report;
+    }
+
+    /// <summary>Gesperrtes Laufwerk: Windows optimiert selbst (defrag.exe /O).</summary>
+    private async Task<RunReport?> WindowsOptimizeAsync(JobKind job, bool automatic, CancellationToken ct)
+    {
+        State = DriveState.Running;
+        Phase = L.T("Windows-Laufwerksoptimierung …", "Windows drive optimizer …");
+        var sw = Stopwatch.StartNew();
+        double before = Fragmentation;
+        bool ok;
+        string output = "";
+        try
+        {
+            if (Demo)
+            {
+                for (int i = 1; i <= 20 && !ct.IsCancellationRequested; i++) { await Task.Delay(120, CancellationToken.None); Progress = i / 20.0; }
+                ok = !ct.IsCancellationRequested;
+            }
+            else
+            {
+                (ok, output) = await Retrim.OptimizeAsync(Letter, new Progress<double>(p => Progress = p), ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ok = false;
+        }
+        double? after = ok && !Demo ? await Retrim.AnalyzeAsync(Letter, CancellationToken.None) : ok ? 0 : null;
+        if (after is { } a && Stats != null) Stats = Stats with { FragmentedClusters = (long)Math.Round(a * 1000) };
+        var report = new RunReport { Job = job, Cancelled = ct.IsCancellationRequested, Duration = sw.Elapsed, FragmentationBefore = before, FragmentationAfter = after ?? before };
+        ResultText = ok
+            ? L.T($"Windows hat das Laufwerk optimiert ({Fmt.Duration(sw.Elapsed)}): {Fmt.Percent(before, 0)} → {Fmt.Percent(after ?? before, 0)}", $"Windows optimized the drive ({Fmt.Duration(sw.Elapsed)}): {Fmt.Percent(before, 0)} → {Fmt.Percent(after ?? before, 0)}")
+            : report.Cancelled ? L.T("Abgebrochen", "Cancelled") : L.T("Windows-Optimierung nicht möglich: ", "Windows optimization not possible: ") + LastLine(output);
+        ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
+        State = ok ? DriveState.Done : report.Cancelled ? DriveState.Idle : DriveState.Failed;
+        LastReport = report;
+        Progress = 0;
+        RunHistory.Add(new HistoryEntry
+        {
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Cancelled = report.Cancelled,
+            Failed = !ok && !report.Cancelled, Duration = sw.Elapsed, FragmentationBefore = before, FragmentationAfter = report.FragmentationAfter,
+            Text = L.T("über die Windows-Laufwerksoptimierung", "via the Windows drive optimizer"),
+        });
+        return report;
+    }
+
+    private static string LastLine(string s) => s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
+
+    public bool IsPaused => _engine?.IsPaused == true;
+
+    public void PauseResume()
+    {
+        if (_engine == null) return;
+        if (_engine.IsPaused) _engine.Resume(); else _engine.Pause();
+        Poll();
+    }
+
+    public void Pause() { _engine?.Pause(); Poll(); }
+
+    public void Resume() { _engine?.Resume(); Poll(); }
+
+    public void Stop()
+    {
+        _cts?.Cancel();
+        _engine?.Resume();
+    }
+
+    /// <summary>Fortschritt vom laufenden Lauf übernehmen (vom Takt der Oberfläche gerufen).</summary>
+    public void Poll()
+    {
+        var e = _engine;
+        if (e == null) return;
+        var s = e.Status;
+        Phase = s.PhaseCount > 1 ? $"{s.Phase}  ({Math.Min(s.PhaseIndex + 1, s.PhaseCount)}/{s.PhaseCount})" : s.Phase;
+        CurrentFile = s.CurrentFile;
+        Progress = s.Overall;
+        SpeedText = s.Speed > 0 ? Fmt.Speed(s.Speed) : "";
+        ElapsedText = Fmt.Duration(s.Elapsed);
+        // Restzeit grob aus bisherigem Tempo; erst nach etwas Fortschritt, sonst springt sie wild
+        if (s.Overall > 0.03 && s.Elapsed.TotalSeconds > 5 && !s.Paused)
+        {
+            double rest = s.Elapsed.TotalSeconds * (1 - s.Overall) / s.Overall;
+            RemainingSeconds = rest;
+            var end = DateTime.Now.AddSeconds(Math.Min(rest, 99 * 86400));
+            RemainingText = L.T($"noch ca. {Fmt.Duration(TimeSpan.FromSeconds(rest))} · fertig gegen {end:HH:mm}",
+                                $"about {Fmt.Duration(TimeSpan.FromSeconds(rest))} left · done around {end:HH:mm}");
+        }
+        else if (s.Paused)
+        {
+            RemainingText = L.T("pausiert", "paused");
+        }
+        else
+        {
+            RemainingText = L.T("Restzeit wird geschätzt …", "estimating time left …");
+        }
+        if (s.Running) State = s.Paused ? DriveState.Paused : DriveState.Running;
+    }
+
+    /// <summary>Kennzahlen während des Laufs neu berechnen.</summary>
+    public void RefreshStats()
+    {
+        if (Model != null) Stats = Model.ComputeStats();
+    }
+
+    // Demo-Laufwerke bleiben offen (sie halten die "Wirklichkeit"), echte werden je Lauf geöffnet.
+    private IVolume Volume() => Demo ? (_openVolume ??= Open()) : Open();
+
+    private void Release(IVolume v)
+    {
+        if (!Demo) v.Dispose();
+    }
+
+    public void RefreshInfo(VolumeInfo info)
+    {
+        Info = info;
+        OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(LongDetail));
+        OnPropertyChanged(nameof(SpaceText));
+        OnPropertyChanged(nameof(UsedFraction));
+    }
+}
