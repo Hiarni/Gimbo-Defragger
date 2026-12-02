@@ -18,7 +18,7 @@
         </Style>
     </UserControl.Resources>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
-        <Grid x:Name="Layout" Margin="0,0,24,24" HorizontalAlignment="Center">
+        <Grid x:Name="Layout" Margin="0,0,24,24" HorizontalAlignment="Left">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ColLeft" Width="*" />
                 <ColumnDefinition x:Name="ColGap" Width="20" />
@@ -90,7 +90,7 @@
                     <ui:ToggleSwitch IsChecked="{Binding Settings.PauseOnBattery}" />
                 </c:SettingCard>
                 <c:SettingCard Description="{l:T 'Wenn alle Läufe fertig sind.', 'When all runs are done.'}" Header="{l:T 'Danach', 'Afterwards'}" Icon="WeatherMoon24" Tone="Purple">
-                    <ComboBox Width="210" SelectedIndex="{Binding AfterRunIndex}">
+                    <ComboBox Width="190" SelectedIndex="{Binding AfterRunIndex}">
                         <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
                         <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
                         <ComboBoxItem Content="{l:T 'Energie sparen (Standby)', 'Sleep'}" />
@@ -141,13 +141,13 @@
                 <c:SettingCard Header="{l:T 'Große Dateien ab', 'Large files from'}" Icon="DocumentData24" Tone="Neutral">
                     <StackPanel Orientation="Horizontal">
                         <TextBox Style="{StaticResource Num}" Text="{Binding Settings.LargeFileMb, UpdateSourceTrigger=LostFocus}" />
-                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="MB" />
+                        <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="MB" />
                     </StackPanel>
                 </c:SettingCard>
                 <c:SettingCard Header="{l:T 'Selten genutzt nach', 'Rarely used after'}" Icon="Clock24" Tone="Neutral">
                     <StackPanel Orientation="Horizontal">
                         <TextBox Style="{StaticResource Num}" Text="{Binding Settings.ColdDays, UpdateSourceTrigger=LostFocus}" />
-                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
+                        <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
                     </StackPanel>
                 </c:SettingCard>
 

@@ -16,7 +16,7 @@
         </c:UiPageHeader>
 
         <!--  Bericht erstellen  -->
-        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,0" Style="{StaticResource UiGroupTitle}" Text="{l:T 'Bericht erstellen', 'Create a report'}" />
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource UiGroupTitle}" Text="{l:T 'Bericht erstellen', 'Create a report'}" />
         <UniformGrid DockPanel.Dock="Top" Margin="0,0,-12,0" Columns="3">
             <Border Margin="0,0,12,0" Style="{StaticResource Card}">
                 <DockPanel>

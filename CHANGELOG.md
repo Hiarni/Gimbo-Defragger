@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.0.1-beta
+
+- Die Seite „Zeitplan und Automatik“ nutzt jetzt wie die Einstellungen die ganze Breite: links, wann gepflegt wird, rechts, was die Automatik dabei tut
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | „Pausieren, solange jemand am PC arbeitet“, „Auch bei Spielen und Filmen pausieren“ und „Automatische Läufe schonend“ wurden erst beim Beenden gespeichert |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Die Einstellungen standen um 2 Pixel versetzt zu den anderen Seiten |
+| <picture><img src="https://img.shields.io/badge/Berichte-EC4899?style=flat-square" alt="Berichte"></picture> | Die Überschrift „Bericht erstellen“ hatte keinen Abstand nach oben und war leicht eingerückt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Auswahllisten und Zahlenfelder in Zeitplan und Einstellungen sind einheitlich breit, Felder mit Einheit stehen genau untereinander |
+
+</details>
+
 ## 1.0.0-beta
 
 - Version 1.0 als Beta: ab jetzt erscheint jede Version als reguläres Release auf GitHub

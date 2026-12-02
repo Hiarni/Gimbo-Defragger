@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.0.1-beta
+
+- The “Schedule and automation” page now uses the full width like Settings: when to maintain on the left, what automation does on the right
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | “Pause while someone works on the PC”, “Also pause during full-screen games and videos” and “Gentle background priority for automatic runs” were only saved on exit |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Settings were offset by 2 pixels compared with the other pages |
+| <picture><img src="https://img.shields.io/badge/Reports-EC4899?style=flat-square" alt="Reports"></picture> | The “Create a report” heading had no space above it and was slightly indented |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Drop-downs and number fields in Schedule and Settings have the same width, fields with a unit line up exactly |
+
+</details>
+
 ## 1.0.0-beta
 
 - Version 1.0 as a beta: from now on every version is published as a regular release on GitHub
