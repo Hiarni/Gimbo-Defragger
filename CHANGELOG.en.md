@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.0.3-beta
+
+- Drives are no longer read at every start, only when you ask: spares sleeping hard disks and Windows startup
+- Until then the list shows the last known state (“24.1 % fragmented · as of 29 Nov”), the map shows an “Analyse” button
+- New switch “Analyse all drives at startup” (Settings, off by default); schedule, idle and optimize still analyse by themselves
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | “Most fragmented” said “No fragmented files” although the drive had not been analysed yet |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | The README still called the program an alpha version |
+
+</details>
+
 ## 1.0.2-beta
 
 - Notification area icon: the progress card now appears on left-click instead of on hover, a double-click opens the window; hovering only shows the short Windows tooltip

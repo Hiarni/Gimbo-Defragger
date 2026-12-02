@@ -83,6 +83,9 @@
 
                 <!-- Ablauf und Sicherheit -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Ablauf und Sicherheit', 'Run and safety'}" />
+                <c:SettingCard Description="{l:T 'Aus: Laufwerke werden erst auf Knopfdruck eingelesen. Das schont schlafende Festplatten und den Windows-Start; bis dahin zeigt die Liste den letzten bekannten Stand.', 'Off: drives are only read when you ask. This spares sleeping hard disks and Windows startup; until then the list shows the last known state.'}" Header="{l:T 'Beim Start alle Laufwerke analysieren', 'Analyse all drives at startup'}" Icon="DataBarVertical24" Tone="Info">
+                    <ui:ToggleSwitch IsChecked="{Binding Settings.AnalyzeOnStart}" />
+                </c:SettingCard>
                 <c:SettingCard Description="{l:T 'Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach, denn viel Schreiben auf einem angeschlagenen Laufwerk ist riskant.', 'With bad values Gimbo asks before optimizing, because heavy writing on a failing drive is risky.'}" Header="{l:T 'Vorher die Gesundheit (SMART) prüfen', 'Check health (SMART) first'}" Icon="HeartPulse24" Tone="Error">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.CheckHealthFirst}" />
                 </c:SettingCard>

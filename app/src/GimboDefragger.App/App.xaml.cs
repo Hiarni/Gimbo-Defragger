@@ -45,6 +45,8 @@ public partial class App
     private bool _exiting;
     private AppRelease? _release;
     private bool _mapStyles;
+    /// <summary>Screenshots: Laufwerke wie nach dem Start ohne Analyse fotografieren (nur zwei Bilder).</summary>
+    private bool _noAnalysis;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -55,6 +57,7 @@ public partial class App
         bool tray = Has(args, "--tray");
         bool restart = Has(args, "--restart");
         _mapStyles = Has(args, "--map-styles");
+        _noAnalysis = Has(args, "--ohne-analyse");
         string? lang = null;
         for (int i = 0; i < args.Length - 1; i++)
         {
@@ -80,7 +83,7 @@ public partial class App
         }
 
         _settings = AppSettings.Load();
-        if (ScreenshotFolder != null) _settings = new AppSettings { CheckHealthFirst = false, Notifications = false };
+        if (ScreenshotFolder != null) _settings = new AppSettings { CheckHealthFirst = false, Notifications = false, AnalyzeOnStart = !_noAnalysis };
         L.Set(lang switch { "de" => UiLanguage.German, "en" => UiLanguage.English, _ => _settings.Language });
         CultureInfo.DefaultThreadCurrentCulture = L.Culture;
         CultureInfo.DefaultThreadCurrentUICulture = L.Culture;
@@ -109,6 +112,8 @@ public partial class App
         MainViewModel.ApplyProcessPriority(_settings);
 
         _vm = new MainViewModel(_settings, demo);
+        // Screenshots: die Analyse beim Start ist angelaufen; die Einstellungsseite soll den echten Standard (aus) zeigen
+        if (ScreenshotFolder != null) _settings.AnalyzeOnStart = false;
         _win = new MainWindow(_vm)
         {
             CanHideToTray = () => _tray?.Available == true,
@@ -541,6 +546,21 @@ public partial class App
                         Save(win, Path.Combine(folder, $"stil-{(theme == ThemeChoice.Dark ? "dunkel" : "hell")}-{(int)st}-{st}.png"));
                     }
                 }
+                return;
+            }
+
+            if (_noAnalysis)
+            {
+                // Zustand direkt nach dem Start: nichts eingelesen, letzter bekannter Stand aus früheren Läufen
+                vm.Settings.Known["D:"] = new KnownDrive(0.241, DateTime.Now.AddDays(-3), vm.Drives.First(d => d.Letter == "D:").Info.TotalBytes);
+                vm.Settings.Known["E:"] = new KnownDrive(0.136, DateTime.Now.AddDays(-9), vm.Drives.First(d => d.Letter == "E:").Info.TotalBytes);
+                vm.ApplyKnown();
+                vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+                await Task.Delay(1500);
+                Save(win, Path.Combine(folder, "ohne-analyse.png"));
+                vm.Selected = vm.Drives.First(d => d.Letter == "F:");
+                await Task.Delay(1200);
+                Save(win, Path.Combine(folder, "ohne-analyse-2.png"));
                 return;
             }
 

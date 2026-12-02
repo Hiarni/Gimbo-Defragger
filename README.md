@@ -18,7 +18,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 ![Laufwerke](docs/screenshots/start.png)
 
-> **Alpha-Version.** Die Analyse und das Verschieben sind auf echten Laufwerken und einer eigens angelegten Test-Platte geprüft
+> **Beta-Version.** Die Analyse und das Verschieben sind auf echten Laufwerken und einer eigens angelegten Test-Platte geprüft
 > (Prüfsummen aller Dateien vor und nach dem Verschieben, `chkdsk`). Trotzdem gilt: Vor dem ersten Optimieren wichtige Daten
 > sichern und mit dem **Probelauf** beginnen.
 
@@ -26,7 +26,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 1. ZIP aus [Releases](../../releases) entpacken und `Gimbo Defragger.exe` starten. Es fragt nach Administratorrechten, die braucht jedes Defragmentierprogramm.
    Oder mit winget: `winget install Hiarni.GimboDefragger`, dann `gimbo-defragger` starten (Win+R); beim ersten Start entsteht ein Startmenü-Eintrag, Updates kommen dann über winget. Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
-2. Die Laufwerke werden sofort analysiert. Links eines anklicken, die Karte zeigt seinen Zustand.
+2. Links ein Laufwerk wählen und **Analysieren**: Die Karte zeigt seinen Zustand. Gelesen wird erst auf Knopfdruck (schont schlafende Platten); bis dahin zeigt die Liste den letzten bekannten Stand. Auf Wunsch analysiert Gimbo beim Start alle Laufwerke (Einstellungen).
 3. **Optimieren** (Festplatte) oder **TRIM ausführen** (SSD). Mehrere auf einmal: ankreuzen und **Pflegen**. Weitere Aktionen unter **Mehr …**.
 4. Unter **Zeitplan** einstellen, dass Gimbo die Pflege künftig selbst erledigt, und auf Wunsch die Windows-eigene Laufwerksoptimierung abschalten.
 

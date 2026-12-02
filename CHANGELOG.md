@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.0.3-beta
+
+- Laufwerke werden nicht mehr bei jedem Start eingelesen, sondern erst auf Knopfdruck: schont schlafende Festplatten und den Windows-Start
+- Die Liste zeigt bis dahin den letzten bekannten Stand („24,1 % fragmentiert · Stand 29.11.“), die Karte einen Knopf „Analysieren“
+- Neuer Schalter „Beim Start alle Laufwerke analysieren“ (Einstellungen, standardmäßig aus); Zeitplan, Leerlauf und Optimieren analysieren weiterhin selbst
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Analyse-10B981?style=flat-square" alt="Analyse"></picture> | „Am stärksten zersplittert“ zeigte „Keine fragmentierten Dateien“, obwohl das Laufwerk noch gar nicht analysiert war |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die README nannte das Programm noch Alpha-Version |
+
+</details>
+
 ## 1.0.2-beta
 
 - Symbol im Infobereich: Die Karte mit dem Fortschritt erscheint erst per Linksklick statt beim Darüberfahren, ein Doppelklick öffnet das Fenster; beim Darüberfahren zeigt Windows nur den kurzen Tooltip

@@ -105,6 +105,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _recommendation = "";
     [ObservableProperty] private string _mapInfo = "";
     [ObservableProperty] private bool _hasModel;
+
+    /// <summary>Gewähltes Laufwerk ist noch nicht eingelesen und kann es werden: Karte zeigt den Knopf „Analysieren“.</summary>
+    [ObservableProperty] private bool _analyzePrompt;
     [ObservableProperty] private string _statusLine = "";
     [ObservableProperty] private string _healthSummary = "";
     [ObservableProperty] private UiTone _healthTone = UiTone.Neutral;
@@ -270,8 +273,30 @@ public sealed partial class MainViewModel : ObservableObject
             ?? Drives.FirstOrDefault(d => d.IsHdd && d.Supported)
             ?? Drives.FirstOrDefault(d => d.Supported)
             ?? Drives.FirstOrDefault();
-        // alle unterstützten Laufwerke im Hintergrund analysieren, damit die Liste gleich ihren Zustand zeigt
-        if (CanWork) _ = AnalyzeMissingAsync();
+        ApplyKnown();
+        // Analyse nur auf Wunsch beim Start (Einstellung), sonst erst auf Knopfdruck: schont schlafende Platten und den Windows-Start
+        if (CanWork && Settings.AnalyzeOnStart) _ = AnalyzeMissingAsync();
+    }
+
+    /// <summary>Letzten bekannten Stand aus den Einstellungen an die Laufwerke hängen (nur wenn die Größe noch passt).</summary>
+    public void ApplyKnown()
+    {
+        foreach (var d in Drives)
+            d.Known = Settings.Known.TryGetValue(d.Letter, out var k) && k.TotalBytes == d.Info.TotalBytes ? k : null;
+        if (Selected is { Model: null }) RefreshStats(full: true);
+    }
+
+    /// <summary>Stand nach einer Analyse oder einem Lauf merken (nicht im Demomodus, sonst landen Demo-Laufwerke in den echten Einstellungen).</summary>
+    private void RememberStats(DriveViewModel d)
+    {
+        if (Demo || d.Stats is not { } s || !d.Supported || d.IsWorking) return;
+        var old = Settings.Known.GetValueOrDefault(d.Letter);
+        if (old != null && Math.Abs(old.Fragmentation - s.Fragmentation) < 0.0005 && old.TotalBytes == d.Info.TotalBytes
+            && DateTime.Now - old.Time < TimeSpan.FromHours(1)) return;
+        var k = new KnownDrive(s.Fragmentation, DateTime.Now, d.Info.TotalBytes);
+        Settings.Known[d.Letter] = k;
+        d.Known = k;
+        Settings.Save();
     }
 
     private async Task AnalyzeMissingAsync()
@@ -323,11 +348,13 @@ public sealed partial class MainViewModel : ObservableObject
                     OnPropertyChanged(nameof(SelectedAnalyzing));
                     if (d.Model == null) RefreshStats(full: true);
                 }
+                RememberStats(d);
+                break;
+            case nameof(DriveViewModel.Stats):
+                RememberStats(d);
+                if (d == Selected && d.Blocked) RefreshSelected();
                 break;
             case nameof(DriveViewModel.Model) when d == Selected:
-                RefreshSelected();
-                break;
-            case nameof(DriveViewModel.Stats) when d == Selected && d.Blocked:
                 RefreshSelected();
                 break;
             case nameof(DriveViewModel.Health) when d == Selected:
@@ -345,7 +372,6 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedTitle));
         OnPropertyChanged(nameof(SelectedAnalyzing));
         RefreshSelected();
-        if (value is { Model: null, Supported: true, IsWorking: false } && CanWork) _ = value.AnalyzeAsync(Settings);
     }
 
     public ClusterMap? RequestMap(int cells)
@@ -382,6 +408,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var d = Selected;
         var model = d?.Model;
+        AnalyzePrompt = d is { Model: null, Supported: true, IsWorking: false, Blocked: false } && d.State != DriveState.Failed && CanWork;
         if (d is { Blocked: true, Stats: { } bs })
         {
             StatRows.Clear();
@@ -407,8 +434,12 @@ public sealed partial class MainViewModel : ObservableObject
                 ? L.T($"{d.Info.FileSystem} wird nicht unterstützt", $"{d.Info.FileSystem} is not supported")
                 : !CanWork ? L.T("Administratorrechte nötig", "Administrator rights needed")
                 : d.State == DriveState.Failed ? L.T("Analyse nicht möglich", "Analysis not possible")
-                : L.T("Wird analysiert …", "Analysing …");
-            Recommendation = "";
+                : d.State == DriveState.Analyzing ? L.T("Wird analysiert …", "Analysing …")
+                : L.T("Noch nicht analysiert", "Not analysed yet");
+            Recommendation = d.Known is { } k && d.State != DriveState.Analyzing
+                ? L.T($"Zuletzt {Fmt.Percent(k.Fragmentation)} fragmentiert ({DriveViewModel.KnownDate(k)})",
+                      $"Last {Fmt.Percent(k.Fragmentation)} fragmented ({DriveViewModel.KnownDate(k)})")
+                : "";
             return;
         }
         var s = model.ComputeStats();
@@ -833,8 +864,17 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Drives.Any(d => d.IsWorking)) return;
         var keep = Selected?.Letter;
+        // was schon eingelesen war, wird wieder eingelesen (der Knopf ist ausdrücklich „neu laden“)
+        var analysed = Drives.Where(d => d.Model != null || d.Blocked).Select(d => d.Letter).ToHashSet();
         LoadDrives();
         Selected = Drives.FirstOrDefault(d => d.Letter == keep) ?? Selected;
+        if (CanWork && !Settings.AnalyzeOnStart) _ = AnalyzeLettersAsync(analysed);
+    }
+
+    private async Task AnalyzeLettersAsync(HashSet<string> letters)
+    {
+        foreach (var d in Drives.Where(d => letters.Contains(d.Letter)).OrderByDescending(d => d == Selected).ToList())
+            if (d.Model == null && d.Supported && !d.IsWorking) await d.AnalyzeAsync(Settings);
     }
 
     [RelayCommand]

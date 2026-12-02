@@ -320,6 +320,11 @@
                             <StackPanel>
                                 <ui:ProgressRing Width="40" Height="40" IsIndeterminate="True" Visibility="{Binding SelectedAnalyzing, Converter={StaticResource Vis}}" />
                                 <TextBlock Margin="0,10,0,0" HorizontalAlignment="Center" FontSize="14" Foreground="{DynamicResource Ui.OverlayText}" Text="{Binding FragmentationVerdict}" />
+                                <!--  Noch nicht eingelesen: Analyse nur auf Knopfdruck  -->
+                                <StackPanel Visibility="{Binding AnalyzePrompt, Converter={StaticResource Vis}}">
+                                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource Ui.OverlayText}" Opacity="0.75" Text="{Binding Recommendation}" Visibility="{Binding Recommendation, Converter={x:Static c:UiConverters.NotEmptyVisible}}" />
+                                    <ui:Button Margin="0,14,0,0" HorizontalAlignment="Center" Appearance="Primary" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataBarVertical24}" ToolTip="{l:T 'Laufwerk einlesen: Karte, Fragmentierung und Empfehlung. Nur lesen, nichts wird verschoben.', 'Read the drive: map, fragmentation and advice. Read only, nothing is moved.'}" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -545,7 +550,12 @@
                     <DockPanel>
                         <TextBlock Margin="2,0,0,6" DockPanel.Dock="Top" Style="{StaticResource H2}" Text="{l:T 'Am stärksten zersplittert', 'Most fragmented'}" />
                         <Grid>
-                            <TextBlock Margin="2,4,0,4" Style="{StaticResource Muted}" Text="{l:T 'Keine fragmentierten Dateien', 'No fragmented files'}" Visibility="{Binding TopFragmented.Count, Converter={x:Static c:UiConverters.ZeroVisible}}" />
+                            <Border Visibility="{Binding TopFragmented.Count, Converter={x:Static c:UiConverters.ZeroVisible}}">
+                                <Grid>
+                                    <TextBlock Margin="2,4,0,4" Style="{StaticResource Muted}" Text="{l:T 'Keine fragmentierten Dateien', 'No fragmented files'}" Visibility="{Binding HasModel, Converter={StaticResource Vis}}" />
+                                    <TextBlock Margin="2,4,0,4" Style="{StaticResource Muted}" Text="{l:T 'Erst nach der Analyse', 'Only after analysis'}" Visibility="{Binding HasModel, Converter={StaticResource NotVis}}" />
+                                </Grid>
+                            </Border>
                             <ItemsControl MaxHeight="260" ItemsSource="{Binding TopFragmented}">
                                 <ItemsControl.Template>
                                     <ControlTemplate TargetType="ItemsControl">

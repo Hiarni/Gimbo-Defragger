@@ -27,6 +27,9 @@ public enum ScheduleFrequency
     Monthly,
 }
 
+/// <summary>Ergebnis der letzten Analyse eines Laufwerks. <see cref="TotalBytes"/> erkennt, ob unter dem Buchstaben noch dasselbe Laufwerk steckt.</summary>
+public sealed record KnownDrive(double Fragmentation, DateTime Time, long TotalBytes);
+
 public sealed class AppSettings
 {
     public UiLanguage Language { get; set; } = UiLanguage.Auto;
@@ -173,6 +176,15 @@ public sealed class AppSettings
     public List<string> Exclusions { get; set; } = new();
 
     public string? LastDrive { get; set; }
+
+    /// <summary>
+    /// Beim Programmstart alle Laufwerke einlesen. Aus (Standard): erst auf Knopfdruck, das schont schlafende Festplatten
+    /// und den Windows-Start. Zeitplan und Leerlauf analysieren ohnehin selbst vor dem Pflegen.
+    /// </summary>
+    public bool AnalyzeOnStart { get; set; }
+
+    /// <summary>Letzter bekannter Stand je Laufwerk (Schlüssel: Buchstabe wie "D:"), damit die Liste ohne neue Analyse etwas zeigt.</summary>
+    public Dictionary<string, KnownDrive> Known { get; set; } = new();
 
     public double WindowLeft { get; set; } = double.NaN;
     public double WindowTop { get; set; } = double.NaN;

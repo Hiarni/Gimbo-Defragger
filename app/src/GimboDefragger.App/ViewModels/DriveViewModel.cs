@@ -57,6 +57,9 @@ public sealed partial class DriveViewModel : ObservableObject
     [ObservableProperty] private GimboDefragger.App.Controls.UiTone _resultTone = GimboDefragger.App.Controls.UiTone.Ok;
     [ObservableProperty] private RunReport? _lastReport;
 
+    /// <summary>Letzter bekannter Stand aus einer früheren Analyse (wird gezeigt, solange das Laufwerk nicht neu eingelesen ist).</summary>
+    [ObservableProperty] private KnownDrive? _known;
+
     /// <summary>Windows sperrt den Zugriff (z. B. Xbox-Spielefilter): Analyse und Optimierung über die Windows-Laufwerksoptimierung.</summary>
     [ObservableProperty] private bool _blocked;
 
@@ -114,7 +117,20 @@ public sealed partial class DriveViewModel : ObservableObject
 
     public string FragText => !Supported
         ? L.T($"{Info.FileSystem} nicht unterstützt", $"{Info.FileSystem} not supported")
-        : Stats == null ? L.T("nicht analysiert", "not analysed") : Fmt.Percent(Stats.Fragmentation) + " " + L.T("fragmentiert", "fragmented");
+        : Stats != null ? Fmt.Percent(Stats.Fragmentation) + " " + L.T("fragmentiert", "fragmented")
+        : Known is { } k ? L.T($"{Fmt.Percent(k.Fragmentation)} fragmentiert · {KnownDate(k)}", $"{Fmt.Percent(k.Fragmentation)} fragmented · {KnownDate(k)}")
+        : L.T("Noch nicht analysiert", "Not analysed yet");
+
+    /// <summary>"Stand heute", "Stand gestern", "Stand 02.12."</summary>
+    public static string KnownDate(KnownDrive k)
+    {
+        var days = (DateTime.Today - k.Time.Date).Days;
+        return days <= 0 ? L.T("Stand heute", "as of today")
+            : days == 1 ? L.T("Stand gestern", "as of yesterday")
+            : L.T($"Stand {k.Time:dd.MM.}", $"as of {k.Time.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))}");
+    }
+
+    partial void OnKnownChanged(KnownDrive? value) => OnPropertyChanged(nameof(FragText));
 
     public string ProgressText => Fmt.Percent(Progress, 0);
 

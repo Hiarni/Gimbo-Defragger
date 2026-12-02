@@ -40,6 +40,9 @@ public static class UiConverters
     /// <summary>Sichtbar bei 0 (z. B. Hinweis „noch nichts da“ über einer leeren Liste), sonst ausgeblendet.</summary>
     public static readonly IValueConverter ZeroVisible = new Fn((v, _) => v is 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
 
+    /// <summary>Sichtbar, wenn ein Text da ist.</summary>
+    public static readonly IValueConverter NotEmptyVisible = new Fn((v, _) => v is string { Length: > 0 } ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
+
     public static UiTone ToneOf(object? value, string? parameter = null) => value switch
     {
         DriveState.Idle => UiTone.Neutral,

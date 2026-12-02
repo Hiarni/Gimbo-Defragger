@@ -18,14 +18,14 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 ![Drives](docs/screenshots/en/start.png)
 
-> **Alpha version.** Analysis and moving have been tested on real drives and on a dedicated test disk (checksums of all files
+> **Beta version.** Analysis and moving have been tested on real drives and on a dedicated test disk (checksums of all files
 > before and after moving, `chkdsk`). Still: back up important data before the first optimization and start with a **dry run**.
 
 ## Quick start
 
 1. Unzip the ZIP from [Releases](../../releases) and run `Gimbo Defragger.exe`. It asks for administrator rights, which every defragmenter needs.
    Or with winget: `winget install Hiarni.GimboDefragger`, then run `gimbo-defragger` (Win+R); the first start creates a Start menu entry, updates then come through winget. The package is being submitted to Microsoft and becomes available once approved.
-2. The drives are analysed right away. Click one on the left, the map shows its state.
+2. Pick a drive on the left and press **Analyse**: the map shows its state. Drives are only read when you ask (spares sleeping disks); until then the list shows the last known state. Optionally Gimbo analyses all drives at startup (Settings).
 3. **Optimize** (hard disk) or **Run TRIM** (SSD). Several at once: tick them and press **Maintain**. More actions under **More …**.
 4. Under **Schedule**, let Gimbo take care of maintenance by itself and optionally turn off Windows' own drive optimizer.
 
