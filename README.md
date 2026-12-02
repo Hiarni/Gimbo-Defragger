@@ -2,7 +2,9 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <b>Deutsch</b> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <a href="README.en.md">English</a>
 
-<img src="docs/banner.png" width="760" alt="Gimbo Defragger">
+<img src="docs/icon.png" width="112" alt="Gimbo Defragger">
+
+# Gimbo Defragger
 
 **Defragmentiert und ordnet Festplatten, gemacht für HDDs, schonend für SSDs.**
 
@@ -97,6 +99,8 @@ Eine Festplatte liest außen (am Anfang) etwa doppelt so schnell wie innen, und 
 Gimbo legt deshalb, was Windows beim Start und im Alltag braucht, nach vorn, schiebt selten genutzte große Dateien ans Ende und sorgt
 dafür, dass der freie Platz am Stück liegt. Neue Dateien landen dann gleich zusammenhängend. Eine SSD hat keinen Lesekopf: Für sie ist
 TRIM die eigentliche Pflege, Verschieben wäre nur unnötiger Verschleiß.
+
+<p align="center"><img src="docs/banner.png" width="760" alt="Gimbo Defragger"></p>
 
 ## Lizenz und Rechtliches
 

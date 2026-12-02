@@ -2,7 +2,9 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <a href="README.md">Deutsch</a> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <b>English</b>
 
-<img src="docs/banner.png" width="760" alt="Gimbo Defragger">
+<img src="docs/icon.png" width="112" alt="Gimbo Defragger">
+
+# Gimbo Defragger
 
 **Defragments and organizes drives, made for HDDs, gentle on SSDs.**
 
@@ -96,6 +98,8 @@ A hard disk reads about twice as fast at the outside (the start) as at the insid
 Gimbo therefore puts what Windows needs at startup and every day at the front, moves rarely used large files to the end and makes sure
 free space is in one piece, so new files are written contiguously right away. An SSD has no read head: TRIM is the real maintenance
 there, moving data would only cause needless wear.
+
+<p align="center"><img src="docs/banner.png" width="760" alt="Gimbo Defragger"></p>
 
 ## License and legal
 
