@@ -12,8 +12,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>GimboDefragger</AssemblyName>
     <RootNamespace>GimboDefragger.App</RootNamespace>
-    <Version>0.9.1</Version>
-    <InformationalVersion>0.9.1-beta</InformationalVersion>
+    <Version>1.0.0</Version>
+    <InformationalVersion>1.0.0-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Gimbo Defragger</Product>
     <AssemblyTitle>Gimbo Defragger</AssemblyTitle>

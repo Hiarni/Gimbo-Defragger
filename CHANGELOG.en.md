@@ -12,6 +12,11 @@
 
 </div>
 
+## 1.0.0-beta
+
+- Version 1.0 as a beta: from now on every version is published as a regular release on GitHub
+- Includes everything from 0.9.1-beta: thoroughly reviewed, 30 bugs fixed, faster optimizing and analysis, “Reports” page
+
 ## 0.9.1-beta
 
 - First beta: the whole program thoroughly reviewed, 30 bugs fixed

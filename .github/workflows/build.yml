@@ -52,7 +52,10 @@ jobs:
           $projVer = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
           if (-not $projVer) { throw 'Keine <Version> in GimboDefragger.App.csproj' }
           if ($ver -ne $projVer -and $base -ne $projVer) { throw "Tag $tag passt nicht zur Version $projVer in GimboDefragger.App.csproj" }
-          $pre = if ($tag.Contains('-')) { 'true' } else { 'false' }
+          # Ab Version 1 ist jedes Release ein normales GitHub-Release (auch Betas, damit es als „Latest“ erscheint);
+          # nur 0.x mit Zusatz (z. B. v0.9.1-beta) war eine Vorabversion.
+          $major = [int]$base.Split('.')[0]
+          $pre = if ($tag.Contains('-') -and $major -lt 1) { 'true' } else { 'false' }
           "version=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "Version $tag passt zu $projVer (Vorabversion: $pre)"
