@@ -229,6 +229,48 @@ public class FeatureTests
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Abbrechen dauerte {sw.Elapsed}");
     }
 
+    [Fact]
+    public async Task Pause_stops_moving_and_the_clock()
+    {
+        var vol = Aged(seed: 3);
+        var s = new AppSettings();
+        var model = Analyzer.Analyze(vol, s, null, CancellationToken.None);
+        model.BuildMap(1000);
+        var engine = new DefragEngine(vol, model, s) { BusyWait = TimeSpan.Zero, ChunkClusters = 64 };
+        int moves = 0;
+        engine.AfterEachMove = _ => { Interlocked.Increment(ref moves); Thread.Sleep(2); };
+        var run = Task.Run(() => engine.Run(JobKind.Optimize, CancellationToken.None));
+        for (int i = 0; i < 500 && Volatile.Read(ref moves) < 3; i++) await Task.Delay(5);
+        engine.Pause();
+        await Task.Delay(150); // laufender Schritt endet noch
+        int atPause = Volatile.Read(ref moves);
+        var clock = engine.Status.Elapsed;
+        await Task.Delay(400);
+        Assert.Equal(atPause, Volatile.Read(ref moves));
+        Assert.True(engine.Status.Elapsed - clock < TimeSpan.FromMilliseconds(50), "Uhr lief in der Pause weiter");
+        Assert.True(engine.Status.Paused);
+        engine.Resume();
+        var report = await run;
+        Assert.False(report.Cancelled);
+        Assert.True(moves > atPause);
+        Assert.Null(vol.Verify());
+    }
+
+    [Fact]
+    public void Helper_program_can_be_paused()
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 30 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        try
+        {
+            Assert.True(ProcessPause.Suspend(p));
+            Assert.True(ProcessPause.Resume(p));
+        }
+        finally
+        {
+            p.Kill(true);
+        }
+    }
+
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
     {
         public void Report(T value) => report(value);

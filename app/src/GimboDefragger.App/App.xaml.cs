@@ -37,6 +37,7 @@ public partial class App
     private MainWindow? _win;
     private TrayIcon? _tray;
     private Notifier? _notifier;
+    private DriveWatcher? _drives;
     private SingleInstance? _single;
     private bool _startedAuto;
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
@@ -161,6 +162,8 @@ public partial class App
         _notifier = new Notifier(OnNoticeActivated);
         _notifier.Register();
         _tray = new TrayIcon(new AppTrayHost(this, _vm), _notifier) { Visible = _settings.TrayIcon };
+        // eingesteckte oder entfernte Laufwerke gleich zeigen, auch während eines Laufs
+        if (!_vm.Demo) _drives = new DriveWatcher(() => { if (!_exiting) _vm.SyncDrives(); });
         _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")),
             a => Dispatcher.BeginInvoke(() => _ = RunCommandAsync(CommandLine.Parse(a), startedByIt: false)));
         _win.FilesDropped = paths => _ = _vm.DefragFilesAsync(paths);
@@ -235,6 +238,7 @@ public partial class App
         _settings.Save();
         _tray?.Dispose();
         _notifier?.Dispose();
+        _drives?.Dispose();
         if (_win != null) _win.ReallyClose = true;
         _win?.Close();
         _single?.Dispose();

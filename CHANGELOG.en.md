@@ -12,6 +12,27 @@
 
 </div>
 
+## 1.1.2
+
+- Pause now also holds “Check drive”; the button shows “Resume” and the running time stands still while paused. TRIM and the Windows optimization can only be stopped, and the button then says so
+- Plugged-in or removed drives appear at once, even during a run; new ones can be started or queued right away
+- The info for a block on the map follows the mouse, with a little distance so the block stays visible
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-5.svg" alt="5 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Runs-3B82F6?style=flat-square" alt="Runs"></picture> | Pause during “Check drive” did nothing: chkdsk kept running and the drive stayed busy |
+| <picture><img src="https://img.shields.io/badge/Runs-3B82F6?style=flat-square" alt="Runs"></picture> | The pause button never showed “Resume”, and “Pause all” kept the same label |
+| <picture><img src="https://img.shields.io/badge/Runs-3B82F6?style=flat-square" alt="Runs"></picture> | The running time kept counting while paused, so speed and time left were off afterwards |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | “Reload drives” did not work during a run, newly plugged-in drives were missing until the end |
+| <picture><img src="https://img.shields.io/badge/Map-EC4899?style=flat-square" alt="Map"></picture> | The info for a block stayed where it opened instead of following the mouse |
+
+</details>
+
 ## 1.1.1
 
 - “Check drive” now shows how long it has been running and which step it is in; on large USB hard disks the check can take a while

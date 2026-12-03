@@ -23,7 +23,11 @@
                     <ComboBoxItem Content="{l:T 'Ruhezustand', 'Hibernate'}" />
                     <ComboBoxItem Content="{l:T 'Herunterfahren', 'Shut down'}" />
                 </ComboBox>
-                <ui:Button Command="{Binding PauseAllCommand}" Content="{l:T 'Alle pausieren', 'Pause all'}" Icon="{ui:SymbolIcon Pause24}" />
+                <ui:Button MinWidth="150" Command="{Binding PauseAllCommand}" Content="{Binding PauseAllLabel}" IsEnabled="{Binding CanPauseAll}">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="{Binding PauseAllSymbol}" />
+                    </ui:Button.Icon>
+                </ui:Button>
                 <ui:Button
                     Margin="6,0,0,0"
                     Background="{DynamicResource Ui.DangerButton}"
@@ -376,7 +380,17 @@
                             </DockPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding SelectedRunning, Converter={StaticResource Vis}}">
-                            <ui:Button Command="{Binding PauseSelectedCommand}" Content="{l:T 'Pause', 'Pause'}" Icon="{ui:SymbolIcon Pause24}" ToolTip="{l:T 'Anhalten oder fortsetzen', 'Pause or resume'}" />
+                            <ui:Button
+                                MinWidth="118"
+                                Command="{Binding PauseSelectedCommand}"
+                                Content="{Binding Selected.PauseLabel}"
+                                IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
+                                ToolTip="{Binding Selected.PauseTip}"
+                                ToolTipService.ShowOnDisabled="True">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="{Binding Selected.PauseSymbol}" />
+                                </ui:Button.Icon>
+                            </ui:Button>
                             <ui:Button
                                 Margin="6,0,0,0"
                                 Background="{DynamicResource Ui.DangerButton}"

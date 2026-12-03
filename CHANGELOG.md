@@ -12,6 +12,27 @@
 
 </div>
 
+## 1.1.2
+
+- Pause hält jetzt auch „Laufwerk prüfen“ an; der Knopf zeigt „Fortsetzen“ und die Laufzeit steht in der Pause still. TRIM und die Windows-Optimierung lassen sich nur stoppen, der Knopf sagt das dann
+- Eingesteckte oder entfernte Laufwerke erscheinen sofort, auch während eines Laufs; neue lassen sich gleich starten oder einreihen
+- Die Info zu einem Kästchen der Karte wandert mit der Maus mit, mit etwas Abstand, damit das Kästchen sichtbar bleibt
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-5.svg" alt="5 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Ablauf-3B82F6?style=flat-square" alt="Ablauf"></picture> | Pause während „Laufwerk prüfen“ tat nichts: chkdsk lief weiter und das Laufwerk blieb ausgelastet |
+| <picture><img src="https://img.shields.io/badge/Ablauf-3B82F6?style=flat-square" alt="Ablauf"></picture> | Der Pause-Knopf zeigte nie „Fortsetzen“, und „Alle pausieren“ blieb gleich beschriftet |
+| <picture><img src="https://img.shields.io/badge/Ablauf-3B82F6?style=flat-square" alt="Ablauf"></picture> | Die Laufzeit lief in der Pause weiter, dadurch stimmten Tempo und Restzeit danach nicht |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-F59E0B?style=flat-square" alt="Laufwerke"></picture> | „Laufwerke neu einlesen“ ging während eines Laufs nicht, neu eingesteckte Laufwerke fehlten bis zum Ende |
+| <picture><img src="https://img.shields.io/badge/Karte-EC4899?style=flat-square" alt="Karte"></picture> | Die Info zu einem Kästchen blieb dort stehen, wo sie aufging, statt der Maus zu folgen |
+
+</details>
+
 ## 1.1.1
 
 - „Laufwerk prüfen“ zeigt jetzt, wie lange es schon läuft und in welchem Schritt es ist; auf großen USB-Festplatten kann die Prüfung länger dauern

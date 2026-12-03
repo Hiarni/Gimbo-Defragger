@@ -189,6 +189,8 @@ public sealed partial class DriveViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsWorking));
         OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(PauseLabel));
+        OnPropertyChanged(nameof(PauseSymbol));
     }
 
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
@@ -396,6 +398,8 @@ public sealed partial class DriveViewModel : ObservableObject
                 _engine.Remark(L.T($"Schonend wegen {Shadows!.Text}: Lücken schließen und große Dateien nach hinten ausgelassen",
                                    $"Gentle because of {Shadows!.Text}: closing gaps and moving large files to the end skipped"));
             RemainingText = "";
+            OnPropertyChanged(nameof(CanPause));
+            OnPropertyChanged(nameof(PauseTip));
             var sw = Stopwatch.StartNew();
             RunReport report;
             try
@@ -442,6 +446,8 @@ public sealed partial class DriveViewModel : ObservableObject
         finally
         {
             _engine = null;
+            OnPropertyChanged(nameof(CanPause));
+            OnPropertyChanged(nameof(PauseTip));
             Phase = "";
             CurrentFile = "";
             diskGate.Release();
@@ -517,13 +523,17 @@ public sealed partial class DriveViewModel : ObservableObject
             // chkdsk meldet Prozente nur grob und auf langsamen Laufwerken lange gar nicht: Laufzeit und Schritt zeigen, dass es arbeitet
             string phase = Phase;
             using var tick = new CancellationTokenSource();
+            _toolClock.Restart();
             async Task TickAsync()
             {
                 while (!tick.IsCancellationRequested)
                 {
-                    ElapsedText = Fmt.Duration(sw.Elapsed);
-                    RemainingText = L.T($"läuft seit {Fmt.Duration(sw.Elapsed)} · kann auf großen Festplatten länger dauern",
-                                        $"running for {Fmt.Duration(sw.Elapsed)} · may take a while on large hard disks");
+                    var t = _toolClock.Elapsed;
+                    ElapsedText = Fmt.Duration(t);
+                    RemainingText = _toolPaused
+                        ? L.T("pausiert", "paused")
+                        : L.T($"läuft seit {Fmt.Duration(t)} · kann auf großen Festplatten länger dauern",
+                              $"running for {Fmt.Duration(t)} · may take a while on large hard disks");
                     try { await Task.Delay(1000, tick.Token); } catch (OperationCanceledException) { }
                 }
             }
@@ -531,7 +541,14 @@ public sealed partial class DriveViewModel : ObservableObject
             try
             {
                 result = await DiskCheck.RunAsync(Letter, Info.IsNtfs, new Progress<double>(p => Progress = p), ct,
-                    new Progress<int>(s => Phase = $"{phase}  ({L.T("Schritt", "step")} {s})"));
+                    new Progress<int>(s => Phase = $"{phase}  ({L.T("Schritt", "step")} {s})"),
+                    started: p =>
+                    {
+                        // kommt noch vor dem ersten await, also auf dem Oberflächen-Thread
+                        _tool = p;
+                        OnPropertyChanged(nameof(CanPause));
+                        OnPropertyChanged(nameof(PauseTip));
+                    });
             }
             catch (OperationCanceledException)
             {
@@ -546,6 +563,11 @@ public sealed partial class DriveViewModel : ObservableObject
                 tick.Cancel();
                 await ticking;
                 RemainingText = "";
+                _tool = null;
+                _toolPaused = false;
+                _toolClock.Stop();
+                OnPropertyChanged(nameof(CanPause));
+                OnPropertyChanged(nameof(PauseTip));
             }
         }
         LastCheck = result;
@@ -614,18 +636,53 @@ public sealed partial class DriveViewModel : ObservableObject
 
     private static string LastLine(string s) => s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
 
-    public bool IsPaused => _engine?.IsPaused == true;
+    // Hilfsprogramm eines Laufs, das sich anhalten lässt (chkdsk); TRIM und die Windows-Optimierung laufen im
+    // Windows-Dienst „Laufwerke optimieren“ und lassen sich nur stoppen.
+    private System.Diagnostics.Process? _tool;
+    private bool _toolPaused;
+    private readonly Stopwatch _toolClock = new();
+
+    public bool IsPaused => _engine?.IsPaused == true || _toolPaused;
+
+    /// <summary>Lässt sich der laufende Schritt anhalten?</summary>
+    public bool CanPause => _engine != null || _tool != null;
+
+    public string PauseLabel => State == DriveState.Paused ? L.T("Fortsetzen", "Resume") : L.T("Pause", "Pause");
+
+    public Wpf.Ui.Controls.SymbolRegular PauseSymbol => State == DriveState.Paused ? Wpf.Ui.Controls.SymbolRegular.Play24 : Wpf.Ui.Controls.SymbolRegular.Pause24;
+
+    public string PauseTip => CanPause
+        ? L.T("Anhalten oder fortsetzen; angehalten wird nach dem laufenden Schritt", "Pause or resume; pausing happens after the current step")
+        : L.T("Dieser Schritt läuft im Windows-Dienst „Laufwerke optimieren“ und lässt sich nur stoppen", "This step runs in the Windows “Optimize drives” service and can only be stopped");
 
     public void PauseResume()
     {
-        if (_engine == null) return;
-        if (_engine.IsPaused) _engine.Resume(); else _engine.Pause();
-        Poll();
+        if (IsPaused) Resume(); else Pause();
     }
 
-    public void Pause() { _engine?.Pause(); Poll(); }
+    public void Pause()
+    {
+        if (_engine != null) { _engine.Pause(); Poll(); return; }
+        if (_tool != null && !_toolPaused && ProcessPause.Suspend(_tool))
+        {
+            _toolPaused = true;
+            _toolClock.Stop();
+            State = DriveState.Paused;
+            RemainingText = L.T("pausiert", "paused");
+        }
+    }
 
-    public void Resume() { _engine?.Resume(); Poll(); }
+    public void Resume()
+    {
+        if (_engine != null) { _engine.Resume(); Poll(); return; }
+        if (_tool != null && _toolPaused)
+        {
+            ProcessPause.Resume(_tool);
+            _toolPaused = false;
+            _toolClock.Start();
+            State = DriveState.Running;
+        }
+    }
 
     public void Stop()
     {

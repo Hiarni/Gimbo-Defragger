@@ -393,6 +393,7 @@ public sealed partial class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(RunningText));
                 OnPropertyChanged(nameof(AnyRunning));
                 OnPropertyChanged(nameof(AnyPaused));
+                RaisePauseAll();
                 if (d == Selected)
                 {
                     OnPropertyChanged(nameof(CanStartSelected));
@@ -401,6 +402,9 @@ public sealed partial class MainViewModel : ObservableObject
                     if (d.Model == null) RefreshStats(full: true);
                 }
                 RememberStats(d);
+                break;
+            case nameof(DriveViewModel.CanPause):
+                RaisePauseAll();
                 break;
             case nameof(DriveViewModel.Stats):
                 RememberStats(d);
@@ -1153,10 +1157,26 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void StopSelected() => Selected?.Stop();
 
+    /// <summary>Läuft noch etwas, das sich anhalten lässt? Dann pausiert der Knopf, sonst setzt er fort.</summary>
+    private bool AnyPausableRunning => Drives.Any(d => d.State == DriveState.Running && d.CanPause);
+
+    public string PauseAllLabel => AnyPausableRunning || !AnyPaused ? L.T("Alle pausieren", "Pause all") : L.T("Alle fortsetzen", "Resume all");
+
+    public Wpf.Ui.Controls.SymbolRegular PauseAllSymbol => AnyPausableRunning || !AnyPaused ? Wpf.Ui.Controls.SymbolRegular.Pause24 : Wpf.Ui.Controls.SymbolRegular.Play24;
+
+    public bool CanPauseAll => AnyPausableRunning || AnyPaused;
+
+    private void RaisePauseAll()
+    {
+        OnPropertyChanged(nameof(PauseAllLabel));
+        OnPropertyChanged(nameof(PauseAllSymbol));
+        OnPropertyChanged(nameof(CanPauseAll));
+    }
+
     [RelayCommand]
     public void PauseAll()
     {
-        bool anyActive = Drives.Any(d => d.State == DriveState.Running);
+        bool anyActive = AnyPausableRunning;
         foreach (var d in Drives.Where(d => d.IsRunning))
         {
             if (anyActive) d.Pause(); else d.Resume();
@@ -1171,10 +1191,53 @@ public sealed partial class MainViewModel : ObservableObject
         ClearAutoPause();
     }
 
+    /// <summary>
+    /// Neue Laufwerke aufnehmen und verschwundene entfernen, ohne laufende Läufe zu stören (USB-Platte eingesteckt, Knopf
+    /// „neu einlesen“ während eines Laufs). Ein Laufwerk, das gerade arbeitet, bleibt in jedem Fall stehen.
+    /// </summary>
+    public void SyncDrives()
+    {
+        if (Demo) return;
+        List<VolumeInfo> now;
+        try { now = DriveProbe.ListDrives(); }
+        catch { return; }
+        bool changed = false;
+        foreach (var d in Drives.ToList())
+        {
+            var info = now.FirstOrDefault(i => i.Letter.Equals(d.Letter, StringComparison.OrdinalIgnoreCase));
+            if (d.IsWorking || (info != null && info.TotalBytes == d.Info.TotalBytes)) continue;
+            d.PropertyChanged -= OnDriveChanged;
+            Drives.Remove(d);
+            changed = true;
+        }
+        foreach (var info in now)
+        {
+            if (Drives.Any(d => d.Letter.Equals(info.Letter, StringComparison.OrdinalIgnoreCase))) continue;
+            var i = info;
+            var vm = new DriveViewModel(i, () => new WindowsVolume(i), false);
+            int at = 0;
+            while (at < Drives.Count && string.Compare(Drives[at].Letter, vm.Letter, StringComparison.OrdinalIgnoreCase) < 0) at++;
+            Drives.Insert(at, vm);
+            vm.PropertyChanged += OnDriveChanged;
+            _ = vm.LoadHealthAsync();
+            changed = true;
+        }
+        if (!changed) return;
+        OnPropertyChanged(nameof(DrivesCountText));
+        if (Selected == null || !Drives.Contains(Selected))
+            Selected = Drives.FirstOrDefault(d => d.IsHdd && d.Supported) ?? Drives.FirstOrDefault(d => d.Supported) ?? Drives.FirstOrDefault();
+        ApplyKnown();
+    }
+
     [RelayCommand]
     private void RefreshDrives()
     {
-        if (Drives.Any(d => d.IsWorking)) return;
+        // während eines Laufs: nur neue Laufwerke aufnehmen und verschwundene entfernen, laufende bleiben unberührt
+        if (Drives.Any(d => d.IsWorking))
+        {
+            SyncDrives();
+            return;
+        }
         var keep = Selected?.Letter;
         // was schon eingelesen war, wird wieder eingelesen (der Knopf ist ausdrücklich „neu laden“)
         var analysed = Drives.Where(d => d.Model != null || d.Blocked).Select(d => d.Letter).ToHashSet();

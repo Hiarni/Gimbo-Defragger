@@ -27,11 +27,11 @@ public static partial class DiskCheck
     /// Laufwerken sehr oft, und ein voller, ungelesener Puffer hielte es sonst für immer an. Abbrechen kehrt sofort zurück,
     /// auch wenn Windows den Prozess erst nach dem laufenden Schritt beendet.
     /// </summary>
-    public static Task<CheckResult> RunAsync(string letter, bool ntfs, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null) =>
-        RunToolAsync(Path.Combine(Environment.SystemDirectory, "chkdsk.exe"), Arguments(letter, ntfs), progress, ct, stage);
+    public static Task<CheckResult> RunAsync(string letter, bool ntfs, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null, Action<Process>? started = null) =>
+        RunToolAsync(Path.Combine(Environment.SystemDirectory, "chkdsk.exe"), Arguments(letter, ntfs), progress, ct, stage, started);
 
     /// <summary>Der eigentliche Ablauf, auch für Tests mit einem anderen Programm.</summary>
-    public static async Task<CheckResult> RunToolAsync(string exe, string arguments, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null)
+    public static async Task<CheckResult> RunToolAsync(string exe, string arguments, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null, Action<Process>? started = null)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var oem = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
@@ -50,6 +50,7 @@ public static partial class DiskCheck
         var p = new Process { StartInfo = psi };
         var output = new StringBuilder();
         p.Start();
+        started?.Invoke(p); // zum Anhalten und Fortsetzen (ProcessPause)
         // FAT ohne /f fragt nichts; falls doch eine Frage kommt („J/N“), mit Nein antworten
         try { p.StandardInput.WriteLine("N"); p.StandardInput.Close(); } catch { }
         using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });

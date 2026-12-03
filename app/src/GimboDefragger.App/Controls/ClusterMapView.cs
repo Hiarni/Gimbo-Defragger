@@ -75,9 +75,33 @@ public sealed class ClusterMapView : FrameworkElement
             else _timer.Stop();
         };
         SizeChanged += (_, _) => { _resize.Stop(); _resize.Start(); };
-        ToolTipService.SetInitialShowDelay(this, 250);
-        ToolTipService.SetShowDuration(this, 60000);
-        ToolTip = "";
+        // eigener Tooltip, der mit der Maus mitwandert (der von WPF bleibt dort stehen, wo er aufging)
+        _tip.PlacementTarget = this;
+        _tipDelay.Tick += (_, _) =>
+        {
+            _tipDelay.Stop();
+            if (_hoverCell >= 0 && _tip.Content != null && IsMouseOver) _tip.IsOpen = true;
+        };
+        Unloaded += (_, _) => HideTip();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) HideTip(); };
+    }
+
+    private readonly ToolTip _tip = new() { Placement = System.Windows.Controls.Primitives.PlacementMode.Relative };
+    private readonly DispatcherTimer _tipDelay = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    /// <summary>Abstand des Tooltips zum Mauszeiger: nah genug zum Mitlesen, weit genug, dass das Kästchen sichtbar bleibt.</summary>
+    private const double TipOffsetX = 16, TipOffsetY = 22;
+
+    private void PlaceTip(Point p)
+    {
+        _tip.HorizontalOffset = p.X + TipOffsetX;
+        _tip.VerticalOffset = p.Y + TipOffsetY;
+    }
+
+    private void HideTip()
+    {
+        _tipDelay.Stop();
+        _tip.IsOpen = false;
     }
 
     /// <summary>Wird gerufen, wenn die Karte eine neue Kästchenzahl braucht (Größe geändert).</summary>
@@ -297,17 +321,21 @@ public sealed class ClusterMapView : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        int c = CellAt(e.GetPosition(this));
+        var p = e.GetPosition(this);
+        PlaceTip(p);
+        int c = CellAt(p);
         if (c == _hoverCell) return;
         _hoverCell = c;
         Redraw(full: false);
-        if (c >= 0 && _map != null && Describe != null)
+        if (c >= 0 && _map != null && Describe != null && Describe(_map, c) is { } content)
         {
-            ToolTip = Describe(_map, c);
+            _tip.Content = content;
+            if (!_tip.IsOpen && !_tipDelay.IsEnabled) _tipDelay.Start();
         }
         else
         {
-            ToolTip = null;
+            HideTip();
+            _tip.Content = null;
         }
     }
 
@@ -320,9 +348,8 @@ public sealed class ClusterMapView : FrameworkElement
         int c = CellAt(e.GetPosition(this));
         if (c < 0 || _map == null) return;
         // Tooltip schließen, sonst liegt er über dem Menü
-        if (ToolTip is ToolTip tt) tt.IsOpen = false;
+        HideTip();
         var map = _map;
-        ToolTip = null;
         _hoverCell = -1;
         CellClicked?.Invoke(map, c);
         e.Handled = true;
@@ -331,6 +358,7 @@ public sealed class ClusterMapView : FrameworkElement
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
+        HideTip();
         _hoverCell = -1;
         Redraw(full: false);
     }

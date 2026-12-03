@@ -56,9 +56,20 @@ public sealed class DefragEngine
 
     public bool IsPaused => !_running.IsSet;
 
-    public void Pause() => _running.Reset();
+    private volatile bool _active;
 
-    public void Resume() => _running.Set();
+    /// <summary>Anhalten am nächsten Prüfpunkt (spätestens nach einem Verschiebeschritt); die Laufzeit steht solange still.</summary>
+    public void Pause()
+    {
+        _running.Reset();
+        lock (_statusLock) _clock.Stop();
+    }
+
+    public void Resume()
+    {
+        _running.Set();
+        lock (_statusLock) if (_active) _clock.Start();
+    }
 
     private void SetStatus(Func<EngineStatus, EngineStatus> f)
     {
@@ -105,7 +116,12 @@ public sealed class DefragEngine
     {
         _ct = ct;
         _dry = _s.DryRun;
-        _clock.Restart();
+        lock (_statusLock)
+        {
+            _active = true;
+            _clock.Reset();
+            if (_running.IsSet) _clock.Start(); // schon vor dem Start pausiert: Uhr erst beim Fortsetzen
+        }
         var before = _m.ComputeStats();
         bool ssd = _vol.Info.Media == MediaKind.Ssd;
         var phases = new List<(string Name, Action Work)>();
@@ -161,7 +177,11 @@ public sealed class DefragEngine
         finally
         {
             _m.Map!.Busy = [];
-            _clock.Stop();
+            lock (_statusLock)
+            {
+                _active = false;
+                _clock.Stop();
+            }
             SetStatus(s => s with { Running = false, CurrentFile = "", PhaseIndex = phases.Count, Done = 0, Total = 0 });
         }
 
