@@ -8,17 +8,17 @@
 
 **Defragmentiert und ordnet Festplatten, gemacht für HDDs, schonend für SSDs.**
 
-Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung und MFT · Zeitplan und Leerlauf-Automatik · alle SMART-Werte · Berichte · TRIM für SSDs
+Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung und MFT · Zeitplan und Leerlauf-Automatik · alle SMART-Werte mit Verlauf · Berichte · Befehlszeile · TRIM für SSDs
 
 [Download](../../releases) · [Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Änderungen](CHANGELOG.md)
 
-<sub>Windows 10/11 (64 Bit) · ZIP oder winget · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel · <b>Alpha</b></sub>
+<sub>Windows 10/11 (64 Bit) · ZIP oder winget · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel</sub>
 
 </div>
 
 ![Laufwerke](docs/screenshots/start.png)
 
-> **Beta-Version.** Die Analyse und das Verschieben sind auf echten Laufwerken und einer eigens angelegten Test-Platte geprüft
+> Die Analyse und das Verschieben sind auf echten Laufwerken und einer eigens angelegten Test-Platte geprüft
 > (Prüfsummen aller Dateien vor und nach dem Verschieben, `chkdsk`). Trotzdem gilt: Vor dem ersten Optimieren wichtige Daten
 > sichern und mit dem **Probelauf** beginnen.
 
@@ -36,13 +36,16 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 | Bereich | Was es tut |
 |---|---|
-| **Kästchen-Karte** | Das ganze Laufwerk als farbige Kästchen: Dateien, fragmentiert, Ordner, große Dateien, Startdateien, MFT, MFT-Reserve, System, frei. Während des Laufs leuchten die bewegten Bereiche, Verschobenes wird grün. Beim Darüberfahren zeigt jedes Kästchen Lage, Anteile und die Dateien darin. Stil wählbar (flach, weich, Füllstand, Punkte, klassisch) |
+| **Kästchen-Karte** | Das ganze Laufwerk als farbige Kästchen: Dateien, fragmentiert, Ordner, große Dateien, Startdateien, MFT, MFT-Reserve, System, frei. Während des Laufs leuchten die bewegten Bereiche, Verschobenes wird grün. Beim Darüberfahren zeigt jedes Kästchen Lage, Anteile und die Dateien darin, ein Klick bietet sie an: im Explorer zeigen, zusammenfügen, Ordner nach vorn holen, nie verschieben. Stil wählbar (flach, weich, Füllstand, Punkte, klassisch) |
 | **Optimieren (HDD)** | Fügt zersplitterte Dateien zusammen, holt Startdateien von Windows und Ordner nach vorn in die schnellste Zone, schiebt große, lange nicht geänderte Dateien nach hinten und schließt die Lücken, bis der freie Platz am Stück liegt |
-| **Weitere Aktionen** | Nur defragmentieren · Freien Platz zusammenfassen · **Boot-Optimierung** (Windows erstellt das Start-Layout neu, die Startdateien kommen in Ladereihenfolge an den Anfang) · **MFT optimieren** (Master File Table zusammenfügen) |
+| **Weitere Aktionen** | Nur defragmentieren · Freien Platz zusammenfassen · **Boot-Optimierung** (Windows erstellt das Start-Layout neu, die Startdateien kommen in Ladereihenfolge an den Anfang) · **MFT optimieren** (Master File Table zusammenfügen) · **Laufwerk prüfen** (Dateisystem mit `chkdsk /scan`, auf Wunsch einmal vor dem ersten Optimieren) · **Regeln für dieses Laufwerk** (eigene Einstellungen und Ausschlüsse) |
 | **SSD** | TRIM über die Laufwerksoptimierung von Windows. Defragmentiert werden nur sehr zersplitterte Dateien (Grenze einstellbar), das schont die SSD |
 | **Mehrere Laufwerke** | Liste kompakt, normal oder ausführlich, mit Zustand und Fortschritt je Laufwerk. Ankreuzen und **Pflegen** macht je Laufwerk das Richtige. Verschiedene Platten laufen gleichzeitig, Laufwerke auf derselben Platte nacheinander |
-| **Fortschritt** | Prozent, Laufzeit, Tempo, geschätzte Restzeit und „fertig gegen“, je Laufwerk und gesamt, auch in der Karte am Infobereich. Pause und Stopp jederzeit, „Danach“ wählbar (Programm beenden, Energie sparen, Ruhezustand, Herunterfahren) |
-| **Gesundheit (SMART)** | Alle Werte direkt von der Platte: bei SATA die komplette Attributtabelle (Wert, Tiefstwert, Grenze, Rohwert), bei NVMe das Health-Protokoll (Verschleiß, geschrieben, Reserve, unsichere Abschaltungen, Medienfehler …). Jeder Wert erklärt beim Darüberfahren, was er bedeutet. Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach |
+| **Fortschritt** | Prozent, Laufzeit, Tempo, geschätzte Restzeit und „fertig gegen“, je Laufwerk und gesamt, auch in der Karte am Infobereich. Pause und Stopp jederzeit, „Danach“ wählbar (Programm beenden, Energie sparen, Ruhezustand, Herunterfahren). Endet ein Lauf durch Herunterfahren, Neustart, Update oder Absturz, macht Gimbo beim nächsten Start weiter |
+| **Gesundheit (SMART)** | Alle Werte direkt von der Platte: bei SATA die komplette Attributtabelle (Wert, Tiefstwert, Grenze, Rohwert), bei NVMe das Health-Protokoll (Verschleiß, geschrieben, Reserve, unsichere Abschaltungen, Medienfehler …). Jeder Wert erklärt beim Darüberfahren, was er bedeutet. Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach. Die Werte werden täglich gemerkt: Kommen defekte Sektoren oder Hitze dazu, warnt Gimbo einmal |
+| **Einzelne Dateien** | Dateien und Ordner ins Fenster ziehen oder im Explorer per Rechtsklick zusammenfügen (Schalter in den Einstellungen) |
+| **Schnelle Ordner** | Auf Festplatten kommen gewählte Ordner (z. B. Spiele) an den schnellen Anfang und gelten nie als „selten genutzt“ |
+| **Verlauf und Prognose** | Diagramm der Fragmentierung je Festplatte mit allen Optimierungen und der Schätzung, wann sich das nächste Optimieren lohnt |
 | **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt. Dazu Pflege im Leerlauf, Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
 | **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows und gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
 | **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML zum Ansehen, Drucken oder Weitergeben, auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
@@ -55,6 +58,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Verschoben wird nur über Windows selbst.** Gimbo nutzt ausschließlich die Defragmentier-Schnittstelle von NTFS (`FSCTL_MOVE_FILE`): Das Dateisystem kopiert die Daten und schaltet erst danach um. Auch bei Stromausfall bleibt jede Datei gültig.
 - **Erst prüfen, dann bewegen.** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel wirklich frei ist. Hat ein anderes Programm etwas geändert, wird umgeplant statt blind weitergemacht.
 - **Systemdateien bleiben, wo sie sind.** Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien werden nicht angefasst. Die MFT wird nur auf ausdrücklichen Wunsch zusammengefügt.
+- **Wiederherstellungspunkte bleiben.** Hat ein Laufwerk Wiederherstellungspunkte, optimiert Gimbo es schonend (ohne Lücken-Schließen und ohne große Dateien nach hinten): Viel Verschieben würde den Speicher dafür füllen, und Windows löscht dann alte Punkte.
 - **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung, Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit auffälligen SMART-Werten fasst die Automatik nicht schreibend an.
 
 ## Die Farben der Karte
@@ -95,7 +99,26 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 <td width="50%"><img src="docs/screenshots/berichte.png" alt="Berichte"><br><sub><b>Berichte · Gesamt, Laufwerk, Läufe</b></sub></td>
 <td width="50%"><img src="docs/screenshots/verlauf.png" alt="Verlauf"><br><sub><b>Verlauf aller Läufe</b></sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/verlauf-diagramm.png" alt="Fragmentierung im Verlauf"><br><sub><b>Fragmentierung im Verlauf · Prognose</b></sub></td>
+<td width="50%"><img src="docs/screenshots/regeln.png" alt="Regeln je Laufwerk"><br><sub><b>Regeln je Laufwerk</b></sub></td>
+</tr>
 </table>
+
+## Befehlszeile
+
+Für Skripte und Verknüpfungen (über winget heißt der Befehl `gimbo-defragger`, sonst `"Gimbo Defragger.exe"`):
+
+| Befehl | Was passiert |
+|---|---|
+| `gimbo-defragger --optimize D: E:` | Optimiert D: und E: (`--defrag`, `--consolidate`, `--trim`, `--mft` ebenso) |
+| `gimbo-defragger --maintain --all` | Pflegt alle Laufwerke wie der Zeitplan: Festplatten optimieren, SSDs TRIM |
+| `gimbo-defragger --boot` | Boot-Optimierung des Windows-Laufwerks |
+| `gimbo-defragger --check D:` | Prüft das Dateisystem von D: |
+| `gimbo-defragger --files "D:\Spiele\Spiel"` | Fügt die Dateien eines Ordners zusammen |
+| `gimbo-defragger --analyze --all` | Liest alle Laufwerke ein und gibt die Fragmentierung aus |
+
+`--exit` beendet Gimbo nach getaner Arbeit, `/?` zeigt alle Befehle. Läuft Gimbo schon, übernimmt das offene Fenster den Auftrag.
 
 ## Warum HDDs anders behandelt werden
 

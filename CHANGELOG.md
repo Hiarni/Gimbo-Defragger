@@ -12,6 +12,34 @@
 
 </div>
 
+## 1.1.0
+
+- Erste fertige Version: Gimbo Defragger ist keine Beta mehr
+- Unterbrochene Läufe gehen weiter: Endet ein Lauf durch Herunterfahren, Neustart, Update oder Absturz, macht Gimbo beim nächsten Start dort weiter. Ein Update ist jetzt auch während eines laufenden oder pausierten Laufs möglich
+- Wiederherstellungspunkte: Gimbo zeigt sie auf der Karte und optimiert solche Laufwerke schonend (ohne Lücken-Schließen), damit Windows sie nicht löscht
+- Laufwerk prüfen (unter „Mehr …“): prüft das Dateisystem mit `chkdsk /scan`, auf Wunsch einmal vor dem ersten Optimieren
+- Einzelne Dateien und Ordner zusammenfügen: ins Fenster ziehen oder im Explorer per Rechtsklick (Schalter in den Einstellungen)
+- Klick auf ein Kästchen der Karte zeigt die Dateien darin: im Explorer zeigen, zusammenfügen, Ordner nach vorn holen oder nie verschieben
+- Schnelle Ordner (Festplatten): Spiele oder Programme, die schnell laden sollen, kommen an den schnellen Anfang der Platte
+- Fragmentierung im Verlauf: Diagramm je Festplatte mit allen Optimierungen und einer Prognose, wann es sich wieder lohnt
+- SMART-Verlauf: Gimbo merkt sich die Werte täglich und warnt einmal, wenn neue defekte Sektoren oder Hitze dazukommen; bei NVMe-SSDs zählen auch die Minuten über der Warntemperatur
+- Regeln je Laufwerk (unter „Mehr …“): eigene Einstellungen und Ausschlüsse nur für dieses Laufwerk
+- Befehlszeile: z. B. `"Gimbo Defragger.exe" --optimize D: --exit`, Hilfe mit `/?`; läuft Gimbo schon, übernimmt das offene Fenster den Auftrag
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Ein Start durch den Zeitplan wartete bis zu 5 Minuten auf eine Analyse, die seit 1.0.3 gar nicht mehr von selbst startet |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Geänderte Ausschlüsse ließen alle Laufwerke neu einlesen, auch schlafende Festplatten; jetzt nur die schon analysierten |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-EF4444?style=flat-square" alt="Gesundheit"></picture> | Neu zugewiesene und schwebende Sektoren konnten bei manchen Festplatten riesige Fantasiewerte zeigen, weil Hersteller die oberen Bytes anders nutzen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die Kopfzeile der README nannte das Programm noch Alpha |
+
+</details>
+
 ## 1.0.3-beta
 
 - Laufwerke werden nicht mehr bei jedem Start eingelesen, sondern erst auf Knopfdruck: schont schlafende Festplatten und den Windows-Start

@@ -28,6 +28,18 @@ public static class WindowsTasks
         return Create(AutostartName, LogonXml(exePath, minimized ? "--tray" : ""));
     }
 
+    public const string ResumeName = Folder + "Fortsetzen";
+
+    /// <summary>
+    /// Nur solange ein Lauf aktiv ist und Gimbo nicht ohnehin mit Windows startet: Nach einem Neustart mitten im Lauf
+    /// startet die Aufgabe Gimbo beim Anmelden, damit es weitermachen kann.
+    /// </summary>
+    public static string? SetResume(bool enabled, string exePath)
+    {
+        if (!enabled) return Delete(ResumeName);
+        return Create(ResumeName, LogonXml(exePath, "--resume --tray"));
+    }
+
     public static bool Exists(string name) => Run($"/Query /TN \"{name}\"", out _) == 0;
 
     /// <summary>Nächster Termin laut Aufgabenplanung (leer, wenn unbekannt).</summary>

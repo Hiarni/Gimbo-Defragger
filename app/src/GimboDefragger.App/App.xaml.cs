@@ -71,15 +71,29 @@ public partial class App
             RunHistory.OverridePath = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-shots-{Environment.ProcessId}-history.json");
         }
 
-        if (ScreenshotFolder == null)
+        bool resume = Has(args, "--resume");
+        var cmd = ScreenshotFolder == null ? CommandLine.Parse(args) : new CliCommand();
+        bool helpOnly = cmd.Action == CliAction.Help || cmd.Error != null;
+
+        if (ScreenshotFolder == null && !helpOnly)
         {
             _single = new SingleInstance(restart ? TimeSpan.FromSeconds(15) : TimeSpan.Zero);
             if (!_single.IsFirst)
             {
-                _single.SignalFirst(auto);
+                if (cmd.Action != CliAction.None)
+                {
+                    // Auftrag an das offene Gimbo übergeben (Befehlszeile, Explorer)
+                    bool sent = _single.SendCommand(args);
+                    ConsoleOut.Write(sent ? L.T("Auftrag an das laufende Gimbo Defragger übergeben.", "Task handed to the running Gimbo Defragger.")
+                                          : L.T("Auftrag konnte nicht übergeben werden.", "The task could not be handed over."));
+                    Shutdown(sent ? 0 : 1);
+                    return;
+                }
+                if (!resume) _single.SignalFirst(auto);
                 Shutdown();
                 return;
             }
+            SingleInstance.DropStaleCommands();
         }
 
         _settings = AppSettings.Load();
@@ -109,9 +123,19 @@ public partial class App
 
         ThemeBrushes.Ensure();
         ApplyTheme();
+
+        if (helpOnly)
+        {
+            string text = cmd.Error != null ? cmd.Error + Environment.NewLine + Environment.NewLine + CommandLine.Help : CommandLine.Help;
+            if (ConsoleOut.Available) ConsoleOut.Write(text);
+            else Dialog.Info(text, cmd.Error != null ? DialogKind.Warning : DialogKind.Info);
+            Shutdown(cmd.Error != null ? 2 : 0);
+            return;
+        }
+
         MainViewModel.ApplyProcessPriority(_settings);
 
-        _vm = new MainViewModel(_settings, demo);
+        _vm = new MainViewModel(_settings, demo) { ExePath = ExePath };
         // Screenshots: die Analyse beim Start ist angelaufen; die Einstellungsseite soll den echten Standard (aus) zeigen
         if (ScreenshotFolder != null) _settings.AnalyzeOnStart = false;
         _win = new MainWindow(_vm)
@@ -137,15 +161,22 @@ public partial class App
         _notifier = new Notifier(OnNoticeActivated);
         _notifier.Register();
         _tray = new TrayIcon(new AppTrayHost(this, _vm), _notifier) { Visible = _settings.TrayIcon };
-        _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")));
+        _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")),
+            a => Dispatcher.BeginInvoke(() => _ = RunCommandAsync(CommandLine.Parse(a), startedByIt: false)));
+        _win.FilesDropped = paths => _ = _vm.DefragFilesAsync(paths);
 
         _startedAuto = auto;
-        bool hidden = (auto || tray) && _tray.Available;
+        _startedResume = resume;
+        bool cli = cmd.Action != CliAction.None;
+        bool hidden = (auto || tray || resume || (cli && cmd.Exit)) && _tray.Available;
         if (!hidden) ShowMainWindow();
         if (auto) _ = AutoAfterAnalysisAsync();
+        if (cli) _ = RunCommandAsync(cmd, startedByIt: true);
+        _ = ResumeAfterStartAsync(resume);
 
         if (!InstalledByWinget) AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
+        if (!demo && _settings.ExplorerMenu) ExplorerMenu.Set(true, ExePath); // Pfad auffrischen, falls die EXE verschoben wurde
         AfterWingetStart(args);
         _ = UpdateLoopAsync();
     }
@@ -191,13 +222,14 @@ public partial class App
     public async void ExitApp()
     {
         if (_exiting) return;
-        if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && ScreenshotFolder == null)
+        if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && ScreenshotFolder == null && !_stopConfirmed)
         {
             if (!Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und beenden?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
                                 "Optimizations are still running. Stop safely and exit?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
                 return;
         }
         _exiting = true;
+        if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
         await StopRunsAsync();
         _win?.SavePlacement();
         _settings.Save();
@@ -224,11 +256,12 @@ public partial class App
         {
             var exe = ExePath;
             if (exe.Length == 0 || _exiting) return;
-            if (_vm != null && _vm.Drives.Any(d => d.IsRunning)
+            if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && !_stopConfirmed
                 && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
                                    "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
                 return;
             _exiting = true;
+            if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
             await StopRunsAsync();
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
             _settings.Save();
@@ -242,6 +275,8 @@ public partial class App
         catch (Exception ex)
         {
             _exiting = false;
+            _stopConfirmed = false;
+            if (_vm != null) _vm.ShuttingDown = false;
             Dialog.Info(ex.Message, DialogKind.Warning);
         }
     }
@@ -251,6 +286,7 @@ public partial class App
     {
         base.OnSessionEnding(e);
         _exiting = true;
+        if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
         try
         {
             _vm?.StopAll();
@@ -327,14 +363,50 @@ public partial class App
 
     // ================= Automatik =================
 
+    /// <summary>Auftrag von der Befehlszeile oder aus dem Explorer. startedByIt: dieser Start hat das Programm geöffnet (dann gilt --exit).</summary>
+    private async Task RunCommandAsync(CliCommand cmd, bool startedByIt)
+    {
+        if (_vm == null || cmd.Action is CliAction.None or CliAction.Help) return;
+        if (cmd.Error != null)
+        {
+            ShowNotice(new Notice(NoticeKind.Warning, L.T("Befehl nicht verstanden", "Command not understood"), cmd.Error));
+            return;
+        }
+        // erst die automatische Analyse beim Start abwarten, sonst wäre das Laufwerk „beschäftigt“
+        for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing); i++) await Task.Delay(250);
+        if (!cmd.Exit || !startedByIt) ShowMainWindow();
+        if (cmd.Job != Core.Engine.JobKind.Files) ConsoleOut.Write(L.T("Gimbo Defragger arbeitet …", "Gimbo Defragger is working …"));
+        string result = await _vm.ExecuteAsync(cmd);
+        ConsoleOut.Write(result);
+        if (startedByIt && cmd.Exit && !_vm.AnyRunning) ExitApp();
+    }
+
+    /// <summary>Beim Start: unterbrochene Läufe fortsetzen. Mit --resume (Aufgabe „Fortsetzen“) danach leise beenden.</summary>
+    private async Task ResumeAfterStartAsync(bool resumeStart)
+    {
+        if (_vm == null) return;
+        if (_vm.Demo) return;
+        // Windows erst zur Ruhe kommen lassen; beim normalen Start nicht sofort loslegen
+        await Task.Delay(TimeSpan.FromSeconds(resumeStart ? 5 : 20));
+        if (_exiting) return;
+        await _vm.ResumePendingAsync();
+        // nur für das Fortsetzen gestartet und nie geöffnet: nach getaner Arbeit leise beenden
+        if (resumeStart && !_windowShown && !_settings.StartWithWindows && !_vm.AnyRunning && !_exiting) ExitApp();
+    }
+
+    private bool _startedResume;
+
+    /// <summary>Das Anhalten laufender Optimierungen ist schon bestätigt (Update): Beenden/Neustart fragen nicht noch einmal.</summary>
+    private bool _stopConfirmed;
+
     private async Task AutoAfterAnalysisAsync()
     {
         if (_vm == null) return;
-        // warten, bis die Laufwerke eingelesen sind
+        // laufende Analyse (beim Start eingestellt) abwarten; die Pflege liest fehlende Laufwerke selbst ein
         _autoPending = true;
         try
         {
-            for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing || (d.Supported && !d.Blocked && d.Model == null && d.State != DriveState.Failed)); i++)
+            for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing); i++)
                 await Task.Delay(500);
         }
         finally
@@ -453,8 +525,17 @@ public partial class App
         if (_release == null) return;
         if (_vm.AnyRunning)
         {
-            Dialog.Info(L.T("Bitte erst warten, bis die laufenden Optimierungen fertig sind.", "Please wait until the running optimizations are finished."));
-            return;
+            // laufende oder angehaltene Läufe: sicher anhalten, aktualisieren und nach dem Neustart von selbst fortsetzen
+            if (!_settings.ResumeAfterRestart)
+            {
+                Dialog.Info(L.T("Bitte erst warten, bis die laufenden Optimierungen fertig sind.\n\nOder in den Einstellungen „Nach einem Neustart weitermachen“ einschalten, dann geht es nach dem Update von selbst weiter.",
+                                "Please wait until the running optimizations are finished.\n\nOr turn on “Continue after a restart” in the settings, then they carry on by themselves after the update."));
+                return;
+            }
+            if (!Dialog.Ask(L.T($"Die laufenden Optimierungen werden sicher angehalten, Gimbo wird auf Version {_release.VersionText} aktualisiert, und danach geht es von selbst weiter.\n\nSchon Erledigtes bleibt erledigt. Jetzt aktualisieren?",
+                                $"The running optimizations are stopped safely, Gimbo is updated to version {_release.VersionText}, and afterwards they carry on by themselves.\n\nWhat is done stays done. Update now?"), DialogKind.Question))
+                return;
+            _stopConfirmed = true;
         }
         if (InstalledByWinget)
         {
@@ -473,6 +554,7 @@ public partial class App
         }
         catch (Exception ex)
         {
+            _stopConfirmed = false;
             _vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
             ShowNotice(new Notice(NoticeKind.Error, L.T("Update fehlgeschlagen", "Update failed"), ex.Message));
         }
@@ -484,7 +566,10 @@ public partial class App
     {
         if (!Dialog.OkCancel(L.T($"Gimbo Defragger wird jetzt beendet und mit winget auf Version {offer.VersionText} aktualisiert. Ein Konsolenfenster zeigt den Fortschritt, danach startet Gimbo neu.",
                                  $"Gimbo Defragger now closes and is updated to version {offer.VersionText} with winget. A console window shows the progress, then Gimbo restarts.")))
+        {
+            _stopConfirmed = false;
             return;
+        }
         try
         {
             string script = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-winget-{Guid.NewGuid().ToString("N")[..6]}.cmd");
@@ -638,6 +723,29 @@ public partial class App
                 Save(sw, Path.Combine(folder, name));
                 sw.Close();
             }
+
+            // Verlauf der Fragmentierung und SMART-Verlauf (rechte Spalte unten)
+            vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+            await Settle();
+            win.DrivesPage.ScrollSide(end: true);
+            await Task.Delay(500);
+            Save(win, Path.Combine(folder, "verlauf-diagramm.png"));
+            win.DrivesPage.ScrollSide(end: false);
+
+            // Regeln für ein Laufwerk
+            _settings.DriveRules["D:"] = new DriveRule { Consolidate = false, Exclusions = [@"D:\VMs", "*.iso"] };
+            var rw = new Views.DriveRulesWindow(_settings, vm.Drives.First(d => d.Letter == "D:"))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -32000,
+                Top = -32000,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+            };
+            rw.Show();
+            await Task.Delay(700);
+            Save(rw, Path.Combine(folder, "regeln.png"));
+            rw.Close();
 
             // Seiten
             win.ShowPage("schedule");

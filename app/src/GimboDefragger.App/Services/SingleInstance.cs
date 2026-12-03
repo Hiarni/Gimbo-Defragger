@@ -1,20 +1,26 @@
+using System.Text.Json;
+using GimboDefragger.Core.Settings;
+
 namespace GimboDefragger.App.Services;
 
 /// <summary>
-/// Nur ein Programm gleichzeitig. Ein zweiter Start meldet sich beim ersten: "anzeigen" (normaler Start) oder
-/// "Automatik" (Zeitplan, während das Programm schon im Infobereich läuft), und beendet sich.
+/// Nur ein Programm gleichzeitig. Ein zweiter Start meldet sich beim ersten: "anzeigen" (normaler Start), "Automatik"
+/// (Zeitplan, während das Programm schon im Infobereich läuft) oder ein Auftrag (Befehlszeile, Explorer), und beendet sich.
+/// Aufträge liegen als kleine Dateien in %APPDATA%\GimboDefragger\requests, das Signal sagt nur „sieh nach“.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
     private const string MutexName = @"Local\GimboDefragger.Instanz";
     private const string ShowName = @"Local\GimboDefragger.Anzeigen";
     private const string AutoName = @"Local\GimboDefragger.Automatik";
+    private const string CommandName = @"Local\GimboDefragger.Auftrag";
 
     private readonly Mutex _mutex;
     private readonly EventWaitHandle? _show;
     private readonly EventWaitHandle? _auto;
+    private readonly EventWaitHandle? _command;
     private readonly bool _owner;
-    private RegisteredWaitHandle? _waitShow, _waitAuto;
+    private RegisteredWaitHandle? _waitShow, _waitAuto, _waitCommand;
 
     public SingleInstance(TimeSpan wait = default)
     {
@@ -31,6 +37,7 @@ public sealed class SingleInstance : IDisposable
         {
             _show = new EventWaitHandle(false, EventResetMode.AutoReset, ShowName);
             _auto = new EventWaitHandle(false, EventResetMode.AutoReset, AutoName);
+            _command = new EventWaitHandle(false, EventResetMode.AutoReset, CommandName);
         }
         catch
         {
@@ -40,23 +47,93 @@ public sealed class SingleInstance : IDisposable
 
     public bool IsFirst => _owner;
 
+    private static string RequestFolder => Path.Combine(AppSettings.Folder, "requests");
+
     public void SignalFirst(bool auto = false)
     {
         try { (auto ? _auto : _show)?.Set(); } catch { }
     }
 
-    public void OnRequests(Action show, Action auto)
+    /// <summary>Auftrag an das laufende Programm übergeben. false, wenn das nicht ging.</summary>
+    public bool SendCommand(string[] args)
+    {
+        try
+        {
+            Directory.CreateDirectory(RequestFolder);
+            string file = Path.Combine(RequestFolder, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}.json");
+            File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(args));
+            File.Move(file + ".tmp", file);
+            return _command?.Set() == true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Wartende Aufträge abholen (und löschen); ältere als zwei Minuten verfallen.</summary>
+    private static List<string[]> TakeCommands()
+    {
+        var list = new List<string[]>();
+        try
+        {
+            if (!Directory.Exists(RequestFolder)) return list;
+            foreach (var f in Directory.GetFiles(RequestFolder, "*.json").Order())
+            {
+                try
+                {
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) < TimeSpan.FromMinutes(2)
+                        && JsonSerializer.Deserialize<string[]>(File.ReadAllText(f)) is { } a)
+                        list.Add(a);
+                }
+                catch
+                {
+                    // unlesbar: verwerfen
+                }
+                try { File.Delete(f); } catch { }
+            }
+        }
+        catch
+        {
+            // ohne Aufträge weiter
+        }
+        return list;
+    }
+
+    /// <summary>Beim Start: liegengebliebene Aufträge verwerfen (sie gehörten zu einem früheren Lauf).</summary>
+    public static void DropStaleCommands()
+    {
+        try
+        {
+            if (!Directory.Exists(RequestFolder)) return;
+            foreach (var f in Directory.GetFiles(RequestFolder))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromMinutes(2)) File.Delete(f);
+        }
+        catch
+        {
+            // egal
+        }
+    }
+
+    public void OnRequests(Action show, Action auto, Action<string[]> command)
     {
         if (_show != null) _waitShow = ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => show(), null, Timeout.Infinite, executeOnlyOnce: false);
         if (_auto != null) _waitAuto = ThreadPool.RegisterWaitForSingleObject(_auto, (_, _) => auto(), null, Timeout.Infinite, executeOnlyOnce: false);
+        if (_command != null)
+            _waitCommand = ThreadPool.RegisterWaitForSingleObject(_command, (_, _) =>
+            {
+                foreach (var a in TakeCommands()) command(a);
+            }, null, Timeout.Infinite, executeOnlyOnce: false);
     }
 
     public void Dispose()
     {
         _waitShow?.Unregister(null);
         _waitAuto?.Unregister(null);
+        _waitCommand?.Unregister(null);
         _show?.Dispose();
         _auto?.Dispose();
+        _command?.Dispose();
         if (_owner)
         {
             try { _mutex.ReleaseMutex(); } catch { }

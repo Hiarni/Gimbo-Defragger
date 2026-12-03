@@ -16,9 +16,13 @@ public partial class MainWindow
         IsVisibleChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         StateChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         RestorePlacement();
+        Services.FileDrop.Enable(this, paths => FilesDropped?.Invoke(paths));
     }
 
     public MainViewModel Vm { get; }
+
+    /// <summary>Dateien oder Ordner wurden ins Fenster gezogen.</summary>
+    public Action<string[]>? FilesDropped { get; set; }
 
     /// <summary>Schließen versteckt das Fenster im Infobereich (falls gewünscht und möglich), sonst beendet es.</summary>
     public Func<bool>? CanHideToTray { get; set; }

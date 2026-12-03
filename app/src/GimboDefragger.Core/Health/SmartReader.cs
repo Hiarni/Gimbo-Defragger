@@ -220,6 +220,10 @@ public static unsafe class SmartReader
         return new ReadOnlySpan<byte>(buf + 8 + dataOfs, dataLen).ToArray();
     }
 
+    /// <summary>Zähler für den Verlauf: Medienfehler, Minuten über Warn- und über kritischer Temperatur.</summary>
+    public static (long Media, long WarnMinutes, long CritMinutes) NvmeCounters(byte[] log) =>
+        ((long)Math.Min(BitConverter.ToUInt64(log, 160), long.MaxValue), BitConverter.ToUInt32(log, 192), BitConverter.ToUInt32(log, 196));
+
     /// <summary>Geschriebene Bytes laut NVMe-Protokoll (Dateneinheiten zu 512 000 Byte).</summary>
     public static long NvmeWritten(byte[] log) => (long)Math.Min((decimal)BitConverter.ToUInt64(log, 48) * 512000m, long.MaxValue);
 

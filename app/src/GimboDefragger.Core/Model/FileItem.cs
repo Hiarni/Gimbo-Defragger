@@ -23,6 +23,8 @@ public enum FileFlags : ushort
     Reparse = 2048,
     /// <summary>Darf vom Dateisystem her nicht verschoben werden (z. B. Ordner auf FAT/exFAT), behält aber seine Farbe.</summary>
     Unmovable = 4096,
+    /// <summary>Liegt in einem „schnellen Ordner“ des Nutzers: kommt bei HDDs nach vorn, nie nach hinten.</summary>
+    Fast = 8192,
 }
 
 /// <summary>Eine Datei oder ein Ordner mit seiner Lage auf dem Laufwerk.</summary>

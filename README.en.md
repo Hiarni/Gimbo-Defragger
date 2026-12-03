@@ -8,17 +8,17 @@
 
 **Defragments and organizes drives, made for HDDs, gentle on SSDs.**
 
-Colourful block map · several drives at once · boot optimization and MFT · schedule and idle automation · all SMART values · reports · TRIM for SSDs
+Colourful block map · several drives at once · boot optimization and MFT · schedule and idle automation · all SMART values with history · reports · command line · TRIM for SSDs
 
 [Download](../../releases) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
-<sub>Windows 10/11 (64-bit) · ZIP or winget · NTFS, FAT32, exFAT · English and German · light and dark · <b>Alpha</b></sub>
+<sub>Windows 10/11 (64-bit) · ZIP or winget · NTFS, FAT32, exFAT · English and German · light and dark</sub>
 
 </div>
 
 ![Drives](docs/screenshots/en/start.png)
 
-> **Beta version.** Analysis and moving have been tested on real drives and on a dedicated test disk (checksums of all files
+> Analysis and moving have been tested on real drives and on a dedicated test disk (checksums of all files
 > before and after moving, `chkdsk`). Still: back up important data before the first optimization and start with a **dry run**.
 
 ## Quick start
@@ -35,13 +35,16 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 | Area | What it does |
 |---|---|
-| **Block map** | The whole drive as coloured blocks: files, fragmented, folders, large files, boot files, MFT, MFT reserve, system, free. During a run the areas being moved light up and moved data turns green. Hovering a block shows its position, shares and the files in it. Style selectable (flat, soft, fill level, dots, classic) |
+| **Block map** | The whole drive as coloured blocks: files, fragmented, folders, large files, boot files, MFT, MFT reserve, system, free. During a run the areas being moved light up and moved data turns green. Hovering a block shows its position, shares and the files in it, a click offers them: show in Explorer, defragment, move the folder to the front, never move. Style selectable (flat, soft, fill level, dots, classic) |
 | **Optimize (HDD)** | Joins split files, moves Windows boot files and folders to the fastest zone at the front, moves large files that have not changed for a long time to the end and closes gaps until free space is in one piece |
-| **More actions** | Defragment only · Consolidate free space · **Boot optimization** (Windows rebuilds the boot layout, boot files move to the front in load order) · **Optimize the MFT** (join the Master File Table) |
+| **More actions** | Defragment only · Consolidate free space · **Boot optimization** (Windows rebuilds the boot layout, boot files move to the front in load order) · **Optimize the MFT** (join the Master File Table) · **Check drive** (file system with `chkdsk /scan`, optionally once before the first optimization) · **Rules for this drive** (own settings and exclusions) |
 | **SSD** | TRIM through the Windows drive optimizer. Only heavily split files get defragmented (limit adjustable), sparing the SSD |
 | **Several drives** | Compact, normal or detailed list with status and progress per drive. Tick and **Maintain** does the right thing per drive. Different disks run at the same time, drives on the same disk one after another |
-| **Progress** | Percent, running time, speed, estimated time left and "done around", per drive and overall, also in the notification area card. Pause and stop at any time, "afterwards" selectable (exit, sleep, hibernate, shut down) |
-| **Health (SMART)** | All values straight from the drive: the full attribute table for SATA (value, worst, threshold, raw), the health log for NVMe (wear, data written, spare, unsafe shutdowns, media errors …). Every value explains its meaning on hover. With bad values Gimbo asks before optimizing |
+| **Progress** | Percent, running time, speed, estimated time left and "done around", per drive and overall, also in the notification area card. Pause and stop at any time, "afterwards" selectable (exit, sleep, hibernate, shut down). If a run ends because of shutdown, restart, an update or a crash, Gimbo continues it at the next start |
+| **Health (SMART)** | All values straight from the drive: the full attribute table for SATA (value, worst, threshold, raw), the health log for NVMe (wear, data written, spare, unsafe shutdowns, media errors …). Every value explains its meaning on hover. With bad values Gimbo asks before optimizing. The values are recorded daily: if bad sectors or heat appear, Gimbo warns once |
+| **Single files** | Drop files and folders onto the window or defragment them by right-clicking in Explorer (switch in the settings) |
+| **Fast folders** | On hard disks, chosen folders (e.g. games) go to the fast start and never count as "rarely used" |
+| **History and forecast** | Fragmentation chart per hard disk with all optimizations and an estimate of when the next optimization pays off |
 | **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up. Plus maintenance when idle, pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
 | **Other defragmenters** | Windows' scheduled drive optimization and tasks or services of other defragmenters can be turned off so several programs do not work against each other |
 | **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML to view, print or share, saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
@@ -54,6 +57,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **Only Windows itself moves data.** Gimbo exclusively uses the NTFS defragmentation interface (`FSCTL_MOVE_FILE`): the file system copies the data and switches over only afterwards. Every file stays valid even after a power cut.
 - **Check first, then move.** Before every step Gimbo reads the real location of the file and whether the target is really free. If another program changed something, it re-plans instead of carrying on blindly.
 - **System files stay where they are.** Page file, hibernation file, NTFS metadata, shadow copies and locked files are never touched. The MFT is only joined when you explicitly ask for it.
+- **Restore points stay.** If a drive has restore points, Gimbo optimizes it gently (without closing gaps and without moving large files to the end): a lot of moving would fill their storage, and Windows then deletes old points.
 - **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation, data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with bad SMART values.
 
 ## Map colours
@@ -94,7 +98,26 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 <td width="50%"><img src="docs/screenshots/en/berichte.png" alt="Reports"><br><sub><b>Reports · overall, drive, runs</b></sub></td>
 <td width="50%"><img src="docs/screenshots/en/verlauf.png" alt="History"><br><sub><b>History of all runs</b></sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/verlauf-diagramm.png" alt="Fragmentation over time"><br><sub><b>Fragmentation over time · forecast</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/regeln.png" alt="Rules per drive"><br><sub><b>Rules per drive</b></sub></td>
+</tr>
 </table>
+
+## Command line
+
+For scripts and shortcuts (installed with winget the command is `gimbo-defragger`, otherwise `"Gimbo Defragger.exe"`):
+
+| Command | What happens |
+|---|---|
+| `gimbo-defragger --optimize D: E:` | Optimizes D: and E: (`--defrag`, `--consolidate`, `--trim`, `--mft` likewise) |
+| `gimbo-defragger --maintain --all` | Maintains all drives like the schedule: optimize hard disks, TRIM SSDs |
+| `gimbo-defragger --boot` | Boot optimization of the Windows drive |
+| `gimbo-defragger --check D:` | Checks the file system of D: |
+| `gimbo-defragger --files "D:\Games\Game"` | Defragments the files of a folder |
+| `gimbo-defragger --analyze --all` | Reads all drives and prints their fragmentation |
+
+`--exit` closes Gimbo when the work is done, `/?` lists all commands. If Gimbo is already running, the open window takes over the job.
 
 ## Why HDDs are treated differently
 

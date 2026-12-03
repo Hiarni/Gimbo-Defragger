@@ -17,6 +17,10 @@ public enum JobKind
     Consolidate,
     /// <summary>Master File Table zusammenfügen.</summary>
     MftOptimize,
+    /// <summary>Nur bestimmte Dateien und Ordner zusammenfügen (Kontextmenü, Drag-and-drop, Karte, Befehlszeile).</summary>
+    Files,
+    /// <summary>Dateisystem online prüfen (chkdsk /scan), nichts wird verschoben.</summary>
+    Check,
 }
 
 /// <summary>Momentaufnahme des Fortschritts für die Oberfläche.</summary>

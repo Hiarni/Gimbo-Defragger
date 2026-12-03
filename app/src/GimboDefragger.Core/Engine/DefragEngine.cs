@@ -71,6 +71,12 @@ public sealed class DefragEngine
         Log?.Invoke(text);
     }
 
+    /// <summary>Hinweis, der vor dem Lauf feststeht (z. B. „schonend wegen Wiederherstellungspunkten“), landet im Ergebnis.</summary>
+    public void Remark(string text) => _notes.Add(text);
+
+    /// <summary>Für <see cref="JobKind.Files"/>: welche Dateien gemeint sind.</summary>
+    public Func<FileItem, bool>? Only { get; set; }
+
     // ================= Ablauf =================
 
     /// <summary>Mit niedriger Ein-/Ausgabe-Priorität arbeiten (Windows-Hintergrundmodus des Threads): andere Programme merken kaum etwas.</summary>
@@ -112,7 +118,10 @@ public sealed class DefragEngine
             case JobKind.Optimize:
                 phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(2)));
                 if (_s.HddLargeToEnd) phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEnd));
-                if (_s.HddBootFilesFront) phases.Add((L.T("Start- und Ordnerdaten nach vorn", "Boot files and folders to the front"), HotToFront));
+                bool fast;
+                lock (_m.Sync) fast = _m.Files.Any(f => (f.Flags & FileFlags.Fast) != 0);
+                if (_s.HddBootFilesFront || fast)
+                    phases.Add((_s.HddBootFilesFront ? L.T("Start- und Ordnerdaten nach vorn", "Boot files and folders to the front") : L.T("Schnelle Ordner nach vorn", "Fast folders to the front"), HotToFront));
                 if (_s.HddConsolidate) phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
                 phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
                 break;
@@ -124,6 +133,9 @@ public sealed class DefragEngine
                 break;
             case JobKind.MftOptimize:
                 phases.Add((L.T("MFT zusammenfügen", "Joining the MFT"), MftJoin));
+                break;
+            case JobKind.Files:
+                phases.Add((L.T("Gewählte Dateien zusammenfügen", "Joining the chosen files"), DefragmentChosen));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(job));
@@ -192,12 +204,41 @@ public sealed class DefragEngine
 
     // ================= Schritte =================
 
+    /// <summary>Nur die gewählten Dateien (auch auf SSDs, der Nutzer hat sie ausdrücklich gewählt).</summary>
+    private void DefragmentChosen()
+    {
+        var only = Only ?? (_ => false);
+        int chosen, split, blocked;
+        lock (_m.Sync)
+        {
+            var all = _m.Files.Where(f => !f.IsDirectory && only(f)).ToList();
+            chosen = all.Count;
+            split = all.Count(f => f.Fragments > 1);
+            blocked = all.Count(f => f.Fragments > 1 && !f.Movable);
+        }
+        if (chosen == 0)
+        {
+            Note(L.T("Die gewählten Dateien wurden auf dem Laufwerk nicht gefunden.", "The chosen files were not found on the drive."));
+            return;
+        }
+        if (split == 0)
+        {
+            Note(L.T($"Alle {Fmt.Number(chosen)} gewählten Dateien liegen schon am Stück.", $"All {Fmt.Number(chosen)} chosen files are already in one piece."));
+            return;
+        }
+        Defragment(2, only);
+        if (blocked > 0)
+            Note(L.T($"{blocked} gewählte Dateien sind gesperrt oder ausgeschlossen und bleiben, wie sie sind.", $"{blocked} chosen files are locked or excluded and stay as they are."));
+    }
+
     /// <summary>Fügt fragmentierte Dateien zusammen (bei SSDs nur stark zersplitterte).</summary>
-    private void Defragment(int minFragments)
+    private void Defragment(int minFragments) => Defragment(minFragments, null);
+
+    private void Defragment(int minFragments, Func<FileItem, bool>? only)
     {
         List<FileItem> list;
         lock (_m.Sync)
-            list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable)
+            list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable && (only == null || only(f)))
                 .OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
         BeginPhase(list.Sum(f => f.Clusters));
         int noSpace = 0, inPieces = 0;
@@ -406,14 +447,16 @@ public sealed class DefragEngine
         long movableUsed;
         lock (_m.Sync)
         {
-            hot = _m.Files.Where(f => f.Movable && ((f.Flags & FileFlags.Boot) != 0 || f.IsDirectory)).ToList();
+            bool bootAndDirs = _s.HddBootFilesFront;
+            hot = _m.Files.Where(f => f.Movable && ((f.Flags & FileFlags.Fast) != 0 || (bootAndDirs && ((f.Flags & FileFlags.Boot) != 0 || f.IsDirectory)))).ToList();
             movableUsed = _m.Files.Where(f => f.Movable).Sum(f => f.Clusters);
         }
         if (hot.Count == 0) return;
-        // schon vorne (im ersten Zehntel der Daten): bleibt
-        long frontEnd = Math.Max(movableUsed / 10, hot.Sum(f => f.Clusters) * 2);
+        // schon vorne (im ersten Zehntel der Daten bzw. knapp hinter dem, was nach vorn gehört): bleibt
+        long hotSum = hot.Sum(f => f.Clusters);
+        long frontEnd = Math.Max(movableUsed / 10, Math.Min(hotSum * 2, hotSum + movableUsed / 20));
         var todo = hot.Where(f => f.FirstLcn > frontEnd)
-            .OrderBy(f => (f.Flags & FileFlags.Boot) != 0 ? 0 : 1)
+            .OrderBy(f => (f.Flags & FileFlags.Boot) != 0 ? 0 : (f.Flags & FileFlags.Fast) != 0 ? 1 : 2)
             .ThenBy(f => _m.PathOf(f), StringComparer.OrdinalIgnoreCase).ToList();
         BeginPhase(todo.Sum(f => f.Clusters));
         foreach (var f in todo)

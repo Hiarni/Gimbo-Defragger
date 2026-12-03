@@ -46,6 +46,20 @@ public sealed record DriveHealth
 
     public long? UnsafeShutdowns { get; init; }
 
+    /// <summary>Seriennummer (für den Verlauf je Platte), leer wenn unbekannt.</summary>
+    public string Serial { get; init; } = "";
+
+    /// <summary>ATA 198: nicht korrigierbare Sektoren.</summary>
+    public long? Uncorrectable { get; init; }
+
+    /// <summary>NVMe: Medien- und Integritätsfehler.</summary>
+    public long? MediaErrors { get; init; }
+
+    /// <summary>NVMe: Minuten über der Warn- bzw. kritischen Temperatur (zählt die SSD selbst, über ihr ganzes Leben).</summary>
+    public long? WarnTempMinutes { get; init; }
+
+    public long? CritTempMinutes { get; init; }
+
     public bool HasDetails => Attributes.Count > 0 || NvmeValues.Count > 0;
 
     public string Summary => State switch
@@ -71,6 +85,7 @@ public static class HealthProbe
         int? temp = null, tempMax = null, wear = null, rpm = null;
         long? hours = null, readErr = null, readUnc = null, writeUnc = null, cycles = null;
         bool predict = false;
+        string serial = "";
         try
         {
             var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
@@ -89,6 +104,7 @@ public static class HealthProbe
                         _ => HealthState.Unknown,
                     };
                     if (disk["SpindleSpeed"] is uint s && s is > 0 and < 100000) rpm = (int)s;
+                    try { serial = (disk["SerialNumber"] as string ?? "").Trim(); } catch { }
                     try
                     {
                         foreach (ManagementObject rc in disk.GetRelated("MSFT_StorageReliabilityCounter"))
@@ -141,12 +157,14 @@ public static class HealthProbe
         // Direkt von der Platte: ATA-Attribute oder NVMe-Health-Protokoll (genauer als die Windows-Zähler)
         var attrs = new List<SmartAttribute>();
         var nvme = new List<SmartValue>();
-        long? written = null, cyclesPower = null, realloc = null, pending = null, unsafeShut = null;
+        long? written = null, cyclesPower = null, realloc = null, pending = null, unsafeShut = null, uncorrectable = null;
+        long? media = null, warnMin = null, critMin = null;
         try
         {
             var log = SmartReader.ReadNvmeLog(diskNumber);
             if (log != null)
             {
+                (media, warnMin, critMin) = SmartReader.NvmeCounters(log);
                 nvme = SmartReader.ParseNvme(log, out var nt, out var nh, out var nu, out var ns);
                 temp ??= nt;
                 hours ??= nh;
@@ -174,6 +192,9 @@ public static class HealthProbe
             cyclesPower = Raw(12);
             realloc = Raw(5);
             pending = Raw(197);
+            uncorrectable = Raw(198) is { } u198 ? u198 & 0xFFFFFFFF : null;
+            if (realloc is { } r5) realloc = r5 & 0xFFFFFFFF;
+            if (pending is { } p197) pending = p197 & 0xFFFFFFFF;
             // 241: viele Hersteller zählen Sektoren, SanDisk/WD/Kingston-SSDs dagegen GiB (kleiner Rohwert)
             if (Raw(241) is { } lba && lba > 0) written = lba < 50_000_000 ? lba * (1L << 30) : lba * 512;
             if (attrs.FirstOrDefault(a => a.Id is 231 or 202 or 233 or 177) is { } life && wear == null && life.Current is > 0 and <= 100) wear = 100 - life.Current;
@@ -223,6 +244,11 @@ public static class HealthProbe
             Reallocated = realloc,
             Pending = pending,
             UnsafeShutdowns = unsafeShut,
+            Serial = serial,
+            Uncorrectable = uncorrectable,
+            MediaErrors = media,
+            WarnTempMinutes = warnMin,
+            CritTempMinutes = critMin,
         };
     }
 

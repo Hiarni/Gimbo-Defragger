@@ -16,6 +16,7 @@ public partial class DrivesView : UserControl
         InitializeComponent();
         Map.MapRequested += cells => _vm?.RequestMap(cells);
         Map.Describe = DescribeCell;
+        Map.CellClicked += OnCellClicked;
         DataContextChanged += (_, _) => Attach(DataContext as MainViewModel);
         ThemeBrushes.Changed += () => Map.Redraw();
     }
@@ -72,7 +73,96 @@ public partial class DrivesView : UserControl
             Wpf.Ui.Controls.SymbolRegular.PuzzlePiece24, _vm.DefragmentCommand));
         if (d.IsSsd)
             menu.Items.Add(Item(L.T("TRIM ausführen", "Run TRIM"), L.T("Meldet der SSD alle freien Bereiche", "Tells the SSD about all free areas"), Wpf.Ui.Controls.SymbolRegular.Flash24, _vm.TrimCommand, d.CanTrim));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(L.T("Laufwerk prüfen", "Check drive"),
+            L.T("Windows prüft das Dateisystem im laufenden Betrieb (chkdsk /scan). Es wird nichts verändert, bei Problemen steht hier, wie man repariert.",
+                "Windows checks the file system while running (chkdsk /scan). Nothing is changed; if there are problems, you are told how to repair."),
+            Wpf.Ui.Controls.SymbolRegular.ShieldCheckmark24, _vm.CheckDriveCommand));
+        menu.Items.Add(Item(L.T("Regeln für dieses Laufwerk …", "Rules for this drive …"),
+            L.T("Was hier anders sein soll: Lücken schließen, große Dateien nach hinten, eigene Ausschlüsse", "What should differ here: close gaps, large files to the end, own exclusions"),
+            Wpf.Ui.Controls.SymbolRegular.Options24, _vm.ShowRulesCommand));
         menu.IsOpen = true;
+    }
+
+    /// <summary>Für Screenshots: rechte Spalte nach unten bzw. oben rollen.</summary>
+    public void ScrollSide(bool end)
+    {
+        if (end) SideScroll.ScrollToEnd(); else SideScroll.ScrollToHome();
+    }
+
+    // ================= Klick auf ein Kästchen =================
+
+    /// <summary>Menü mit den Dateien im angeklickten Kästchen: zeigen, zusammenfügen, schnell machen, ausschließen.</summary>
+    private void OnCellClicked(ClusterMap map, int cell)
+    {
+        var vm = _vm;
+        var d = vm?.Selected;
+        var model = d?.Model;
+        if (vm == null || d == null || model == null) return;
+        long start = map.CellStart(cell), len = map.CellLength(cell);
+        var files = model.FilesIn(start, len, 40);
+        var menu = new ContextMenu { PlacementTarget = Map, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint, MinWidth = 320, MaxWidth = 560 };
+        menu.Items.Add(new MenuItem
+        {
+            Header = L.T($"Kästchen {cell + 1:N0} · {Fmt.Bytes(len * model.Info.ClusterSize)} · {(files.Count >= 40 ? "40+" : files.Count.ToString())} Dateien",
+                         $"Block {cell + 1:N0} · {Fmt.Bytes(len * model.Info.ClusterSize)} · {(files.Count >= 40 ? "40+" : files.Count.ToString())} files"),
+            IsEnabled = false,
+        });
+        if (files.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = L.T("Hier liegen keine Dateien (frei oder Systembereich)", "No files here (free or system area)"), IsEnabled = false });
+            menu.IsOpen = true;
+            return;
+        }
+        menu.Items.Add(new Separator());
+        bool busy = d.IsWorking || !vm.CanWork;
+        foreach (var f in files.OrderByDescending(f => f.Fragments).ThenByDescending(f => f.Clusters).Take(15))
+        {
+            string path = model.PathOf(f);
+            string name = f.IsDirectory ? path.TrimEnd('\\') + "\\" : f.Name;
+            var item = new MenuItem
+            {
+                Header = f.Fragments > 1 ? L.T($"{name}  ·  {f.Fragments} Teile", $"{name}  ·  {f.Fragments} pieces") : name,
+                ToolTip = path,
+                Icon = new Wpf.Ui.Controls.SymbolIcon
+                {
+                    Symbol = f.IsDirectory ? Wpf.Ui.Controls.SymbolRegular.Folder24 : f.Fragments > 1 ? Wpf.Ui.Controls.SymbolRegular.PuzzlePiece24 : Wpf.Ui.Controls.SymbolRegular.Document24,
+                    FontSize = 16,
+                },
+            };
+            MenuItem Sub(string text, Wpf.Ui.Controls.SymbolRegular icon, Action act, bool enabled = true)
+            {
+                var mi = new MenuItem { Header = text, Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = icon, FontSize = 16 }, IsEnabled = enabled };
+                mi.Click += (_, _) => act();
+                return mi;
+            }
+            item.Items.Add(Sub(L.T("Im Explorer zeigen", "Show in Explorer"), Wpf.Ui.Controls.SymbolRegular.FolderOpen24, () => ShowInExplorer(path)));
+            if (!f.IsDirectory)
+                item.Items.Add(Sub(L.T("Diese Datei zusammenfügen", "Join this file"), Wpf.Ui.Controls.SymbolRegular.PuzzlePiece24,
+                    () => _ = vm.DefragFilesAsync([path]), f.Fragments > 1 && f.Movable && !busy));
+            string? folder = f.IsDirectory ? path : System.IO.Path.GetDirectoryName(path);
+            if (d.IsHdd && folder != null && folder.Length > 3)
+                item.Items.Add(Sub(L.T($"Ordner nach vorn holen (schnell): {System.IO.Path.GetFileName(folder.TrimEnd('\\'))}", $"Move folder to the front (fast): {System.IO.Path.GetFileName(folder.TrimEnd('\\'))}"),
+                    Wpf.Ui.Controls.SymbolRegular.ArrowUp24, () => vm.AddFastFolder(folder), !busy));
+            item.Items.Add(Sub(L.T("Nie verschieben (ausschließen)", "Never move (exclude)"), Wpf.Ui.Controls.SymbolRegular.Prohibited24, () => vm.AddExclusion(path), !busy));
+            menu.Items.Add(item);
+        }
+        if (files.Count > 15)
+            menu.Items.Add(new MenuItem { Header = L.T($"… und {(files.Count >= 40 ? "viele" : (files.Count - 15).ToString())} weitere", $"… and {(files.Count >= 40 ? "many" : (files.Count - 15).ToString())} more"), IsEnabled = false });
+        menu.IsOpen = true;
+    }
+
+    private static void ShowInExplorer(string path)
+    {
+        try
+        {
+            // explorer.exe gibt den Auftrag an den laufenden Explorer des Nutzers weiter (nicht mit Administratorrechten)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch
+        {
+            // Explorer nicht erreichbar
+        }
     }
 
     /// <summary>Inhalt beim Darüberfahren über ein Kästchen: Bereich, Anteile, Dateien darin.</summary>
@@ -115,6 +205,11 @@ public partial class DrivesView : UserControl
                 panel.Children.Add(new TextBlock { Text = text, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
             }
             if (files.Count > 6) panel.Children.Add(new TextBlock { Text = "…", FontSize = 11.5 });
+            panel.Children.Add(new TextBlock
+            {
+                Text = L.T("Klicken: Dateien zeigen, zusammenfügen, nach vorn holen", "Click: show, join or move files to the front"),
+                FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 6, 0, 0),
+            });
         }
         return panel;
     }

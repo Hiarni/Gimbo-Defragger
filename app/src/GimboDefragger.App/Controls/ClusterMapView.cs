@@ -311,6 +311,23 @@ public sealed class ClusterMapView : FrameworkElement
         }
     }
 
+    /// <summary>Ein Kästchen wurde angeklickt.</summary>
+    public event Action<ClusterMap, int>? CellClicked;
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        int c = CellAt(e.GetPosition(this));
+        if (c < 0 || _map == null) return;
+        // Tooltip schließen, sonst liegt er über dem Menü
+        if (ToolTip is ToolTip tt) tt.IsOpen = false;
+        var map = _map;
+        ToolTip = null;
+        _hoverCell = -1;
+        CellClicked?.Invoke(map, c);
+        e.Handled = true;
+    }
+
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);

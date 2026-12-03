@@ -60,6 +60,15 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Letzter bekannter Stand aus einer früheren Analyse (wird gezeigt, solange das Laufwerk nicht neu eingelesen ist).</summary>
     [ObservableProperty] private KnownDrive? _known;
 
+    /// <summary>Wiederherstellungspunkte (Schattenkopien) auf dem Laufwerk, null = unbekannt.</summary>
+    [ObservableProperty] private ShadowInfo? _shadows;
+
+    /// <summary>SMART-Verlauf dieser Platte (erster gegen letzten Messpunkt).</summary>
+    [ObservableProperty] private HealthTrend? _trend;
+
+    /// <summary>Arbeitet gerade schonend wegen Wiederherstellungspunkten.</summary>
+    public bool Gentle(AppSettings s, JobKind job) => s.ShadowCopyGentle && Shadows is { Any: true } && IsHdd && job == JobKind.Optimize;
+
     /// <summary>Windows sperrt den Zugriff (z. B. Xbox-Spielefilter): Analyse und Optimierung über die Windows-Laufwerksoptimierung.</summary>
     [ObservableProperty] private bool _blocked;
 
@@ -195,13 +204,15 @@ public sealed partial class DriveViewModel : ObservableObject
         try
         {
             var progress = new Progress<ScanProgress>(p => Progress = p.Total > 0 ? (double)p.Done / p.Total : 0);
+            var eff = settings.ForDrive(Letter);
             var model = await Task.Run(() =>
             {
                 var vol = Volume();
-                try { return Analyzer.Analyze(vol, settings, progress, CancellationToken.None); }
+                try { return Analyzer.Analyze(vol, eff, progress, CancellationToken.None); }
                 finally { Release(vol); }
             });
             Model = model;
+            _ = LoadShadowsAsync();
             Stats = model.ComputeStats();
             State = DriveState.Idle;
             if (Health == null) _ = LoadHealthAsync();
@@ -242,6 +253,18 @@ public sealed partial class DriveViewModel : ObservableObject
         }
     }
 
+    /// <summary>Wiederherstellungspunkte abfragen (WMI, im Hintergrund).</summary>
+    public async Task LoadShadowsAsync()
+    {
+        if (Demo)
+        {
+            Shadows = Letter == "D:" ? new ShadowInfo(3, 4_300_000_000, 24_000_000_000, DateTime.Today.AddDays(-2)) : new ShadowInfo(0, 0, 0, null);
+            return;
+        }
+        string root = Info.Root;
+        Shadows = await Task.Run(() => ShadowCopies.Query(root));
+    }
+
     public async Task LoadHealthAsync()
     {
         if (Demo)
@@ -269,8 +292,14 @@ public sealed partial class DriveViewModel : ObservableObject
             BitConverter.GetBytes(6_120UL).CopyTo(log, 128);
             BitConverter.GetBytes(37UL).CopyTo(log, 144);
             BitConverter.GetBytes(12UL).CopyTo(log, 176);
+            BitConverter.GetBytes(14U).CopyTo(log, 192); // 14 min über der Warntemperatur
             var values = SmartReader.ParseNvme(log, out var t, out var hrs, out var used, out _);
-            return new DriveHealth { State = HealthState.Good, Temperature = t, PowerOnHours = hrs, Wear = used, NvmeValues = values, BytesWritten = SmartReader.NvmeWritten(log), PowerCycles = 1842, UnsafeShutdowns = 37 };
+            var (media, warnMin, critMin) = SmartReader.NvmeCounters(log);
+            return new DriveHealth
+            {
+                State = HealthState.Good, Temperature = t, PowerOnHours = hrs, Wear = used, NvmeValues = values, BytesWritten = SmartReader.NvmeWritten(log),
+                PowerCycles = 1842, UnsafeShutdowns = 37, Serial = "DEMO-" + Letter[0], MediaErrors = media, WarnTempMinutes = warnMin, CritTempMinutes = critMin,
+            };
         }
         bool bad = Letter == "E:";
         var a = new List<SmartAttribute>
@@ -290,6 +319,8 @@ public sealed partial class DriveViewModel : ObservableObject
             PowerCycles = 2187,
             Reallocated = bad ? 8 : 0,
             Pending = bad ? 3 : 0,
+            Uncorrectable = 0,
+            Serial = "DEMO-" + Letter[0],
             SpindleRpm = bad ? 5400 : 7200,
             Attributes = a,
             Notes = notes,
@@ -308,7 +339,8 @@ public sealed partial class DriveViewModel : ObservableObject
     // ================= Läufe =================
 
     /// <summary>Optimieren oder Defragmentieren. Wartet vorher auf die Platte (dieselbe physische Platte nie doppelt).</summary>
-    public async Task<RunReport?> RunAsync(JobKind job, AppSettings settings, SemaphoreSlim diskGate, bool automatic, CancellationToken outer = default)
+    public async Task<RunReport?> RunAsync(JobKind job, AppSettings settings, SemaphoreSlim diskGate, bool automatic, CancellationToken outer = default,
+        IReadOnlyList<string>? paths = null)
     {
         if (!Supported || IsWorking) return null;
         _cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
@@ -328,6 +360,7 @@ public sealed partial class DriveViewModel : ObservableObject
         }
         try
         {
+            if (job == JobKind.Check) return await CheckAsync(settings, automatic, ct);
             if (Model == null && !Blocked)
             {
                 State = DriveState.Idle;
@@ -335,17 +368,33 @@ public sealed partial class DriveViewModel : ObservableObject
                 if (Model == null && !Blocked) return null;
             }
             if (job == JobKind.Retrim) return await TrimAsync(settings, automatic, ct);
+            if (Blocked && job == JobKind.Files)
+            {
+                State = DriveState.Idle;
+                ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
+                ResultText = L.T("Windows sperrt hier den Zugriff auf einzelne Dateien; nur die Windows-Optimierung des ganzen Laufwerks ist möglich.",
+                                 "Windows blocks access to single files here; only the Windows optimization of the whole drive is possible.");
+                return null;
+            }
             if (Blocked) return await WindowsOptimizeAsync(job, automatic, ct);
+            if (Shadows == null && !Demo) await LoadShadowsAsync();
 
             State = DriveState.Running;
             var vol = Volume();
-            var model = Model;
+            var model = Model!;
             if (model.Map == null) model.BuildMap(4000);
-            _engine = new DefragEngine(vol, model, settings)
+            bool gentle = Gentle(settings, job);
+            var eff = settings.ForDrive(Letter, gentle);
+            _engine = new DefragEngine(vol, model, eff)
             {
                 LowIoPriority = automatic ? settings.BackgroundPriority : settings.BackgroundPriorityManual,
                 BootOrder = job == JobKind.BootOptimize ? Classifier.ReadBootLayout(Info.Root) : null,
+                Only = job == JobKind.Files && paths != null ? Classifier.Matcher(model, paths) : null,
             };
+            var plain = settings.ForDrive(Letter);
+            if (gentle && (plain.HddConsolidate || plain.HddLargeToEnd))
+                _engine.Remark(L.T($"Schonend wegen {Shadows!.Text}: Lücken schließen und große Dateien nach hinten ausgelassen",
+                                   $"Gentle because of {Shadows!.Text}: closing gaps and moving large files to the end skipped"));
             RemainingText = "";
             var sw = Stopwatch.StartNew();
             RunReport report;
@@ -442,6 +491,59 @@ public sealed partial class DriveViewModel : ObservableObject
             FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation,
         });
         Progress = 0;
+        return report;
+    }
+
+    /// <summary>Letzte Prüfung mit Befund (für die Anzeige).</summary>
+    public CheckResult? LastCheck { get; private set; }
+
+    /// <summary>Dateisystem prüfen (chkdsk /scan), nichts wird verändert.</summary>
+    private async Task<RunReport?> CheckAsync(AppSettings settings, bool automatic, CancellationToken ct)
+    {
+        State = DriveState.Running;
+        Phase = L.T("Dateisystem wird geprüft …", "Checking the file system …");
+        Progress = 0;
+        var sw = Stopwatch.StartNew();
+        CheckResult result;
+        if (Demo)
+        {
+            for (int i = 1; i <= 25 && !ct.IsCancellationRequested; i++) { await Task.Delay(100, CancellationToken.None); Progress = i / 25.0; }
+            result = ct.IsCancellationRequested
+                ? new CheckResult(false, false, -1, L.T("abgebrochen", "cancelled"), "")
+                : DiskCheck.Interpret(0, "Windows hat das Dateisystem überprüft und keine Probleme festgestellt.");
+        }
+        else
+        {
+            try
+            {
+                result = await DiskCheck.RunAsync(Letter, Info.IsNtfs, new Progress<double>(p => Progress = p), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                result = new CheckResult(false, false, -1, L.T("abgebrochen", "cancelled"), "");
+            }
+            catch (Exception ex)
+            {
+                result = new CheckResult(false, false, -1, L.T("Prüfung nicht möglich: ", "Check not possible: ") + ex.Message, "");
+            }
+        }
+        LastCheck = result;
+        bool cancelled = ct.IsCancellationRequested;
+        if (result.Ok && !Demo) { settings.CheckedDrives[Letter] = DateTime.Now; settings.Save(); }
+        ResultText = cancelled ? L.T("Prüfung abgebrochen", "Check cancelled")
+            : result.Problems ? result.Summary + ". " + DiskCheck.RepairHint(Letter, Info.IsSystem)
+            : result.Summary;
+        ResultTone = result.Ok ? GimboDefragger.App.Controls.UiTone.Ok : cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
+        State = result.Ok ? DriveState.Done : cancelled ? DriveState.Idle : DriveState.Failed;
+        var report = new RunReport { Job = JobKind.Check, Cancelled = cancelled, Duration = sw.Elapsed, FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation };
+        LastReport = report;
+        Progress = 0;
+        RunHistory.Add(new HistoryEntry
+        {
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Check, Automatic = automatic, Cancelled = cancelled,
+            Failed = !result.Ok && !cancelled, Duration = sw.Elapsed, FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation,
+            Text = result.Summary,
+        });
         return report;
     }
 

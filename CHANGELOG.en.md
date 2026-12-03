@@ -12,6 +12,34 @@
 
 </div>
 
+## 1.1.0
+
+- First final version: Gimbo Defragger is no longer a beta
+- Interrupted runs carry on: if a run ends because of shutdown, restart, an update or a crash, Gimbo continues it at the next start. Updating is now possible even while a run is going or paused
+- Restore points: Gimbo shows them on the card and optimizes such drives gently (without closing gaps) so Windows does not delete them
+- Check drive (under “More …”): checks the file system with `chkdsk /scan`, optionally once before the first optimization
+- Defragment single files and folders: drop them onto the window or right-click them in Explorer (switch in the settings)
+- Clicking a block on the map shows the files in it: show in Explorer, defragment, move the folder to the front or never move
+- Fast folders (hard disks): games or programs that should load quickly go to the fast start of the disk
+- Fragmentation over time: chart per hard disk with all optimizations and a forecast of when it pays off again
+- SMART history: Gimbo records the values daily and warns once when new bad sectors or heat appear; on NVMe SSDs the minutes above the warning temperature count too
+- Rules per drive (under “More …”): own settings and exclusions just for this drive
+- Command line: e.g. `"Gimbo Defragger.exe" --optimize D: --exit`, help with `/?`; if Gimbo is already running, the open window takes over the job
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | A start by the schedule waited up to 5 minutes for an analysis that no longer starts by itself since 1.0.3 |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Changed exclusions re-read every drive, sleeping hard disks included; now only drives already analyzed |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | Reallocated and pending sectors could show huge bogus numbers on some hard disks because vendors use the upper bytes differently |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | The README header still called the program alpha |
+
+</details>
+
 ## 1.0.3-beta
 
 - Drives are no longer read at every start, only when you ask: spares sleeping hard disks and Windows startup

@@ -30,6 +30,30 @@ public enum ScheduleFrequency
 /// <summary>Ergebnis der letzten Analyse eines Laufwerks. <see cref="TotalBytes"/> erkennt, ob unter dem Buchstaben noch dasselbe Laufwerk steckt.</summary>
 public sealed record KnownDrive(double Fragmentation, DateTime Time, long TotalBytes);
 
+/// <summary>Eigene Regeln eines Laufwerks; null heißt „wie in den allgemeinen Einstellungen“.</summary>
+public sealed class DriveRule
+{
+    public bool? BootFilesFront { get; set; }
+    public bool? LargeToEnd { get; set; }
+    public bool? Consolidate { get; set; }
+    /// <summary>Zusätzliche Ausschlüsse nur für dieses Laufwerk.</summary>
+    public List<string> Exclusions { get; set; } = new();
+
+    [JsonIgnore]
+    public bool IsEmpty => BootFilesFront == null && LargeToEnd == null && Consolidate == null && Exclusions.Count == 0;
+}
+
+/// <summary>Ein Lauf, der beim Herunterfahren oder Abbrechen des Programms noch nicht fertig war.</summary>
+public sealed record PendingRun
+{
+    public string Drive { get; init; } = "";
+    public Engine.JobKind Job { get; init; }
+    public bool Automatic { get; init; }
+    public DateTime Started { get; init; }
+    /// <summary>Für <see cref="Engine.JobKind.Files"/>: die gewählten Dateien und Ordner.</summary>
+    public List<string>? Paths { get; init; }
+}
+
 public sealed class AppSettings
 {
     public UiLanguage Language { get; set; } = UiLanguage.Auto;
@@ -186,11 +210,64 @@ public sealed class AppSettings
     /// <summary>Letzter bekannter Stand je Laufwerk (Schlüssel: Buchstabe wie "D:"), damit die Liste ohne neue Analyse etwas zeigt.</summary>
     public Dictionary<string, KnownDrive> Known { get; set; } = new();
 
+    // ---------------- Neu in 1.1 ----------------
+
+    /// <summary>Ordner, die bei HDDs an den schnellen Anfang der Platte kommen (z. B. Spiele, Projekte).</summary>
+    public List<string> FastFolders { get; set; } = new();
+
+    /// <summary>Eigene Regeln je Laufwerk (Schlüssel "D:").</summary>
+    public Dictionary<string, DriveRule> DriveRules { get; set; } = new();
+
+    /// <summary>Gibt es Wiederherstellungspunkte (Schattenkopien), werden die großen Umschichtungen ausgelassen: jedes Verschieben
+    /// vergrößert sonst die Schattenkopien, und Windows löscht dafür ältere Wiederherstellungspunkte.</summary>
+    public bool ShadowCopyGentle { get; set; } = true;
+
+    /// <summary>Vor der ersten Optimierung eines Laufwerks das Dateisystem prüfen (chkdsk /scan).</summary>
+    public bool CheckBeforeFirstOptimize { get; set; }
+
+    /// <summary>Wann ein Laufwerk zuletzt ohne Befund geprüft wurde.</summary>
+    public Dictionary<string, DateTime> CheckedDrives { get; set; } = new();
+
+    /// <summary>Warnen, wenn SMART-Zähler (Sektoren, Fehler, Hitze) seit dem letzten Mal gestiegen sind.</summary>
+    public bool HealthTrendWarnings { get; set; } = true;
+
+    /// <summary>Eintrag „Mit Gimbo defragmentieren“ im Kontextmenü des Explorers.</summary>
+    public bool ExplorerMenu { get; set; }
+
+    /// <summary>Unterbrochene Läufe (Herunterfahren, Neustart, Absturz) beim nächsten Start fortsetzen.</summary>
+    public bool ResumeAfterRestart { get; set; } = true;
+
+    /// <summary>Läufe, die gerade laufen; bleiben stehen, wenn das Programm mittendrin endet.</summary>
+    public List<PendingRun> Pending { get; set; } = new();
+
     public double WindowLeft { get; set; } = double.NaN;
     public double WindowTop { get; set; } = double.NaN;
     public double WindowWidth { get; set; } = 1320;
     public double WindowHeight { get; set; } = 860;
     public bool WindowMaximized { get; set; }
+
+    /// <summary>
+    /// Einstellungen für einen Lauf auf diesem Laufwerk: allgemeine Werte mit den Regeln des Laufwerks überlagert.
+    /// gentle: Wiederherstellungspunkte vorhanden, große Umschichtungen auslassen.
+    /// </summary>
+    public AppSettings ForDrive(string letter, bool gentle = false)
+    {
+        var s = (AppSettings)MemberwiseClone();
+        s.Exclusions = Exclusions.ToList();
+        if (DriveRules.TryGetValue(letter, out var r))
+        {
+            if (r.BootFilesFront is { } b) s.HddBootFilesFront = b;
+            if (r.LargeToEnd is { } l) s.HddLargeToEnd = l;
+            if (r.Consolidate is { } c) s.HddConsolidate = c;
+            s.Exclusions.AddRange(r.Exclusions.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+        if (gentle)
+        {
+            s.HddLargeToEnd = false;
+            s.HddConsolidate = false;
+        }
+        return s;
+    }
 
     // ---------------- Laden und Speichern ----------------
 

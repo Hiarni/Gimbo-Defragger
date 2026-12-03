@@ -22,6 +22,8 @@ public sealed record HistoryRow(HistoryEntry Entry)
         JobKind.BootOptimize => L.T("Startdateien", "Boot files"),
         JobKind.Consolidate => L.T("Lücken schließen", "Close gaps"),
         JobKind.MftOptimize => L.T("MFT zusammenfügen", "Join MFT"),
+        JobKind.Files => L.T("Dateien zusammenfügen", "Join files"),
+        JobKind.Check => L.T("Laufwerk prüfen", "Drive check"),
         _ => L.T("Analyse", "Analysis"),
     };
     public string Outcome => Entry.Failed ? L.T("Fehler", "Error") : Entry.Cancelled ? L.T("gestoppt", "stopped") : Entry.DryRun ? L.T("Probelauf", "dry run") : L.T("fertig", "done");
@@ -116,7 +118,7 @@ public sealed partial class MainViewModel
 
     public string VersionText => "Version " + AppVersion;
 
-    /// <summary>"1.0.3-beta" (aus der InformationalVersion, ohne Commit-Kennung).</summary>
+    /// <summary>"1.1.0" oder "1.2.0-beta" (aus der InformationalVersion, ohne Commit-Kennung).</summary>
     public static string AppVersion =>
         (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?").Split('+')[0];
 
@@ -192,11 +194,67 @@ public sealed partial class MainViewModel
             if (list.SequenceEqual(Settings.Exclusions)) return;
             Settings.Exclusions = list;
             Settings.Save();
-            // neu einordnen, damit Ausgeschlossenes nicht mehr angefasst wird
-            foreach (var d in Drives) d.Model = null;
-            _ = AnalyzeMissingAsync();
+            Reclassify();
         }
     }
+
+    /// <summary>Ausschlüsse oder schnelle Ordner geändert: was schon eingelesen war, neu einordnen (nur diese Laufwerke, keine schlafenden wecken).</summary>
+    private void Reclassify()
+    {
+        var analysed = Drives.Where(d => d.Model != null).Select(d => d.Letter).ToHashSet();
+        foreach (var d in Drives) d.Model = null;
+        _ = AnalyzeLettersAsync(analysed);
+    }
+
+    public string FastFoldersText
+    {
+        get => string.Join(Environment.NewLine, Settings.FastFolders);
+        set
+        {
+            if (Drives.Any(d => d.IsWorking)) return;
+            var list = value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            if (list.SequenceEqual(Settings.FastFolders)) return;
+            Settings.FastFolders = list;
+            Settings.Save();
+            Reclassify();
+        }
+    }
+
+    /// <summary>Ordner zu den schnellen Ordnern (aus der Karte).</summary>
+    public void AddFastFolder(string folder)
+    {
+        if (Settings.FastFolders.Any(f => f.TrimEnd('\\').Equals(folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) return;
+        FastFoldersText = string.Join(Environment.NewLine, Settings.FastFolders.Append(folder));
+        OnPropertyChanged(nameof(FastFoldersText));
+    }
+
+    /// <summary>Pfad ausschließen (aus der Karte).</summary>
+    public void AddExclusion(string path)
+    {
+        if (Settings.Exclusions.Any(f => f.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
+        ExclusionsText = string.Join(Environment.NewLine, Settings.Exclusions.Append(path));
+        OnPropertyChanged(nameof(ExclusionsText));
+    }
+
+    public bool ExplorerMenuEnabled
+    {
+        get => Settings.ExplorerMenu;
+        set
+        {
+            if (Settings.ExplorerMenu == value) return;
+            Settings.ExplorerMenu = value;
+            Settings.Save();
+            if (!Demo && ExePath.Length > 0)
+            {
+                var err = ExplorerMenu.Set(value, ExePath);
+                if (err != null) Dialog.Info(L.T("Kontextmenü nicht änderbar: ", "Could not change the context menu: ") + err, DialogKind.Warning);
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Pfad der EXE (von der App gesetzt).</summary>
+    public string ExePath { get; set; } = "";
 
     // ---------------- Leistung ----------------
 

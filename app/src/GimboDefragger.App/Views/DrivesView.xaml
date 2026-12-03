@@ -399,7 +399,7 @@
         </Border>
 
         <!-- ================= Rechte Spalte ================= -->
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SideScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,10,0">
                 <!-- Zustand -->
                 <Border Style="{StaticResource Card}">
@@ -421,6 +421,7 @@
                                 <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Recommendation}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
+                        <c:UiInfoBar Margin="0,12,0,0" Symbol="History24" Text="{Binding ShadowNote}" Tone="Info" ToolTip="{x:Static vm:MainViewModel.ShadowWhy}" />
                         <ItemsControl Margin="0,12,-6,-6" ItemsSource="{Binding StatRows}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -542,6 +543,18 @@
                             Content="{l:T 'Alle SMART-Werte', 'All SMART values'}"
                             Icon="{ui:SymbolIcon TableSimple24}"
                             Visibility="{Binding HasSmartDetails, Converter={StaticResource Vis}}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Verlauf der Fragmentierung -->
+                <Border Margin="0,10,0,0" Style="{StaticResource Card}" Visibility="{Binding Selected.IsHdd, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                    <StackPanel>
+                        <DockPanel>
+                            <c:UiIconBadge Margin="0,0,10,0" Size="28" Symbol="ArrowTrending24" Tone="Accent" />
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource H2}" Text="{l:T 'Fragmentierung im Verlauf', 'Fragmentation over time'}" />
+                        </DockPanel>
+                        <c:FragChart Height="118" Margin="0,10,0,0" Points="{Binding FragPoints}" Threshold="{Binding FragThreshold}" />
+                        <TextBlock Margin="0,8,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ForecastText}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 

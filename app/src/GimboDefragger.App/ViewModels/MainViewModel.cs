@@ -297,6 +297,58 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.Known[d.Letter] = k;
         d.Known = k;
         Settings.Save();
+        if (!d.Blocked || s.FileClusters > 0) FragHistory.Add(FragHistory.KeyOf(d.Letter, d.Info.TotalBytes), new FragPoint(k.Time, s.Fragmentation));
+        if (d == Selected) RefreshFragChart();
+    }
+
+    // ================= Verlauf der Fragmentierung =================
+
+    [ObservableProperty] private IReadOnlyList<FragPoint> _fragPoints = [];
+    [ObservableProperty] private string _forecastText = "";
+    [ObservableProperty] private bool _hasFragHistory;
+
+    /// <summary>Schwelle der Automatik in Prozent (Linie im Diagramm).</summary>
+    public double FragThreshold => Settings.AutoMinFragmentation;
+
+    public void RefreshFragChart()
+    {
+        var d = Selected;
+        if (d == null || !d.Supported) { FragPoints = []; ForecastText = ""; HasFragHistory = false; return; }
+        var pts = Demo ? DemoFragPoints(d) : FragHistory.Load(FragHistory.KeyOf(d.Letter, d.Info.TotalBytes));
+        FragPoints = pts;
+        HasFragHistory = pts.Count > 0;
+        var f = FragHistory.Forecast(pts, Settings.AutoMinFragmentation);
+        ForecastText = pts.Count == 0
+            ? L.T("Entsteht mit jeder Analyse und jedem Lauf.", "Builds up with every analysis and run.")
+            : f?.Text ?? L.T("Noch zu wenige Messpunkte für eine Vorhersage (mindestens zwei Tage).", "Too few samples for a forecast yet (at least two days).");
+    }
+
+    private static List<FragPoint> DemoFragPoints(DriveViewModel d)
+    {
+        if (d.IsSsd) return [];
+        var rnd = new Random(d.Letter[0]);
+        var list = new List<FragPoint>();
+        double f = 0.004;
+        var start = DateTime.Today.AddDays(-62);
+        double rate = d.Letter == "D:" ? 0.0042 : 0.0016;
+        for (int day = 0; day <= 62; day += 3 + rnd.Next(3))
+        {
+            f += rate * 3 * (0.6 + rnd.NextDouble() * 0.8);
+            list.Add(new FragPoint(start.AddDays(day).AddHours(9), f));
+            if (day is >= 28 and <= 32 && list.Count(p => p.AfterRun) == 0)
+            {
+                f = 0.003;
+                list.Add(new FragPoint(start.AddDays(day).AddHours(11), f, true));
+            }
+        }
+        // Ende auf den Wert der Analyse bringen, damit Diagramm und Anzeige zusammenpassen
+        if (d.Stats is { } st && list.Count > 0 && list[^1].Fragmentation > 0)
+        {
+            int run = list.FindLastIndex(p => p.AfterRun);
+            double k = st.Fragmentation / list[^1].Fragmentation;
+            for (int i = run + 1; i < list.Count; i++) list[i] = list[i] with { Fragmentation = 0.003 + (list[i].Fragmentation - 0.003) * k };
+        }
+        return list;
     }
 
     private async Task AnalyzeMissingAsync()
@@ -357,10 +409,63 @@ public sealed partial class MainViewModel : ObservableObject
             case nameof(DriveViewModel.Model) when d == Selected:
                 RefreshSelected();
                 break;
-            case nameof(DriveViewModel.Health) when d == Selected:
+            case nameof(DriveViewModel.Health):
+                OnHealthLoaded(d);
+                if (d == Selected) RefreshHealth();
+                break;
+            case nameof(DriveViewModel.Trend) when d == Selected:
                 RefreshHealth();
                 break;
+            case nameof(DriveViewModel.Shadows) when d == Selected:
+                UpdateShadowNote();
+                break;
         }
+    }
+
+    /// <summary>Hinweis unter der Bewertung: Wiederherstellungspunkte und was Gimbo deshalb auslässt.</summary>
+    [ObservableProperty] private string _shadowNote = "";
+
+    public static string ShadowWhy => ShadowInfo.Why;
+
+    private void UpdateShadowNote()
+    {
+        var d = Selected;
+        ShadowNote = d is { IsHdd: true, Shadows.Any: true }
+            ? Settings.ShadowCopyGentle
+                ? L.T($"{d.Shadows.Text}: Optimieren ohne Lücken-Schließen, damit sie erhalten bleiben", $"{d.Shadows.Text}: optimizing without closing gaps so they are kept")
+                : L.T($"{d.Shadows.Text}: Optimieren kann ältere davon verdrängen", $"{d.Shadows.Text}: optimizing may push out older ones")
+            : "";
+    }
+
+    /// <summary>SMART gelesen: Messpunkt speichern, Verlauf zeigen und bei Verschlechterung warnen.</summary>
+    private void OnHealthLoaded(DriveViewModel d)
+    {
+        if (d.Health is not { } h) return;
+        if (Demo)
+        {
+            d.Trend = d.Letter == "E:"
+                ? new HealthTrend(DateTime.Today.AddDays(-41), 12, [new HealthChange(L.T("Neu zugewiesene Sektoren", "Reallocated sectors"), 0, 8, false, true), new HealthChange(L.T("Schwebende Sektoren", "Pending sectors"), 0, 3, false, true)])
+                : new HealthTrend(DateTime.Today.AddDays(-41), 12, d.Letter == "C:" ? [new HealthChange(L.T("Über Warntemperatur", "Above warning temperature"), 6, 14, true, false)] : []);
+            return;
+        }
+        if (h.State == HealthState.Unknown && !h.HasDetails) return;
+        string key = HealthHistory.KeyOf(h, d.Info.Model, d.Info.DiskNumber);
+        var changes = HealthHistory.Record(key, h);
+        var trend = HealthHistory.Trend(HealthHistory.Load(key));
+        // alle Laufwerke derselben Platte zeigen denselben Verlauf
+        foreach (var other in Drives.Where(o => o.Info.DiskNumber == d.Info.DiskNumber && d.Info.DiskNumber >= 0)) other.Trend = trend;
+        d.Trend = trend;
+        if (changes.Count == 0 || !Settings.HealthTrendWarnings) return;
+        bool heatOnly = changes.All(c => c.Heat);
+        bool critical = changes.Any(c => c.Critical);
+        string title = heatOnly
+            ? L.T($"{d.Name}: Die SSD war zu warm", $"{d.Name}: the SSD ran too hot")
+            : L.T($"{d.Name}: SMART-Werte verschlechtert", $"{d.Name}: SMART values got worse");
+        string text = string.Join("\n", changes.Select(c => c.Text))
+            + (heatOnly
+                ? L.T("\nBesser kühlen (Kühlkörper, Luftstrom), sonst drosselt die SSD und altert schneller.", "\nImprove cooling (heatsink, airflow), otherwise the SSD throttles and ages faster.")
+                : L.T("\nBitte wichtige Daten sichern. Gimbo fragt vor dem Optimieren nach.", "\nPlease back up important data. Gimbo asks before optimizing."));
+        Notify?.Invoke(new Notice(critical ? NoticeKind.Warning : NoticeKind.Info, title, text));
     }
 
     partial void OnSelectedChanged(DriveViewModel? value)
@@ -372,6 +477,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedTitle));
         OnPropertyChanged(nameof(SelectedAnalyzing));
         RefreshSelected();
+        UpdateShadowNote();
+        RefreshFragChart();
     }
 
     public ClusterMap? RequestMap(int cells)
@@ -436,7 +543,7 @@ public sealed partial class MainViewModel : ObservableObject
                 : d.State == DriveState.Failed ? L.T("Analyse nicht möglich", "Analysis not possible")
                 : d.State == DriveState.Analyzing ? L.T("Wird analysiert …", "Analysing …")
                 : L.T("Noch nicht analysiert", "Not analysed yet");
-            Recommendation = d.Known is { } k && d.State != DriveState.Analyzing
+            Recommendation = d?.Known is { } k && d.State != DriveState.Analyzing
                 ? L.T($"Zuletzt {Fmt.Percent(k.Fragmentation)} fragmentiert ({DriveViewModel.KnownDate(k)})",
                       $"Last {Fmt.Percent(k.Fragmentation)} fragmented ({DriveViewModel.KnownDate(k)})")
                 : "";
@@ -550,6 +657,21 @@ public sealed partial class MainViewModel : ObservableObject
         if (h.UnsafeShutdowns is { } us) HealthRows.Add(new(L.T("Unsicher aus", "Unsafe shutdowns"), Fmt.Number(us), UiTone.Neutral, SmartExplain.Nvme("unsafe")));
         if (h.StartStopCycles is { } c && h.PowerCycles == null) HealthRows.Add(new(L.T("Starts", "Start/stops"), Fmt.Number(c), UiTone.Neutral, SmartExplain.Ata(4)));
         if (h.SpindleRpm is { } rpm) HealthRows.Add(new(L.T("Drehzahl", "Spindle"), L.T($"{Fmt.Number(rpm)} U/min", $"{Fmt.Number(rpm)} rpm"), UiTone.Neutral, L.T("Umdrehungen pro Minute der Platte: 5400 leise und sparsam, 7200 schneller.", "Revolutions per minute: 5400 quiet and frugal, 7200 faster.")));
+        if (h.WarnTempMinutes is { } wm && h.CritTempMinutes is { } cm)
+            HealthRows.Add(new(L.T("Zu warm", "Too hot"), cm > 0 ? L.T($"{Fmt.Number(cm)} min kritisch", $"{Fmt.Number(cm)} min critical") : $"{Fmt.Number(wm)} min",
+                cm > 0 ? UiTone.Error : wm > 0 ? UiTone.Warn : UiTone.Ok,
+                L.T($"So lange war die SSD bisher insgesamt über ihrer Warntemperatur ({Fmt.Number(wm)} min) bzw. über der kritischen Temperatur ({Fmt.Number(cm)} min). Steigt der Wert, bremst sie sich selbst und altert schneller: für bessere Kühlung sorgen. Gimbo warnt, wenn neue Minuten dazukommen.",
+                    $"How long the SSD has been above its warning temperature ({Fmt.Number(wm)} min) or critical temperature ({Fmt.Number(cm)} min) so far. If this grows, it throttles itself and ages faster: improve cooling. Gimbo warns when new minutes are added.")));
+        if (Selected?.Trend is { } tr)
+        {
+            string since = tr.Since.ToString(L.German ? "dd.MM.yyyy" : "d MMM yyyy", L.Culture);
+            bool worse = tr.Changes.Any(c => !c.Heat);
+            HealthRows.Add(new(L.T("Verlauf", "History"), worse ? L.T("verschlechtert", "got worse") : tr.Samples < 2 ? L.T("beginnt", "starting") : L.T("unverändert", "unchanged"),
+                worse ? UiTone.Warn : UiTone.Ok,
+                L.T($"Gimbo merkt sich die Werte bei jedem Einlesen (seit {since}, {tr.Samples} Messpunkte) und warnt, wenn defekte Sektoren, Fehler oder Hitzeminuten dazukommen.",
+                    $"Gimbo records the values every time they are read (since {since}, {tr.Samples} samples) and warns when bad sectors, errors or heat minutes are added.")
+                + (tr.Changes.Count > 0 ? "\n\n" + string.Join("\n", tr.Changes.Select(c => c.Text)) : "")));
+        }
         HasSmartDetails = h.HasDetails;
     }
 
@@ -630,9 +752,100 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Boot-Optimierung: Start-Layout von Windows erneuern und Startdateien in Ladereihenfolge nach vorn.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task BootOptimizeAsync()
+    private Task BootOptimizeAsync() => Selected is { } d ? BootOptimizeDriveAsync(d) : Task.CompletedTask;
+
+    /// <summary>Dateisystem des gewählten Laufwerks prüfen (chkdsk /scan).</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task CheckDriveAsync() => StartBatchAsync(Selected is { } d ? [(d, JobKind.Check)] : [], false);
+
+    /// <summary>Eigene Regeln für das gewählte Laufwerk.</summary>
+    [RelayCommand]
+    private void ShowRules()
     {
         if (Selected is not { } d) return;
+        var before = string.Join("|", Settings.DriveRules.GetValueOrDefault(d.Letter)?.Exclusions ?? []);
+        var w = new Views.DriveRulesWindow(Settings, d) { Owner = Application.Current.MainWindow };
+        if (w.ShowDialog() != true) return;
+        Settings.Save();
+        var after = string.Join("|", Settings.DriveRules.GetValueOrDefault(d.Letter)?.Exclusions ?? []);
+        if (before != after && d.Model != null && !d.IsWorking)
+        {
+            d.Model = null;
+            _ = d.AnalyzeAsync(Settings);
+        }
+    }
+
+    /// <summary>
+    /// Bestimmte Dateien und Ordner zusammenfügen (Explorer, Drag-and-drop, Karte, Befehlszeile). Je Laufwerk ein Lauf.
+    /// Rückgabe: false, wenn nichts gestartet werden konnte.
+    /// </summary>
+    public async Task<bool> DefragFilesAsync(IEnumerable<string> paths)
+    {
+        var groups = paths.Where(p => !string.IsNullOrWhiteSpace(p))
+            .GroupBy(p => CommandLine.DriveOf(p.Trim().Trim('"').Length >= 2 ? p.Trim().Trim('"')[..2] : p) ?? "?", StringComparer.OrdinalIgnoreCase).ToList();
+        var jobs = new List<(DriveViewModel, JobKind)>();
+        var map = new Dictionary<DriveViewModel, List<string>>();
+        var problems = new List<string>();
+        foreach (var g in groups)
+        {
+            var d = Drives.FirstOrDefault(x => x.Letter.Equals(g.Key, StringComparison.OrdinalIgnoreCase));
+            if (d == null) { problems.Add(L.T($"{g.Key} ist kein lokales Laufwerk", $"{g.Key} is not a local drive")); continue; }
+            if (!d.Supported) { problems.Add(L.T($"{d.Name}: {d.Info.FileSystem} wird nicht unterstützt", $"{d.Name}: {d.Info.FileSystem} is not supported")); continue; }
+            if (d.IsWorking) { problems.Add(L.T($"{d.Name} ist gerade beschäftigt", $"{d.Name} is busy right now")); continue; }
+            jobs.Add((d, JobKind.Files));
+            map[d] = g.ToList();
+        }
+        if (problems.Count > 0) StatusLine = string.Join(" · ", problems);
+        if (jobs.Count == 0)
+        {
+            if (problems.Count > 0) Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Nicht möglich", "Not possible"), string.Join("\n", problems)));
+            return false;
+        }
+        Selected = jobs[0].Item1;
+        NavigateRequested?.Invoke("drives");
+        return await StartBatchAsync(jobs, false, map);
+    }
+
+    /// <summary>Auftrag von der Befehlszeile oder aus dem Explorer ausführen. Rückgabe: Ergebniszeilen für die Konsole.</summary>
+    public async Task<string> ExecuteAsync(CliCommand cmd)
+    {
+        if (!CanWork) return L.T("Administratorrechte nötig.", "Administrator rights needed.");
+        List<DriveViewModel> Pick()
+        {
+            if (cmd.AllDrives) return Drives.Where(d => d.Supported && !d.Info.Removable).ToList();
+            return cmd.Drives.Select(l => Drives.FirstOrDefault(d => d.Letter.Equals(l, StringComparison.OrdinalIgnoreCase))).OfType<DriveViewModel>().Where(d => d.Supported).ToList();
+        }
+        var list = Pick();
+        var missing = cmd.Drives.Where(l => list.All(d => !d.Letter.Equals(l, StringComparison.OrdinalIgnoreCase))).ToList();
+        switch (cmd.Action)
+        {
+            case CliAction.Analyze:
+                await Task.WhenAll(list.Select(d => d.AnalyzeAsync(Settings)));
+                break;
+            case CliAction.Maintain:
+                if (cmd.Drives.Count == 0 && !cmd.AllDrives) list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.Info.Removable).ToList();
+                await MaintainAsync(list.Where(d => !d.IsWorking).ToList(), automatic: false, force: false);
+                break;
+            case CliAction.Run when cmd.Job == JobKind.Files:
+                await DefragFilesAsync(cmd.Paths);
+                list = Drives.Where(d => cmd.Drives.Contains(d.Letter, StringComparer.OrdinalIgnoreCase)).ToList();
+                break;
+            case CliAction.Run when cmd.Job == JobKind.BootOptimize:
+                if (list.Count == 0 && Drives.FirstOrDefault(d => d.Info.IsSystem) is { } sys) list = [sys];
+                foreach (var d in list) await BootOptimizeDriveAsync(d);
+                break;
+            case CliAction.Run:
+                if (list.Count > 0) Selected = list[0];
+                await StartBatchAsync(list.Select(d => (d, cmd.Job)).ToList(), false);
+                break;
+        }
+        var lines = list.Select(d => $"{d.Name}: " + (cmd.Action == CliAction.Analyze ? d.FragText : d.ResultText.Length > 0 ? d.ResultText : L.T("nichts gestartet", "nothing started"))).ToList();
+        lines.AddRange(missing.Select(l => L.T($"{l}: nicht gefunden oder nicht unterstützt", $"{l}: not found or not supported")));
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private async Task BootOptimizeDriveAsync(DriveViewModel d)
+    {
         if (!d.Info.IsSystem)
         {
             Dialog.Info(L.T("Die Boot-Optimierung gilt nur für das Windows-Laufwerk.", "Boot optimization only applies to the Windows drive."));
@@ -735,17 +948,28 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Startet Läufe; verschiedene Platten gleichzeitig, dieselbe Platte nacheinander.</summary>
-    private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic)
+    private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, Dictionary<DriveViewModel, List<string>>? paths = null)
     {
         jobs = jobs.Where(j => j.Drive.Supported && !j.Drive.IsWorking).ToList();
         if (jobs.Count == 0 || !CanWork) return false;
+
+        // Wiederherstellungspunkte: Lücken schließen verschiebt viel und kann ältere Punkte verdrängen
+        if (!automatic && Settings.ShadowCopyGentle)
+        {
+            foreach (var (d, job) in jobs.ToList())
+            {
+                if (job != JobKind.Consolidate || d.Shadows is not { Any: true } sh) continue;
+                if (!Dialog.Ask(L.T($"{d.Name} hat {sh.Text}.\n\n{ShadowInfo.Why}\n\nTrotzdem Lücken schließen?", $"{d.Name} has {sh.Text}.\n\n{ShadowInfo.Why}\n\nClose gaps anyway?"), DialogKind.Question, defaultNo: true))
+                    jobs.RemoveAll(j => j.Drive == d);
+            }
+        }
 
         // SMART-Schutz: viel Schreiben auf einem angeschlagenen Laufwerk ist riskant
         if (Settings.CheckHealthFirst && !automatic)
         {
             foreach (var (d, job) in jobs.ToList())
             {
-                if (job == JobKind.Retrim || d.Health is not { WarnBeforeWriting: true } h) continue;
+                if (job is JobKind.Retrim or JobKind.Check || d.Health is not { WarnBeforeWriting: true } h) continue;
                 string text = L.T($"{d.Name}: Die Gesundheitswerte sind auffällig ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimieren schreibt viele Daten um. Bitte vorher wichtige Daten sichern. Trotzdem fortfahren?",
                                   $"{d.Name}: the health values look bad ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimizing rewrites a lot of data. Please back up important data first. Continue anyway?");
                 if (!Dialog.Ask(text, DialogKind.Warning, defaultNo: true)) jobs.RemoveAll(j => j.Drive == d);
@@ -755,7 +979,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // Automatik schreibt nie auf Laufwerke mit Warnung
             foreach (var (d, job) in jobs.ToList())
-                if (job != JobKind.Retrim && d.Health is { WarnBeforeWriting: true })
+                if (job is not (JobKind.Retrim or JobKind.Check) && d.Health is { WarnBeforeWriting: true })
                 {
                     jobs.RemoveAll(j => j.Drive == d);
                     d.ResultText = L.T("Automatik übersprungen: Gesundheitswerte auffällig", "Automatic run skipped: health values look bad");
@@ -778,15 +1002,52 @@ public sealed partial class MainViewModel : ObservableObject
         _outstanding += jobs.Count;
         _batchTotal += jobs.Count;
         if (automatic) foreach (var (d, _) in jobs) _autoJobs.Add(d);
+        var pending = new Dictionary<DriveViewModel, PendingRun>();
+        foreach (var (d, job) in jobs)
+        {
+            if (job is JobKind.Check or JobKind.Analyze || Demo) continue;
+            var p = new PendingRun { Drive = d.Letter, Job = job, Automatic = automatic, Started = DateTime.Now, Paths = paths?.GetValueOrDefault(d) };
+            Settings.Pending.RemoveAll(x => x.Drive == d.Letter);
+            Settings.Pending.Add(p);
+            pending[d] = p;
+        }
+        if (pending.Count > 0)
+        {
+            Settings.Save();
+            SetResumeTask(true);
+        }
         var tasks = jobs.Select(async j =>
         {
             RunReport? report = null;
             try
             {
-                report = await j.Drive.RunAsync(j.Job, Settings, GateFor(j.Drive), automatic);
+                // vor der ersten Optimierung einmal das Dateisystem prüfen (wenn eingestellt)
+                bool check = Settings.CheckBeforeFirstOptimize && !Demo && j.Job is JobKind.Optimize or JobKind.Consolidate or JobKind.Defragment
+                             && !j.Drive.Blocked && !Settings.CheckedDrives.ContainsKey(j.Drive.Letter);
+                if (check)
+                {
+                    await j.Drive.RunAsync(JobKind.Check, Settings, GateFor(j.Drive), automatic);
+                    if (j.Drive.LastCheck is not { Ok: true })
+                    {
+                        if (j.Drive.LastCheck is { Problems: true }) j.Drive.State = DriveState.Failed;
+                        return;
+                    }
+                }
+                report = await j.Drive.RunAsync(j.Job, Settings, GateFor(j.Drive), automatic, default, paths?.GetValueOrDefault(j.Drive));
+                if (report is { Cancelled: false, DryRun: false } && j.Job is not (JobKind.Retrim or JobKind.Check) && !Demo && j.Drive.Stats is { } st)
+                {
+                    FragHistory.Add(FragHistory.KeyOf(j.Drive.Letter, j.Drive.Info.TotalBytes), new FragPoint(DateTime.Now, st.Fragmentation, true));
+                    if (j.Drive == Selected) RefreshFragChart();
+                }
             }
             finally
             {
+                // endet das Programm mittendrin (Herunterfahren, Beenden), bleibt der Lauf zum Fortsetzen stehen
+                if (pending.TryGetValue(j.Drive, out var p) && !ShuttingDown)
+                {
+                    Settings.Pending.Remove(p);
+                    Settings.Save();
+                }
                 _batchDone++;
                 lock (_batchResults) _batchResults.Add((j.Drive, report));
                 _autoJobs.Remove(j.Drive);
@@ -799,10 +1060,61 @@ public sealed partial class MainViewModel : ObservableObject
         return true;
     }
 
+    // ================= Fortsetzen nach Neustart =================
+
+    /// <summary>Das Programm endet gerade (Herunterfahren, Beenden, Neustart): angehaltene Läufe bleiben zum Fortsetzen stehen.</summary>
+    public bool ShuttingDown { get; set; }
+
+    private bool _resumeTask;
+
+    /// <summary>Aufgabe „Fortsetzen“ nur, solange ein Lauf aktiv ist und Gimbo nicht ohnehin mit Windows startet.</summary>
+    private void SetResumeTask(bool on)
+    {
+        if (Demo || ExePath.Length == 0) return;
+        on &= Settings.ResumeAfterRestart && !Settings.StartWithWindows;
+        if (on == _resumeTask) return;
+        _resumeTask = on;
+        string exe = ExePath;
+        _ = Task.Run(() => WindowsTasks.SetResume(on, exe));
+    }
+
+    /// <summary>Beim Start: Läufe fortsetzen, die beim letzten Mal mittendrin endeten (höchstens drei Tage alt).</summary>
+    public async Task<bool> ResumePendingAsync()
+    {
+        var list = Settings.Pending.Where(p => DateTime.Now - p.Started < TimeSpan.FromDays(3)).ToList();
+        if (Settings.Pending.Count > 0)
+        {
+            Settings.Pending.Clear();
+            Settings.Save();
+        }
+        var jobs = list.Select(p => (Run: p, Drive: Drives.FirstOrDefault(d => d.Letter.Equals(p.Drive, StringComparison.OrdinalIgnoreCase))))
+            .Where(x => x.Drive is { Supported: true, IsWorking: false }).ToList();
+        if (!Settings.ResumeAfterRestart || jobs.Count == 0 || !CanWork)
+        {
+            // nichts fortzusetzen: eine übrig gebliebene Aufgabe „Fortsetzen“ entfernen
+            if (!Demo && ExePath.Length > 0)
+            {
+                string exe = ExePath;
+                _ = Task.Run(() => WindowsTasks.SetResume(false, exe));
+            }
+            return false;
+        }
+        _resumeTask = true; // die Aufgabe gibt es noch; sie wird nach getaner Arbeit entfernt
+        Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Unterbrochene Läufe gehen weiter", "Interrupted runs continue"),
+            string.Join("\n", jobs.Select(j => $"{j.Drive!.Name}: {new HistoryRow(new HistoryEntry { Job = j.Run.Job }).Job}"))
+            + L.T("\nSchon Erledigtes bleibt erledigt, nur der Rest wird gemacht.", "\nWhat is done stays done, only the rest is handled.")));
+        var tasks = jobs.GroupBy(j => j.Run.Automatic).Select(g => StartBatchAsync(
+            g.Select(j => (j.Drive!, j.Run.Job)).ToList(), g.Key,
+            g.Where(j => j.Run.Paths != null).ToDictionary(j => j.Drive!, j => j.Run.Paths!)));
+        await Task.WhenAll(tasks);
+        return true;
+    }
+
     private void FinishBatch()
     {
         bool automatic = _batchAutomatic;
         Power.KeepAwake(false);
+        if (!ShuttingDown && Settings.Pending.Count == 0) SetResumeTask(false);
         ClearAutoPause();
         List<(DriveViewModel Drive, RunReport? Report)> results;
         lock (_batchResults) results = _batchResults.ToList();
