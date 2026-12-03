@@ -193,6 +193,47 @@ public class FeatureTests
         Assert.Equal("E:", DiskCheck.Arguments("E:\\", ntfs: false));
     }
 
+    /// <summary>Viel Fortschritt auf der Fehlerausgabe darf das Programm nicht blockieren (so hing „Laufwerk prüfen“ in 1.1.0).</summary>
+    [Fact]
+    public async Task Check_reads_both_outputs_without_blocking()
+    {
+        string bat = Path.Combine(Path.GetTempPath(), $"gimbo-chk-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(bat, "@echo off\r\necho Stage 1: Examining basic file system structure ...\r\n" +
+            "for /L %%i in (1,1,4000) do echo Progress: %%i of 4000 done; Stage:  5%%; Total:  7%%; ETA:   0:00:10 .. 1>&2\r\n" +
+            "echo Stage 2: Examining file name linkage ...\r\necho Progress: 9 of 9 done; Stage: 100%%; Total: 100%%\r\n" +
+            "echo Windows has scanned the file system and found no problems.\r\n");
+        try
+        {
+            var stages = new List<int>();
+            double last = 0;
+            var run = DiskCheck.RunToolAsync("cmd.exe", $"/c \"{bat}\"", new SyncProgress<double>(p => last = p), CancellationToken.None, new SyncProgress<int>(stages.Add));
+            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30))));
+            var r = await run;
+            Assert.True(r.Ok, r.Summary);
+            Assert.Equal(1.0, last);
+            Assert.Equal([1, 2], stages);
+        }
+        finally
+        {
+            File.Delete(bat);
+        }
+    }
+
+    [Fact]
+    public async Task Check_stops_at_once_when_cancelled()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            DiskCheck.RunToolAsync("cmd.exe", "/c ping -n 30 127.0.0.1", null, cts.Token));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Abbrechen dauerte {sw.Elapsed}");
+    }
+
+    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
+
     [Fact]
     public void Resume_task_xml_is_valid()
     {

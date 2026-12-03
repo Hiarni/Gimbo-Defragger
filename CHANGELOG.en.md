@@ -12,6 +12,22 @@
 
 </div>
 
+## 1.1.1
+
+- “Check drive” now shows how long it has been running and which step it is in; on large USB hard disks the check can take a while
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Check-10B981?style=flat-square" alt="Check"></picture> | “Check drive” (also before the first optimization) could get stuck at 0 %: Gimbo read the two outputs of chkdsk one after the other instead of at once, and a lot of progress on the second stalled chkdsk |
+| <picture><img src="https://img.shields.io/badge/Runs-3B82F6?style=flat-square" alt="Runs"></picture> | Stopping a running check takes effect at once, even if Windows ends chkdsk only after the current step |
+
+</details>
+
 ## 1.1.0
 
 - First final version: Gimbo Defragger is no longer a beta

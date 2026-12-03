@@ -514,9 +514,24 @@ public sealed partial class DriveViewModel : ObservableObject
         }
         else
         {
+            // chkdsk meldet Prozente nur grob und auf langsamen Laufwerken lange gar nicht: Laufzeit und Schritt zeigen, dass es arbeitet
+            string phase = Phase;
+            using var tick = new CancellationTokenSource();
+            async Task TickAsync()
+            {
+                while (!tick.IsCancellationRequested)
+                {
+                    ElapsedText = Fmt.Duration(sw.Elapsed);
+                    RemainingText = L.T($"läuft seit {Fmt.Duration(sw.Elapsed)} · kann auf großen Festplatten länger dauern",
+                                        $"running for {Fmt.Duration(sw.Elapsed)} · may take a while on large hard disks");
+                    try { await Task.Delay(1000, tick.Token); } catch (OperationCanceledException) { }
+                }
+            }
+            var ticking = TickAsync();
             try
             {
-                result = await DiskCheck.RunAsync(Letter, Info.IsNtfs, new Progress<double>(p => Progress = p), ct);
+                result = await DiskCheck.RunAsync(Letter, Info.IsNtfs, new Progress<double>(p => Progress = p), ct,
+                    new Progress<int>(s => Phase = $"{phase}  ({L.T("Schritt", "step")} {s})"));
             }
             catch (OperationCanceledException)
             {
@@ -525,6 +540,12 @@ public sealed partial class DriveViewModel : ObservableObject
             catch (Exception ex)
             {
                 result = new CheckResult(false, false, -1, L.T("Prüfung nicht möglich: ", "Check not possible: ") + ex.Message, "");
+            }
+            finally
+            {
+                tick.Cancel();
+                await ticking;
+                RemainingText = "";
             }
         }
         LastCheck = result;

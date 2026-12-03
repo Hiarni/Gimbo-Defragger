@@ -12,6 +12,22 @@
 
 </div>
 
+## 1.1.1
+
+- „Laufwerk prüfen“ zeigt jetzt, wie lange es schon läuft und in welchem Schritt es ist; auf großen USB-Festplatten kann die Prüfung länger dauern
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Pr%C3%BCfung-10B981?style=flat-square" alt="Prüfung"></picture> | „Laufwerk prüfen“ (auch vor dem ersten Optimieren) konnte bei 0 % hängen bleiben: Gimbo las die beiden Ausgaben von chkdsk nacheinander statt gleichzeitig, und viel Fortschritt auf der zweiten hielt chkdsk an |
+| <picture><img src="https://img.shields.io/badge/Ablauf-3B82F6?style=flat-square" alt="Ablauf"></picture> | Stoppen einer laufenden Prüfung wirkt sofort, auch wenn Windows chkdsk erst nach dem aktuellen Schritt beendet |
+
+</details>
+
 ## 1.1.0
 
 - Erste fertige Version: Gimbo Defragger ist keine Beta mehr

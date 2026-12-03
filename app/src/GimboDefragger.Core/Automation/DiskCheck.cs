@@ -19,14 +19,26 @@ public static partial class DiskCheck
 
     public static string Arguments(string letter, bool ntfs) => ntfs ? $"{letter.TrimEnd('\\')} /scan" : letter.TrimEnd('\\');
 
-    public static async Task<CheckResult> RunAsync(string letter, bool ntfs, IProgress<double>? progress, CancellationToken ct)
+    [GeneratedRegex(@"(?:Stage|Phase|Stufe)\s+(\d)\s*:", RegexOptions.IgnoreCase)]
+    private static partial Regex StageRx();
+
+    /// <summary>
+    /// chkdsk ausführen. Ausgabe und Fehlerausgabe werden gleichzeitig gelesen: chkdsk schreibt den Fortschritt bei langsamen
+    /// Laufwerken sehr oft, und ein voller, ungelesener Puffer hielte es sonst für immer an. Abbrechen kehrt sofort zurück,
+    /// auch wenn Windows den Prozess erst nach dem laufenden Schritt beendet.
+    /// </summary>
+    public static Task<CheckResult> RunAsync(string letter, bool ntfs, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null) =>
+        RunToolAsync(Path.Combine(Environment.SystemDirectory, "chkdsk.exe"), Arguments(letter, ntfs), progress, ct, stage);
+
+    /// <summary>Der eigentliche Ablauf, auch für Tests mit einem anderen Programm.</summary>
+    public static async Task<CheckResult> RunToolAsync(string exe, string arguments, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var oem = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
         var psi = new ProcessStartInfo
         {
-            FileName = Path.Combine(Environment.SystemDirectory, "chkdsk.exe"),
-            Arguments = Arguments(letter, ntfs),
+            FileName = exe,
+            Arguments = arguments,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
@@ -35,25 +47,55 @@ public static partial class DiskCheck
             StandardOutputEncoding = oem,
             StandardErrorEncoding = oem,
         };
-        using var p = new Process { StartInfo = psi };
+        var p = new Process { StartInfo = psi };
         var output = new StringBuilder();
         p.Start();
         // FAT ohne /f fragt nichts; falls doch eine Frage kommt („J/N“), mit Nein antworten
         try { p.StandardInput.WriteLine("N"); p.StandardInput.Close(); } catch { }
         using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
-        var buf = new char[512];
-        var reader = p.StandardOutput;
-        int n;
-        while ((n = await reader.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+
+        double lastPct = -1;
+        int lastStage = 0;
+        async Task Pump(StreamReader reader)
         {
-            var chunk = new string(buf, 0, n);
-            output.Append(chunk);
-            var m = TotalRx().Matches(chunk);
-            if (m.Count > 0 && int.TryParse(m[^1].Groups[1].Value, out int pct) && pct <= 100) progress?.Report(pct / 100.0);
+            var buf = new char[1024];
+            string tail = "";
+            int n;
+            while ((n = await reader.ReadAsync(buf.AsMemory(), CancellationToken.None).ConfigureAwait(false)) > 0)
+            {
+                lock (output) output.Append(buf, 0, n);
+                // das Ende des letzten Stücks dazunehmen: „Gesamt: 1“ und „2 %“ können getrennt ankommen
+                string text = tail + new string(buf, 0, n);
+                tail = text.Length > 120 ? text[^120..] : text;
+                var m = TotalRx().Matches(text);
+                if (m.Count > 0 && int.TryParse(m[^1].Groups[1].Value, out int pct) && pct <= 100 && pct != lastPct)
+                {
+                    lastPct = pct;
+                    progress?.Report(pct / 100.0);
+                }
+                var s = StageRx().Matches(text);
+                if (s.Count > 0 && int.TryParse(s[^1].Groups[1].Value, out int st) && st != lastStage)
+                {
+                    lastStage = st;
+                    stage?.Report(st);
+                }
+            }
         }
-        output.Append(await p.StandardError.ReadToEndAsync(ct).ConfigureAwait(false));
-        await p.WaitForExitAsync(ct).ConfigureAwait(false);
-        return Interpret(p.ExitCode, output.ToString());
+        var done = Task.WhenAll(Pump(p.StandardOutput), Pump(p.StandardError));
+        var cancelled = Task.Delay(Timeout.Infinite, ct);
+        if (await Task.WhenAny(done, cancelled).ConfigureAwait(false) == cancelled)
+        {
+            // nicht auf das Ende von chkdsk warten; aufräumen, sobald es wirklich beendet ist
+            _ = done.ContinueWith(_ => p.Dispose(), TaskScheduler.Default);
+            throw new OperationCanceledException(ct);
+        }
+        await done.ConfigureAwait(false);
+        await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        int code = p.ExitCode;
+        p.Dispose();
+        string all;
+        lock (output) all = output.ToString();
+        return Interpret(code, all);
     }
 
     /// <summary>Ausgabe und Rückgabewert deuten (0 keine Fehler, 2 nur Aufräumarbeiten, 3 Fehler gefunden oder nicht prüfbar).</summary>
