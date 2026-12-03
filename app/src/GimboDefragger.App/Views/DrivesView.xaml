@@ -186,7 +186,7 @@
                                     </Grid>
                                     <TextBlock x:Name="Other" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Ui.Neutral}" Text="?" />
                                 </Grid>
-                                <TextBlock Grid.Column="1" Style="{StaticResource Body}">
+                                <TextBlock x:Name="NameText" Grid.Column="1" Style="{StaticResource Body}">
                                     <Run FontWeight="SemiBold" Text="{Binding Letter, Mode=OneWay}" />
                                     <Run Text="{Binding Title, Mode=OneWay}" />
                                 </TextBlock>
@@ -203,14 +203,17 @@
                                 <TextBlock x:Name="DetailText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,1,0,0" Style="{StaticResource Faint}" Text="{Binding Detail}" />
 
                                 <!-- Ausführlich: Modell, Gesundheit, Temperatur, frei -->
+                                <!-- lange Texte brechen um statt abgeschnitten zu werden; der Gesundheits-Chip steht rechts oben daneben -->
                                 <StackPanel x:Name="Extra" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Visibility="Collapsed">
-                                    <TextBlock Style="{StaticResource Faint}" Text="{Binding ModelLine}" />
-                                    <DockPanel Margin="0,4,0,0">
-                                        <Border DockPanel.Dock="Right">
-                                            <c:UiChip Text="{Binding HealthText}" Tone="{Binding HealthStateValue, Converter={x:Static c:UiConverters.Tone}}" />
-                                        </Border>
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding HealthLine}" />
-                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Faint}" Text="{Binding ModelLine}" TextTrimming="None" TextWrapping="Wrap" />
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding HealthLine}" TextTrimming="None" TextWrapping="Wrap" />
+                                        <c:UiChip Grid.Column="1" VerticalAlignment="Top" Text="{Binding HealthText}" Tone="{Binding HealthStateValue, Converter={x:Static c:UiConverters.Tone}}" />
+                                    </Grid>
                                 </StackPanel>
 
                                 <StackPanel x:Name="Lower" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0">
@@ -255,6 +258,13 @@
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding DataContext.DriveListMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="2">
                                     <Setter TargetName="Extra" Property="Visibility" Value="Visible" />
+                                    <!-- ausführlich: nichts abschneiden, sondern umbrechen -->
+                                    <Setter TargetName="NameText" Property="TextWrapping" Value="Wrap" />
+                                    <Setter TargetName="NameText" Property="TextTrimming" Value="None" />
+                                    <Setter TargetName="DetailText" Property="TextWrapping" Value="Wrap" />
+                                    <Setter TargetName="DetailText" Property="TextTrimming" Value="None" />
+                                    <Setter TargetName="Sub" Property="TextWrapping" Value="Wrap" />
+                                    <Setter TargetName="Sub" Property="TextTrimming" Value="None" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsHdd}" Value="True">
                                     <Setter TargetName="HddGlyph" Property="Visibility" Value="Visible" />

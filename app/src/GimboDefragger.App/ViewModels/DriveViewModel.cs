@@ -100,7 +100,7 @@ public sealed partial class DriveViewModel : ObservableObject
             if (!string.IsNullOrEmpty(Info.Bus)) parts.Add(Info.Bus);
             parts.Add(Fmt.Bytes(Info.TotalBytes));
             if (Info.IsSystem) parts.Add(L.T("System", "System"));
-            return string.Join(" · ", parts);
+            return JoinKeep(parts);
         }
     }
 
@@ -143,8 +143,21 @@ public sealed partial class DriveViewModel : ObservableObject
 
     public string ProgressText => Fmt.Percent(Progress, 0);
 
+    /// <summary>
+    /// Angaben mit " · " verbinden; innerhalb einer Angabe geschützte Leerzeichen, damit ein Umbruch nur zwischen den Angaben
+    /// liegt („6 120 h“, „Verschleiß 3 %“ bleiben zusammen). Lange Modellnamen dürfen in sich umbrechen.
+    /// </summary>
+    private static string JoinKeep(IEnumerable<string> parts) => string.Join(" · ", parts.Select(p => p.Replace(' ', ' ')));
+
     /// <summary>"Demo HDD 7200 · 96 GB frei"</summary>
-    public string ModelLine => string.Join(" · ", new[] { Info.Model, L.T($"{Fmt.Bytes(Info.FreeBytes)} frei", $"{Fmt.Bytes(Info.FreeBytes)} free") }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    public string ModelLine
+    {
+        get
+        {
+            string free = L.T($"{Fmt.Bytes(Info.FreeBytes)} frei", $"{Fmt.Bytes(Info.FreeBytes)} free").Replace(' ', ' ');
+            return string.IsNullOrWhiteSpace(Info.Model) ? free : Info.Model.Trim() + " · " + free;
+        }
+    }
 
     public HealthState HealthStateValue => Health?.State ?? HealthState.Unknown;
 
@@ -161,7 +174,7 @@ public sealed partial class DriveViewModel : ObservableObject
             if (h.Temperature is { } t) parts.Add($"{t} °C");
             if (h.PowerOnHours is { } hrs) parts.Add(Fmt.Number(hrs) + " h");
             if (h.Wear is { } w) parts.Add(L.T($"Verschleiß {w} %", $"wear {w} %"));
-            return parts.Count > 0 ? string.Join(" · ", parts) : L.T("keine Werte", "no values");
+            return parts.Count > 0 ? JoinKeep(parts) : L.T("keine Werte", "no values");
         }
     }
 

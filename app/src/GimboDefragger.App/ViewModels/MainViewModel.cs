@@ -364,7 +364,7 @@ public sealed partial class MainViewModel : ObservableObject
             // 64-KB-Cluster: mit überschaubar vielen Clustern realistische Größen
             new SimDemo.Options { Root = @"C:\", Label = L.T("System", "System"), Media = MediaKind.Ssd, Model = "Demo NVMe SSD", Bus = "NVMe", ClusterSize = 65536, TotalClusters = 1_900_000, Files = 9000, Fill = 0.55, Churn = 0.15, Seed = 4 },
             new SimDemo.Options { Root = @"D:\", Label = L.T("Daten", "Data"), Media = MediaKind.Hdd, Model = "Demo HDD 7200", Bus = "SATA", ClusterSize = 65536, TotalClusters = 3_800_000, Files = 14000, Fill = 0.64, Churn = 0.28, Seed = 7, LargeShare = 0.012 },
-            new SimDemo.Options { Root = @"E:\", Label = L.T("Archiv", "Archive"), Media = MediaKind.Hdd, Model = "Demo HDD 5400", Bus = "USB", ClusterSize = 65536, TotalClusters = 2_400_000, Files = 6000, Fill = 0.78, Churn = 0.12, Seed = 21, LargeShare = 0.01 },
+            new SimDemo.Options { Root = @"E:\", Label = L.T("Archiv", "Archive"), Media = MediaKind.Hdd, Model = "Demo HDD 5400 Portable USB 3.0", Bus = "USB", ClusterSize = 65536, TotalClusters = 2_400_000, Files = 6000, Fill = 0.78, Churn = 0.12, Seed = 21, LargeShare = 0.01 },
             new SimDemo.Options { Root = @"F:\", Label = L.T("Spiele", "Games"), Media = MediaKind.Hdd, Model = "Demo HDD 7200", Bus = "SATA", ClusterSize = 65536, TotalClusters = 1_600_000, Files = 7000, Fill = 0.5, Churn = 0.2, Seed = 33 },
         };
         int disk = 0;

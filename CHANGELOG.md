@@ -12,6 +12,21 @@
 
 </div>
 
+## 1.1.3
+
+- Ausführliche Laufwerksliste: Modell, freier Platz und Gesundheitswerte brechen sauber um statt abgeschnitten zu werden; zusammengehörige Angaben wie „6 120 h“ bleiben dabei beisammen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Liste-8B5CF6?style=flat-square" alt="Liste"></picture> | In der ausführlichen Liste wurden lange Modellnamen und Gesundheitswerte mit „…“ abgeschnitten |
+
+</details>
+
 ## 1.1.2
 
 - Pause hält jetzt auch „Laufwerk prüfen“ an; der Knopf zeigt „Fortsetzen“ und die Laufzeit steht in der Pause still. TRIM und die Windows-Optimierung lassen sich nur stoppen, der Knopf sagt das dann

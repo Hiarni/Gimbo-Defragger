@@ -12,6 +12,21 @@
 
 </div>
 
+## 1.1.3
+
+- Detailed drive list: model, free space and health values wrap cleanly instead of being cut off; values that belong together such as “6,120 h” stay on one line
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/List-8B5CF6?style=flat-square" alt="List"></picture> | In the detailed list long model names and health values were cut off with “…” |
+
+</details>
+
 ## 1.1.2
 
 - Pause now also holds “Check drive”; the button shows “Resume” and the running time stands still while paused. TRIM and the Windows optimization can only be stopped, and the button then says so
