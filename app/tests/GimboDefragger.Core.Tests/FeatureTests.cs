@@ -65,6 +65,40 @@ public class FeatureTests
         var gentle = s.ForDrive("E:", gentle: true);
         Assert.False(gentle.HddConsolidate);
         Assert.False(gentle.HddLargeToEnd);
+        Assert.False(gentle.HddBootFilesFront);
+        Assert.Empty(gentle.FastFolders);
+    }
+
+    [Fact]
+    public void Gentle_run_only_moves_what_the_estimate_counts()
+    {
+        var vol = Aged(seed: 7);
+        var s = new AppSettings { HddConsolidate = true, HddLargeToEnd = true, HddBootFilesFront = true, FastFolders = ["Spiele"] };
+        var model = Analyzer.Analyze(vol, s, null, CancellationToken.None);
+        var gentle = s.ForDrive("D:", gentle: true);
+        var (bytes, atLeast) = ShadowCopies.EstimateGrowth(model, gentle, JobKind.Optimize);
+        Assert.False(atLeast);
+        Assert.True(bytes > 0);
+        Assert.True(ShadowCopies.EstimateGrowth(model, s, JobKind.Optimize).AtLeast);
+        model.BuildMap(1000);
+        var engine = new DefragEngine(vol, model, gentle) { BusyWait = TimeSpan.Zero };
+        var report = engine.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.True(report.BytesMoved > 0);
+        Assert.True(report.BytesMoved <= bytes, $"verschoben {report.BytesMoved}, geschätzt {bytes}");
+    }
+
+    [Fact]
+    public void Restore_point_room_and_growth()
+    {
+        var before = new ShadowInfo(3, 4L << 30, 10L << 30, null);
+        Assert.Equal(6L << 30, before.Room);
+        Assert.Null(new ShadowInfo(3, 4L << 30, long.MaxValue, null).Room); // ohne Grenze
+        Assert.Null(new ShadowInfo(3, 4L << 30, 0, null).Room);
+        var after = before with { Count = 2, UsedBytes = 7L << 30 };
+        string text = after.GrowthSince(before)!;
+        Assert.Contains("+3", text);
+        Assert.Contains("1", text);
+        Assert.Null(after.GrowthSince(null));
     }
 
     // ---------------- Einzelne Dateien und schnelle Ordner ----------------

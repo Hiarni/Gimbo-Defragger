@@ -135,7 +135,7 @@ public sealed class DefragEngine
                 phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(2)));
                 if (_s.HddLargeToEnd) phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEnd));
                 bool fast;
-                lock (_m.Sync) fast = _m.Files.Any(f => (f.Flags & FileFlags.Fast) != 0);
+                lock (_m.Sync) fast = _s.FastFolders.Count > 0 && _m.Files.Any(f => (f.Flags & FileFlags.Fast) != 0);
                 if (_s.HddBootFilesFront || fast)
                     phases.Add((_s.HddBootFilesFront ? L.T("Start- und Ordnerdaten nach vorn", "Boot files and folders to the front") : L.T("Schnelle Ordner nach vorn", "Fast folders to the front"), HotToFront));
                 if (_s.HddConsolidate) phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));

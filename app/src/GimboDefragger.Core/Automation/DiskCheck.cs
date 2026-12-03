@@ -92,6 +92,12 @@ public static partial class DiskCheck
         }
         await done.ConfigureAwait(false);
         await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        // das Beenden beim Abbrechen kann schneller sein als die Abbruch-Meldung; ein abgebrochener Lauf ist kein Ergebnis
+        if (ct.IsCancellationRequested)
+        {
+            p.Dispose();
+            throw new OperationCanceledException(ct);
+        }
         int code = p.ExitCode;
         p.Dispose();
         string all;

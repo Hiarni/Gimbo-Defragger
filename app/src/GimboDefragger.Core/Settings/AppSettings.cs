@@ -263,8 +263,11 @@ public sealed class AppSettings
         }
         if (gentle)
         {
+            // schonend wegen Wiederherstellungspunkten: nur zersplitterte Dateien zusammenfügen, nichts umsortieren
             s.HddLargeToEnd = false;
             s.HddConsolidate = false;
+            s.HddBootFilesFront = false;
+            s.FastFolders = new List<string>();
         }
         return s;
     }

@@ -412,6 +412,7 @@ public sealed partial class MainViewModel : ObservableObject
                 break;
             case nameof(DriveViewModel.Model) when d == Selected:
                 RefreshSelected();
+                UpdateShadowNote();
                 break;
             case nameof(DriveViewModel.Health):
                 OnHealthLoaded(d);
@@ -433,12 +434,37 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void UpdateShadowNote()
     {
+        static string Nb(long v) => Fmt.Bytes(v).Replace(' ', ' '); // Zahl und Einheit nicht trennen
         var d = Selected;
-        ShadowNote = d is { IsHdd: true, Shadows.Any: true }
-            ? Settings.ShadowCopyGentle
-                ? L.T($"{d.Shadows.Text}: Optimieren ohne Lücken-Schließen, damit sie erhalten bleiben", $"{d.Shadows.Text}: optimizing without closing gaps so they are kept")
-                : L.T($"{d.Shadows.Text}: Optimieren kann ältere davon verdrängen", $"{d.Shadows.Text}: optimizing may push out older ones")
-            : "";
+        if (d is not { Shadows: { Any: true } sh })
+        {
+            ShadowNote = "";
+            return;
+        }
+        var parts = new List<string> { sh.Text.Replace(Fmt.Bytes(sh.UsedBytes), Nb(sh.UsedBytes)) };
+        if (d.IsSsd)
+        {
+            parts.Add(L.T("TRIM lässt sie unberührt", "TRIM leaves them alone"));
+            if (d.ShadowGrowth(Settings, JobKind.Defragment) is { Bytes: > 0 } g)
+                parts.Add(L.T($"Defragmentieren lässt sie um etwa {Nb(g.Bytes)} wachsen", $"defragmenting grows them by about {Nb(g.Bytes)}"));
+        }
+        else
+        {
+            bool gentle = d.Gentle(Settings, JobKind.Optimize);
+            if (gentle)
+                parts.Add(L.T("Optimieren fügt nur zersplitterte Dateien zusammen und sortiert nichts um", "optimizing only joins fragmented files and rearranges nothing"));
+            if (d.ShadowGrowth(Settings, JobKind.Optimize) is { } g)
+            {
+                parts.Add(g.AtLeast
+                    ? L.T($"sie wachsen dabei um mindestens {Nb(g.Bytes)}", $"they grow by at least {Nb(g.Bytes)}")
+                    : L.T($"sie wachsen dabei um etwa {Nb(g.Bytes)}", $"they grow by about {Nb(g.Bytes)}"));
+                if (sh.Room is { } room && g.Bytes > room)
+                    parts.Add(L.T($"nur noch {Nb(room)} Platz, ältere Punkte gehen verloren", $"only {Nb(room)} room left, older points will be lost"));
+            }
+            else if (!gentle)
+                parts.Add(L.T("Optimieren kann ältere davon verdrängen", "optimizing may push out older ones"));
+        }
+        ShadowNote = string.Join(" · ", parts);
     }
 
     /// <summary>SMART gelesen: Messpunkt speichern, Verlauf zeigen und bei Verschlechterung warnen.</summary>
@@ -958,12 +984,26 @@ public sealed partial class MainViewModel : ObservableObject
         if (jobs.Count == 0 || !CanWork) return false;
 
         // Wiederherstellungspunkte: Lücken schließen verschiebt viel und kann ältere Punkte verdrängen
-        if (!automatic && Settings.ShadowCopyGentle)
+        if (!automatic)
         {
             foreach (var (d, job) in jobs.ToList())
             {
-                if (job != JobKind.Consolidate || d.Shadows is not { Any: true } sh) continue;
-                if (!Dialog.Ask(L.T($"{d.Name} hat {sh.Text}.\n\n{ShadowInfo.Why}\n\nTrotzdem Lücken schließen?", $"{d.Name} has {sh.Text}.\n\n{ShadowInfo.Why}\n\nClose gaps anyway?"), DialogKind.Question, defaultNo: true))
+                if (d.Shadows is not { Any: true } sh) continue;
+                var g = d.ShadowGrowth(Settings, job);
+                string grow = g is { Bytes: > 0 } e
+                    ? L.T($"Der Lauf lässt sie um {(e.AtLeast ? "mindestens" : "etwa")} {Fmt.Bytes(e.Bytes)} wachsen", $"This run grows them by {(e.AtLeast ? "at least" : "about")} {Fmt.Bytes(e.Bytes)}")
+                    : "";
+                if (job != JobKind.Consolidate || !Settings.ShadowCopyGentle)
+                {
+                    // mehr, als der Speicher der Wiederherstellungspunkte noch fassen kann: Windows löscht dann ältere
+                    if (g is { } est && sh.Room is { } room && est.Bytes > room
+                        && !Dialog.Ask(L.T($"{d.Name} hat {sh.Text}. {grow}, es ist aber nur noch {Fmt.Bytes(room)} Platz dafür frei.\n\nWindows löscht dann ältere Wiederherstellungspunkte. Trotzdem starten?",
+                                           $"{d.Name} has {sh.Text}. {grow}, but only {Fmt.Bytes(room)} room is left for them.\n\nWindows will then delete older restore points. Start anyway?"), DialogKind.Warning, defaultNo: true))
+                        jobs.RemoveAll(j => j.Drive == d);
+                    continue;
+                }
+                string extra = grow.Length > 0 ? "\n\n" + grow + "." : "";
+                if (!Dialog.Ask(L.T($"{d.Name} hat {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nTrotzdem Lücken schließen?", $"{d.Name} has {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nClose gaps anyway?"), DialogKind.Question, defaultNo: true))
                     jobs.RemoveAll(j => j.Drive == d);
             }
         }

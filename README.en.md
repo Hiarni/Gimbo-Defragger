@@ -57,7 +57,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **Only Windows itself moves data.** Gimbo exclusively uses the NTFS defragmentation interface (`FSCTL_MOVE_FILE`): the file system copies the data and switches over only afterwards. Every file stays valid even after a power cut.
 - **Check first, then move.** Before every step Gimbo reads the real location of the file and whether the target is really free. If another program changed something, it re-plans instead of carrying on blindly.
 - **System files stay where they are.** Page file, hibernation file, NTFS metadata, shadow copies and locked files are never touched. The MFT is only joined when you explicitly ask for it.
-- **Restore points stay.** If a drive has restore points, Gimbo optimizes it gently (without closing gaps and without moving large files to the end): a lot of moving would fill their storage, and Windows then deletes old points.
+- **Restore points stay.** If a drive has restore points, Gimbo only joins fragmented files there and rearranges nothing: every move fills their storage, and Windows then deletes old points. Before the run Gimbo shows about how much they will grow, afterwards how much they actually grew.
 - **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation, data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with bad SMART values.
 
 ## Map colours

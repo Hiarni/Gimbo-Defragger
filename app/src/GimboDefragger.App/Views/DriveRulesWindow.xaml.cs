@@ -30,8 +30,8 @@ public partial class DriveRulesWindow
         Note.Text = drive.IsSsd
             ? L.T("Diese Schritte betreffen nur Festplatten (HDD). Auf SSDs zählen nur die Ausschlüsse.", "These steps only apply to hard disks (HDD). On SSDs only the exclusions count.")
             : drive.Shadows is { Any: true } sh && settings.ShadowCopyGentle
-                ? L.T($"Hinweis: Wegen {sh.Text} lässt Gimbo hier „Lücken schließen“ und „große Dateien nach hinten“ ohnehin aus (Einstellungen › Wiederherstellungspunkte schonen).",
-                      $"Note: because of {sh.Text}, Gimbo skips “close gaps” and “large files to the end” here anyway (Settings › spare restore points).")
+                ? L.T($"Hinweis: Wegen {sh.Text} fügt Optimieren hier ohnehin nur zersplitterte Dateien zusammen und lässt diese Schritte aus (Einstellungen › Wiederherstellungspunkte schonen).",
+                      $"Note: because of {sh.Text}, optimizing only joins fragmented files here anyway and skips these steps (Settings › spare restore points).")
                 : "";
     }
 

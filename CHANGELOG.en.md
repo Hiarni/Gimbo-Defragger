@@ -12,6 +12,25 @@
 
 </div>
 
+## 1.1.4
+
+- Spare restore points is stricter: optimizing there now only joins fragmented files and rearranges nothing, not even boot files or fast folders to the front
+- Before a run, the note at the drive shows about how much the restore points will grow (now on SSDs too); if their storage is too small for that, Gimbo asks before starting
+- After the run, the result and the history show how much they actually grew and whether Windows deleted older points along the way
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Restore_points-0EA5E9?style=flat-square" alt="Restore points"></picture> | If the restore point storage was set to unbounded, they were not detected at all and Gimbo did not work gently there |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Despite “spare restore points”, boot files and fast folders were moved to the front |
+| <picture><img src="https://img.shields.io/badge/Check-10B981?style=flat-square" alt="Check"></picture> | A cancelled “check drive” could rarely be reported as a finished check |
+
+</details>
+
 ## 1.1.3
 
 - Detailed drive list: model, free space and health values wrap cleanly instead of being cut off; values that belong together such as “6,120 h” stay on one line

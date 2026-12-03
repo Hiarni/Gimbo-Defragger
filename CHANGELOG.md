@@ -12,6 +12,25 @@
 
 </div>
 
+## 1.1.4
+
+- Wiederherstellungspunkte schonen ist strenger: Optimieren fügt dort nur noch zersplitterte Dateien zusammen und sortiert nichts um, auch keine Startdateien oder schnellen Ordner nach vorn
+- Vor dem Lauf zeigt der Hinweis beim Laufwerk, um wie viel die Wiederherstellungspunkte etwa wachsen werden (jetzt auch bei SSDs); reicht ihr Speicher dafür nicht, fragt Gimbo vor dem Start nach
+- Nach dem Lauf steht im Ergebnis und im Verlauf, wie viel sie tatsächlich gewachsen sind und ob Windows dabei ältere Punkte gelöscht hat
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Wiederherstellungspunkte-0EA5E9?style=flat-square" alt="Wiederherstellungspunkte"></picture> | War der Speicher der Wiederherstellungspunkte ohne Grenze eingestellt, wurden sie gar nicht erkannt, und Gimbo arbeitete dort nicht schonend |
+| <picture><img src="https://img.shields.io/badge/Defragmentierung-3B82F6?style=flat-square" alt="Defragmentierung"></picture> | Trotz „Wiederherstellungspunkte schonen“ wurden Startdateien und schnelle Ordner nach vorn sortiert |
+| <picture><img src="https://img.shields.io/badge/Pr%C3%BCfung-10B981?style=flat-square" alt="Prüfung"></picture> | Ein abgebrochenes „Laufwerk prüfen“ konnte selten als fertige Prüfung gemeldet werden |
+
+</details>
+
 ## 1.1.3
 
 - Ausführliche Laufwerksliste: Modell, freier Platz und Gesundheitswerte brechen sauber um statt abgeschnitten zu werden; zusammengehörige Angaben wie „6 120 h“ bleiben dabei beisammen

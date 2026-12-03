@@ -58,7 +58,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Verschoben wird nur über Windows selbst.** Gimbo nutzt ausschließlich die Defragmentier-Schnittstelle von NTFS (`FSCTL_MOVE_FILE`): Das Dateisystem kopiert die Daten und schaltet erst danach um. Auch bei Stromausfall bleibt jede Datei gültig.
 - **Erst prüfen, dann bewegen.** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel wirklich frei ist. Hat ein anderes Programm etwas geändert, wird umgeplant statt blind weitergemacht.
 - **Systemdateien bleiben, wo sie sind.** Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien werden nicht angefasst. Die MFT wird nur auf ausdrücklichen Wunsch zusammengefügt.
-- **Wiederherstellungspunkte bleiben.** Hat ein Laufwerk Wiederherstellungspunkte, optimiert Gimbo es schonend (ohne Lücken-Schließen und ohne große Dateien nach hinten): Viel Verschieben würde den Speicher dafür füllen, und Windows löscht dann alte Punkte.
+- **Wiederherstellungspunkte bleiben.** Hat ein Laufwerk Wiederherstellungspunkte, fügt Gimbo dort nur zersplitterte Dateien zusammen und sortiert nichts um: Jedes Verschieben füllt den Speicher dafür, und Windows löscht dann alte Punkte. Vor dem Lauf zeigt Gimbo, um wie viel sie etwa wachsen, danach, um wie viel sie tatsächlich gewachsen sind.
 - **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung, Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit auffälligen SMART-Werten fasst die Automatik nicht schreibend an.
 
 ## Die Farben der Karte

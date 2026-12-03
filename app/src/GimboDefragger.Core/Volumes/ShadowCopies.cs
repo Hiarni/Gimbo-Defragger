@@ -1,6 +1,9 @@
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
+using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Model;
+using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Volumes;
@@ -9,6 +12,25 @@ namespace GimboDefragger.Core.Volumes;
 public sealed record ShadowInfo(int Count, long UsedBytes, long MaxBytes, DateTime? Newest)
 {
     public bool Any => Count > 0;
+
+    /// <summary>Platz, den die Schattenkopien noch wachsen dürfen, bevor Windows alte Punkte löscht (null = ohne Grenze oder unbekannt).</summary>
+    public long? Room => MaxBytes is > 0 and < long.MaxValue ? Math.Max(0, MaxBytes - UsedBytes) : null;
+
+    /// <summary>„+3,2 GB für Wiederherstellungspunkte (jetzt 7,2 GB)“ und gelöschte Punkte, verglichen mit dem Stand davor.</summary>
+    public string? GrowthSince(ShadowInfo? before)
+    {
+        if (before == null) return null;
+        long grown = UsedBytes - before.UsedBytes;
+        var parts = new List<string>();
+        if (grown >= 64L << 20)
+            parts.Add(L.T($"Wiederherstellungspunkte +{Fmt.Bytes(grown)} (jetzt {Fmt.Bytes(UsedBytes)})", $"restore points +{Fmt.Bytes(grown)} (now {Fmt.Bytes(UsedBytes)})"));
+        else if (before.Any)
+            parts.Add(L.T("Wiederherstellungspunkte kaum gewachsen", "restore points barely grew"));
+        int lost = before.Count - Count;
+        if (lost > 0)
+            parts.Add(L.T($"Windows hat {lost} {(lost == 1 ? "älteren Punkt" : "ältere Punkte")} gelöscht", $"Windows deleted {lost} older {(lost == 1 ? "point" : "points")}"));
+        return parts.Count > 0 ? string.Join(" · ", parts) : null;
+    }
 
     /// <summary>"3 Wiederherstellungspunkte · 4,2 GB"</summary>
     public string Text => L.T($"{Count} {(Count == 1 ? "Wiederherstellungspunkt" : "Wiederherstellungspunkte")}",
@@ -77,8 +99,8 @@ public static class ShadowCopies
                         // Volume ist ein Verweis wie Win32_Volume.DeviceID="\\\\?\\Volume{…}\\"
                         string v = o["Volume"]?.ToString() ?? "";
                         if (!v.Contains(id, StringComparison.OrdinalIgnoreCase)) continue;
-                        used += Convert.ToInt64(o["UsedSpace"] ?? 0UL);
-                        max += Convert.ToInt64(o["MaxSpace"] ?? 0UL);
+                        used = Add(used, o["UsedSpace"]);
+                        max = Add(max, o["MaxSpace"]); // „UNBOUNDED“ ist ulong.MaxValue
                     }
                 }
             }
@@ -88,5 +110,32 @@ public static class ShadowCopies
         {
             return null;
         }
+    }
+
+    /// <summary>WMI liefert ulong; „ohne Grenze“ ist ulong.MaxValue und darf nicht überlaufen.</summary>
+    private static long Add(long sum, object? value)
+    {
+        ulong v = value switch { ulong u => u, null => 0, _ => Convert.ToUInt64(value) };
+        if (v >= long.MaxValue || sum == long.MaxValue) return long.MaxValue;
+        return sum > long.MaxValue - (long)v ? long.MaxValue : sum + (long)v;
+    }
+
+    /// <summary>
+    /// Wie viel ein Lauf höchstens neu schreibt, also wie stark die Wiederherstellungspunkte höchstens wachsen. Gezählt wird, was
+    /// zersplittert ist und verschoben werden darf; Umsortieren (Lücken schließen, nach vorn/hinten) kommt noch dazu (AtLeast).
+    /// </summary>
+    public static (long Bytes, bool AtLeast) EstimateGrowth(VolumeModel m, AppSettings eff, JobKind job)
+    {
+        bool ssd = m.Info.Media == MediaKind.Ssd;
+        int min = job == JobKind.Defragment && ssd ? Math.Max(2, eff.SsdMinFragments) : 2;
+        long clusters;
+        lock (m.Sync) clusters = m.Files.Where(f => f.Fragments >= min && f.Movable).Sum(f => f.Clusters);
+        bool more = job switch
+        {
+            JobKind.Optimize => eff.HddLargeToEnd || eff.HddConsolidate || eff.HddBootFilesFront || eff.FastFolders.Count > 0,
+            JobKind.Consolidate or JobKind.BootOptimize => true,
+            _ => false,
+        };
+        return (clusters * m.Info.ClusterSize, more);
     }
 }

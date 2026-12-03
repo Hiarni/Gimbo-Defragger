@@ -69,6 +69,14 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Arbeitet gerade schonend wegen Wiederherstellungspunkten.</summary>
     public bool Gentle(AppSettings s, JobKind job) => s.ShadowCopyGentle && Shadows is { Any: true } && IsHdd && job == JobKind.Optimize;
 
+    /// <summary>Wie stark die Wiederherstellungspunkte durch diesen Lauf etwa wachsen (null = keine Punkte, keine Analyse oder kein Verschieben).</summary>
+    public (long Bytes, bool AtLeast)? ShadowGrowth(AppSettings s, JobKind job)
+    {
+        if (Shadows is not { Any: true } || Model is not { } m || Blocked) return null;
+        if (job is not (JobKind.Defragment or JobKind.Optimize or JobKind.BootOptimize or JobKind.Consolidate)) return null;
+        return ShadowCopies.EstimateGrowth(m, s.ForDrive(Letter, Gentle(s, job)), job);
+    }
+
     /// <summary>Windows sperrt den Zugriff (z. B. Xbox-Spielefilter): Analyse und Optimierung über die Windows-Laufwerksoptimierung.</summary>
     [ObservableProperty] private bool _blocked;
 
@@ -273,7 +281,7 @@ public sealed partial class DriveViewModel : ObservableObject
     {
         if (Demo)
         {
-            Shadows = Letter == "D:" ? new ShadowInfo(3, 4_300_000_000, 24_000_000_000, DateTime.Today.AddDays(-2)) : new ShadowInfo(0, 0, 0, null);
+            Shadows = Letter == "D:" ? new ShadowInfo(3, 4_300_000_000, 64_000_000_000, DateTime.Today.AddDays(-2)) : new ShadowInfo(0, 0, 0, null);
             return;
         }
         string root = Info.Root;
@@ -407,9 +415,11 @@ public sealed partial class DriveViewModel : ObservableObject
                 Only = job == JobKind.Files && paths != null ? Classifier.Matcher(model, paths) : null,
             };
             var plain = settings.ForDrive(Letter);
-            if (gentle && (plain.HddConsolidate || plain.HddLargeToEnd))
-                _engine.Remark(L.T($"Schonend wegen {Shadows!.Text}: Lücken schließen und große Dateien nach hinten ausgelassen",
-                                   $"Gentle because of {Shadows!.Text}: closing gaps and moving large files to the end skipped"));
+            if (gentle && (plain.HddConsolidate || plain.HddLargeToEnd || plain.HddBootFilesFront || plain.FastFolders.Count > 0))
+                _engine.Remark(L.T($"Schonend wegen {Shadows!.Text}: nur zersplitterte Dateien zusammengefügt, nichts umsortiert",
+                                   $"Gentle because of {Shadows!.Text}: only fragmented files joined, nothing rearranged"));
+            // Stand der Wiederherstellungspunkte vor dem Lauf, um danach das Wachstum zu zeigen
+            ShadowInfo? shadowsBefore = Shadows is { Any: true } && !Demo ? await Task.Run(() => ShadowCopies.Query(Info.Root)) ?? Shadows : Shadows;
             RemainingText = "";
             OnPropertyChanged(nameof(CanPause));
             OnPropertyChanged(nameof(PauseTip));
@@ -427,6 +437,21 @@ public sealed partial class DriveViewModel : ObservableObject
             LastReport = report;
             Stats = model.ComputeStats();
             ResultText = report.Summary;
+            if (shadowsBefore is { Any: true } && !report.DryRun && report.BytesMoved > 0)
+            {
+                var after = Demo
+                    ? shadowsBefore with { UsedBytes = shadowsBefore.UsedBytes + report.BytesMoved * 4 / 5 }
+                    : await Task.Run(() => ShadowCopies.Query(Info.Root));
+                if (after != null)
+                {
+                    Shadows = after;
+                    if (after.GrowthSince(shadowsBefore) is { } grown)
+                    {
+                        report.Notes.Add(grown);
+                        ResultText += " · " + grown;
+                    }
+                }
+            }
             ResultTone = report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Ok;
             State = report.Cancelled ? DriveState.Idle : DriveState.Done;
             RunHistory.Add(new HistoryEntry
