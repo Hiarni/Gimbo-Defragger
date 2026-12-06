@@ -52,6 +52,9 @@ public sealed record PendingRun
     public DateTime Started { get; init; }
     /// <summary>Für <see cref="Engine.JobKind.Files"/>: die gewählten Dateien und Ordner.</summary>
     public List<string>? Paths { get; init; }
+
+    /// <summary>Größe des Laufwerks beim Start (0 = unbekannt, ältere Einträge): erkennt ein anderes Laufwerk mit demselben Buchstaben.</summary>
+    public long TotalBytes { get; init; }
 }
 
 public sealed class AppSettings

@@ -245,7 +245,7 @@ public sealed partial class MainViewModel
     /// </summary>
     public int AfterThisRunIndex
     {
-        get => (int)(AfterThisRun ?? Settings.After);
+        get => (int)(AfterThisRun ?? AfterDefault);
         set => AfterThisRun = (AfterRunAction)Math.Clamp(value, 0, 4);
     }
 

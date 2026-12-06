@@ -564,8 +564,8 @@ public partial class App
         // nur wenn dieser Durchgang wirklich etwas erledigt hat (nicht nach Stopp oder „nichts zu tun“)
         if (_vm.Demo || outcome.Completed == 0 || outcome.Stopped) action = AfterRunAction.Nothing;
         bool power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
-        // Leerlauf-Automatik schaltet den PC nie aus, Prüfen und TRIM nur, wenn es für diesen Durchgang ausdrücklich gewählt ist
-        if (power && (outcome.IdleOnly || (outcome.LightOnly && outcome.AfterThisRun == null))) action = AfterRunAction.Nothing;
+        // Leerlauf-Automatik, Prüfen und TRIM schalten den PC nur aus, wenn es für diesen Durchgang ausdrücklich gewählt ist
+        if (power && (outcome.IdleOnly || outcome.LightOnly) && outcome.AfterThisRun == null) action = AfterRunAction.Nothing;
         else if (power && PcInUse(outcome.Started) is { } why)
         {
             ShowNotice(new Notice(NoticeKind.Warning, action switch

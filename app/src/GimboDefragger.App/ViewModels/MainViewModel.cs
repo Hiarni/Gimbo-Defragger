@@ -1174,7 +1174,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (AnyRunning) return;
         if (!CanWork)
         {
-            if (unattended) BatchFinished?.Invoke(new BatchOutcome(true, 0));
+            if (unattended) FinishEmpty(new BatchOutcome(true, 0));
             return;
         }
         if (reason == "schedule" && !Demo)
@@ -1186,7 +1186,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 StatusLine = L.T("Zeitplan: heute kein Termin, Aufgabe wird geprüft", "Schedule: no run due today, checking the task");
                 await VerifyScheduleAsync();
-                BatchFinished?.Invoke(new BatchOutcome(true, 0));
+                FinishEmpty(new BatchOutcome(true, 0));
                 return;
             }
             Settings.LastScheduledRun = now;
@@ -1218,7 +1218,7 @@ public sealed partial class MainViewModel : ObservableObject
             Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Keine Pflege möglich", "No maintenance possible"),
                 L.T("Keines der gewählten Laufwerke ist verfügbar (nicht angeschlossen oder beschäftigt).",
                     "None of the selected drives is available (not connected or busy).")));
-            BatchFinished?.Invoke(new BatchOutcome(automatic, 0, IdleOnly: idle));
+            FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
             return;
         }
         // Analyse vorab; „Stoppen“ wirkt hier spätestens nach dem laufenden Laufwerk, danach startet nichts mehr
@@ -1249,7 +1249,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (stopped)
         {
             StatusLine = L.T("Gestoppt", "Stopped");
-            BatchFinished?.Invoke(new BatchOutcome(automatic, 0, Stopped: true, IdleOnly: idle));
+            FinishEmpty(new BatchOutcome(automatic, 0, Stopped: true, IdleOnly: idle));
             return;
         }
         var jobs = new List<(DriveViewModel, JobKind)>();
@@ -1270,10 +1270,10 @@ public sealed partial class MainViewModel : ObservableObject
                     string.Join("\n", unread.Select(d => $"{d.Name}: {(d.ResultText.Length > 0 ? d.ResultText : L.T("nicht eingelesen", "not read"))}")))
                 : new Notice(NoticeKind.Done, L.T("Alles in Ordnung", "All fine"),
                     L.T($"{list.Count} {(list.Count == 1 ? "Laufwerk" : "Laufwerke")} geprüft, keine Pflege nötig.", $"{list.Count} {(list.Count == 1 ? "drive" : "drives")} checked, no maintenance needed.")));
-            BatchFinished?.Invoke(new BatchOutcome(automatic, 0, IdleOnly: idle));
+            FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
             return;
         }
-        if (!await StartBatchAsync(jobs, automatic, idle: idle)) BatchFinished?.Invoke(new BatchOutcome(automatic, 0, IdleOnly: idle));
+        if (!await StartBatchAsync(jobs, automatic, idle: idle)) FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
     }
 
     /// <summary>
@@ -1331,6 +1331,8 @@ public sealed partial class MainViewModel : ObservableObject
             _batchResumedOnly &= resumed;
         }
         _batchLightOnly &= jobs.All(j => j.Job is JobKind.Files or JobKind.Check or JobKind.Retrim);
+        // die Leiste „Danach:“ zeigt für diesen Durchgang, was wirklich passiert
+        OnPropertyChanged(nameof(AfterThisRunIndex));
         _outstanding += jobs.Count;
         _batchTotal += jobs.Count;
         if (automatic) foreach (var (d, _) in jobs) _autoJobs.Add(d);
@@ -1338,7 +1340,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var (d, job) in jobs)
         {
             if (job is JobKind.Check or JobKind.Analyze || Demo) continue;
-            var p = new PendingRun { Drive = d.Letter, Job = job, Automatic = automatic, Started = DateTime.Now, Paths = paths?.GetValueOrDefault(d) };
+            var p = new PendingRun { Drive = d.Letter, Job = job, Automatic = automatic, Started = DateTime.Now, Paths = paths?.GetValueOrDefault(d), TotalBytes = d.Info.TotalBytes };
             Settings.Pending.RemoveAll(x => x.Drive == d.Letter);
             Settings.Pending.Add(p);
             pending[d] = p;
@@ -1606,6 +1608,14 @@ public sealed partial class MainViewModel : ObservableObject
         get => _afterThisRun;
         set
         {
+            // ohne laufenden Durchgang gibt es nichts, wofür die Wahl gelten könnte: dann ist es die Einstellung (sonst bliebe
+            // sie hängen und griffe Tage später bei einem ganz anderen Durchgang)
+            if (value is { } v && !AnyRunning)
+            {
+                _afterThisRun = null;
+                AfterRunIndex = (int)v;
+                return;
+            }
             if (_afterThisRun == value) return;
             _afterThisRun = value;
             OnPropertyChanged();
@@ -1614,6 +1624,17 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private AfterRunAction? _afterThisRun;
+
+    /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (Prüfen/TRIM, Leerlauf, Fortsetzen: nichts).</summary>
+    private AfterRunAction AfterDefault =>
+        _outstanding > 0 && (_batchLightOnly || _batchIdleOnly || _batchResumedOnly) ? AfterRunAction.Nothing : Settings.After;
+
+    /// <summary>Ein Durchgang endet, ohne dass etwas startete: Ergebnis melden und eine Wahl für ihn vergessen.</summary>
+    private void FinishEmpty(BatchOutcome outcome)
+    {
+        if (_outstanding == 0 && _preparing == 0) AfterThisRun = null;
+        BatchFinished?.Invoke(outcome);
+    }
 
     private void FinishBatch()
     {
@@ -1651,13 +1672,15 @@ public sealed partial class MainViewModel : ObservableObject
         // keine Danach-Aktion (Herunterfahren usw.), wenn der Nutzer gestoppt hat oder etwas abgebrochen wurde, wenn nur die
         // Leerlauf-Automatik lief (der Nutzer sitzt evtl. noch davor), nur einzelne Dateien (Explorer, Ziehen) dran waren
         // oder nur fortgesetzte Läufe (sie können zu beliebiger Zeit weitergehen, etwa beim Wiedereinstecken einer Platte).
-        // Nur Prüfen oder TRIM: nur, wenn die Danach-Aktion ausdrücklich für diesen Durchgang gewählt wurde.
+        // Prüfen, TRIM, Leerlauf und Fortsetzen: nur, wenn die Danach-Aktion ausdrücklich für diesen Durchgang gewählt wurde
+        // (dann sitzt jemand davor und will es so).
         var after = AfterThisRun;
         bool stopped = _userStopped || cancelled > 0;
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
-        bool noAfter = stopped || _batchIdleOnly || _batchResumedOnly || filesOnly || (_batchLightOnly && after == null);
+        bool noAfter = stopped || filesOnly || ((_batchIdleOnly || _batchResumedOnly || _batchLightOnly) && after == null);
         int completed = noAfter ? 0 : done.Count;
         AfterThisRun = null;
+        OnPropertyChanged(nameof(AfterThisRunIndex));
         _userStopped = false;
         BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, _batchStarted, after));
     }
