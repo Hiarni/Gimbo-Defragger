@@ -136,10 +136,11 @@ public class Audit_model_volumesTests
     public void Move_errors_are_mapped_like_windows()
     {
         const int denied = 5, other = 1117;
-        Assert.Equal(MoveResult.TargetBusy, WindowsVolume.MapMoveError(denied, true, () => throw new InvalidOperationException()));
+        // ohne Belegungs-Abfrage bzw. bei frei gemeldetem Ziel bleibt der Grund offen: die Engine entscheidet (frisch frei oder gesperrt)
+        Assert.Equal(MoveResult.Refused, WindowsVolume.MapMoveError(denied, true, () => throw new InvalidOperationException()));
         Assert.Equal(MoveResult.Failed, WindowsVolume.MapMoveError(other, true, () => true));
         Assert.Equal(MoveResult.TargetBusy, WindowsVolume.MapMoveError(denied, false, () => false));
-        Assert.Equal(MoveResult.Locked, WindowsVolume.MapMoveError(denied, false, () => true));
+        Assert.Equal(MoveResult.Refused, WindowsVolume.MapMoveError(denied, false, () => true));
         Assert.Equal(MoveResult.Failed, WindowsVolume.MapMoveError(other, false, () => true));
     }
 
@@ -171,9 +172,11 @@ public class Audit_model_volumesTests
         Assert.Equal(MoveResult.Ok, vol.Move(a, 0, 5000, 10));
         Assert.Equal(MoveResult.TargetBusy, vol.Move(b, 0, 1000, 10));
         vol.WindowsErrors = true;
-        // Ziel laut Belegung frei, NTFS verweigert trotzdem: so sieht es beim echten Laufwerk aus
+        // Ziel laut Belegung frei, NTFS verweigert trotzdem: so sieht es beim echten Laufwerk aus. Kein „gesperrt“: die Engine
+        // wartet, weil sie das Ziel selbst frei gemacht hat (Audit_followupTests), und nach dem Prüfpunkt klappt es
         Assert.True(vol.IsFreeNow(1000, 10));
-        Assert.Equal(MoveResult.Locked, vol.Move(b, 0, 1000, 10));
+        Assert.Equal(MoveResult.Refused, vol.Move(b, 0, 1000, 10));
+        Assert.Equal(MoveResult.Ok, vol.Move(b, 0, 1000, 10));
     }
 
     [Fact]

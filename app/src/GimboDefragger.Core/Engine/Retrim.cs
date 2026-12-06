@@ -38,7 +38,6 @@ public static partial class Retrim
 
     private static async Task<(bool Ok, string Output)> DefragAsync(string letter, string args, IProgress<double>? progress, CancellationToken ct)
     {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var psi = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "defrag.exe"),
@@ -47,7 +46,9 @@ public static partial class Retrim
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
+            // Codepage des Systems, nicht der App-Kultur: sonst falsche Zeichen in Fehlertexten auf z. B. polnischem Windows
+            StandardOutputEncoding = Automation.ConsoleTool.Oem,
+            StandardErrorEncoding = Automation.ConsoleTool.Oem,
         };
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();

@@ -45,7 +45,7 @@ public static class Classifier
         foreach (var f in model.Files)
         {
             if ((f.Flags & (FileFlags.Mft | FileFlags.Metafile)) != 0) continue;
-            if (!f.IsDirectory && f.Size >= large) f.Flags |= FileFlags.Large;
+            SetLarge(model, f, large);
             if (boot != null || patterns.Count > 0 || fast.Count > 0)
             {
                 string path = PathOf(model, f, dirs);
@@ -56,6 +56,27 @@ public static class Classifier
                     if (p.IsMatch(path)) { f.Flags |= FileFlags.Fast; break; }
             }
         }
+    }
+
+    /// <summary>
+    /// Nur das Kennzeichen „groß“ neu setzen, etwa nachdem die Grenze in den Einstellungen geändert wurde (ohne neue Analyse).
+    /// Wird die Grenze heraufgesetzt, verlieren kleinere Dateien das Kennzeichen wieder.
+    /// </summary>
+    public static void ApplyLarge(VolumeModel model, AppSettings settings)
+    {
+        long large = Math.Max(1, settings.LargeFileMb) * 1024L * 1024;
+        lock (model.Sync)
+            foreach (var f in model.Files)
+                if ((f.Flags & (FileFlags.Mft | FileFlags.Metafile)) == 0) SetLarge(model, f, large);
+    }
+
+    /// <summary>Kennzeichen „groß“ setzen oder entfernen; über das Modell, damit eine schon gebaute Karte die Farbe nachzieht.</summary>
+    private static void SetLarge(VolumeModel model, FileItem f, long large)
+    {
+        bool want = !f.IsDirectory && f.Size >= large;
+        if (want == ((f.Flags & FileFlags.Large) != 0)) return;
+        if (want) model.SetFlags(f, FileFlags.Large);
+        else model.SetFlags(f, FileFlags.None, FileFlags.Large);
     }
 
     /// <summary>Ordner wie "D:\Spiele" gehört zu Laufwerk "D:".</summary>

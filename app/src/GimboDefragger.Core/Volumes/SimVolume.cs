@@ -52,6 +52,15 @@ public sealed class SimVolume : IVolume
     /// </summary>
     public bool WindowsErrors { get; set; }
 
+    /// <summary>
+    /// Tests: wie ein Laufwerk mit Xbox-Spielefilter. Die Belegung meldet alles frei, abgelehnt wird erst beim Verschieben, und
+    /// dann ohne Grund (<see cref="MoveResult.Refused"/>): belegtes Ziel, frisch freigegebenes Ziel und gesperrte Datei sehen gleich aus.
+    /// </summary>
+    public bool BitmapBlocked { get; set; }
+
+    /// <summary>Ablehnung wie bei NTFS (ERROR_ACCESS_DENIED), zugeordnet wie beim echten Laufwerk.</summary>
+    private MoveResult Denied(long lcn, long count) => WindowsVolume.MapMoveError(Native.ERROR_ACCESS_DENIED, BitmapBlocked, () => _bitmap.IsFree(lcn, count));
+
     private void ThrowIfGone()
     {
         if (Gone) throw new VolumeLostException();
@@ -123,12 +132,14 @@ public sealed class SimVolume : IVolume
     public bool IsFreeNow(long lcn, long count)
     {
         ThrowIfGone();
+        if (BitmapBlocked) return true;
         lock (_sync) return _bitmap.IsFree(lcn, count);
     }
 
     public List<LcnRange>? UsedIn(long lcn, long count)
     {
         ThrowIfGone();
+        if (BitmapBlocked) return null;
         lock (_sync)
         {
             if (lcn < 0 || count <= 0 || lcn + count > _bitmap.Length) return null;
@@ -189,14 +200,16 @@ public sealed class SimVolume : IVolume
             }
             if (!_files.TryGetValue(file.Id, out var f)) return MoveResult.Gone;
             bool isMft = (f.Template.Flags & FileFlags.Mft) != 0;
-            if (f.Locked || (f.Template.Flags & FileFlags.Metafile) != 0 || (isMft && (!AllowMftMove || vcn == 0))) return MoveResult.Locked;
+            // gesperrte Datei: im Windows-Modus verweigert NTFS wie bei EFS ohne Zugriff (der Grund steht nicht im Fehler)
+            if (f.Locked) return WindowsErrors || BitmapBlocked ? Denied(lcn, count) : MoveResult.Locked;
+            if ((f.Template.Flags & FileFlags.Metafile) != 0 || (isMft && (!AllowMftMove || vcn == 0))) return MoveResult.Locked;
             if (lcn < 0 || lcn + count > _bitmap.Length) return MoveResult.Failed;
             var zone = MftZone;
-            if (!isMft && zone.Length > 0 && zone.Overlaps(lcn, count)) return MoveResult.TargetBusy;
-            if (!_bitmap.IsFree(lcn, count)) return MoveResult.TargetBusy;
+            if (!isMft && zone.Length > 0 && zone.Overlaps(lcn, count)) return BitmapBlocked ? MoveResult.Refused : MoveResult.TargetBusy;
+            if (!_bitmap.IsFree(lcn, count)) return BitmapBlocked ? MoveResult.Refused : MoveResult.TargetBusy;
             foreach (var p in _pendingFree)
                 if (p.Overlaps(lcn, count))
-                    return WindowsErrors ? WindowsVolume.MapMoveError(Native.ERROR_ACCESS_DENIED, false, () => _bitmap.IsFree(lcn, count)) : MoveResult.TargetBusy;
+                    return WindowsErrors || BitmapBlocked ? Denied(lcn, count) : MoveResult.TargetBusy;
             var remapped = Extents.Remap(f.Extents, vcn, count, lcn);
             if (remapped == null) return MoveResult.Failed;
 

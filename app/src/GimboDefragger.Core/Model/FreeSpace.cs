@@ -242,6 +242,59 @@ public sealed class FreeSpace
         return start >= minLcn ? start : -1;
     }
 
+    /// <summary>
+    /// Höchste Position ≥ <paramref name="minLcn"/>, an der <paramref name="need"/> Cluster frei sind und die bis
+    /// <paramref name="maxEnd"/> endet; -1 wenn keine. Eine Lücke, die über die Grenze reicht, zählt mit ihrem Teil davor.
+    /// </summary>
+    public long LastFit(long need, long minLcn, long maxEnd)
+    {
+        if (need <= 0 || maxEnd - need < minLcn) return -1;
+        return RightmostFit(_root, need, minLcn, maxEnd);
+    }
+
+    /// <summary>
+    /// Von hinten nach vorn: Teilbäume ohne ausreichend große Lücke und Lücken ab maxEnd werden übersprungen, links von einer
+    /// Lücke, die schon vor minLcn beginnt, kann nichts mehr passen.
+    /// </summary>
+    private static long RightmostFit(Node? t, long need, long minLcn, long maxEnd)
+    {
+        while (t != null && t.Max >= need)
+        {
+            if (t.Start >= maxEnd) { t = t.L; continue; } // diese Lücke und alles rechts davon liegt hinter der Grenze
+            long r = RightmostFit(t.R, need, minLcn, maxEnd);
+            if (r >= 0) return r;
+            long s = Math.Min(t.End, maxEnd) - need;
+            if (s >= t.Start && s >= minLcn) return s;
+            if (t.Start <= minLcn) return -1; // alles weiter links endet vor minLcn + need
+            t = t.L;
+        }
+        return -1;
+    }
+
+    /// <summary>Die <paramref name="k"/> größten Lücken (größte zuerst), ohne alle Lücken zu kopieren.</summary>
+    public List<LcnRange> LargestGaps(int k)
+    {
+        var res = new List<LcnRange>();
+        if (k <= 0 || _root == null) return res;
+        // kleinster Heap der bisher größten k: Teilbäume, deren größte Lücke nicht größer ist als die kleinste davon, fallen weg
+        var heap = new PriorityQueue<LcnRange, long>(k + 1);
+        var stack = new Stack<Node>();
+        stack.Push(_root);
+        while (stack.Count > 0)
+        {
+            var t = stack.Pop();
+            long low = heap.Count == k && heap.TryPeek(out _, out long p) ? p : -1;
+            if (t.Max <= low) continue;
+            if (heap.Count < k) heap.Enqueue(new LcnRange(t.Start, t.Len), t.Len);
+            else if (t.Len > low) heap.EnqueueDequeue(new LcnRange(t.Start, t.Len), t.Len);
+            if (t.L != null) stack.Push(t.L);
+            if (t.R != null) stack.Push(t.R);
+        }
+        while (heap.TryDequeue(out var g, out _)) res.Add(g);
+        res.Reverse();
+        return res;
+    }
+
     /// <summary>Die Lücke, die lcn enthält oder als nächste danach beginnt.</summary>
     public LcnRange? GapAtOrAfter(long lcn)
     {

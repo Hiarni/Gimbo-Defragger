@@ -48,15 +48,15 @@ public static class FragHistory
             if (!File.Exists(FilePath)) return;
             var all = LoadAll(out bool damaged);
             if (damaged) return; // nichts Lesbares: nichts anfassen
-            if (Trim(all, days)) Write(all);
+            if (Trim(all, days)) Write(all, dropOld: true);
         }
     }
 
-    private static void Write(Dictionary<string, List<FragPoint>> all)
+    private static void Write(Dictionary<string, List<FragPoint>> all, bool dropOld = false)
     {
         try
         {
-            SafeFile.Write(FilePath, JsonSerializer.Serialize(all, Json));
+            SafeFile.Write(FilePath, JsonSerializer.Serialize(all, Json), dropOld);
         }
         catch
         {
@@ -90,8 +90,8 @@ public static class FragHistory
             if (damaged) SafeFile.KeepDamaged(FilePath);
             if (!all.TryGetValue(key, out var list)) all[key] = list = new();
             Append(list, p);
-            Trim(all, KeepDays?.Invoke() ?? 0);
-            Write(all);
+            bool expired = Trim(all, KeepDays?.Invoke() ?? 0);
+            Write(all, dropOld: expired);
         }
     }
 

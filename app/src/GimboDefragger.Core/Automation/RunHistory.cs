@@ -78,8 +78,8 @@ public static class RunHistory
             list.Insert(0, JsonSerializer.SerializeToElement(e, Json));
             if (list.Count > 500) list.RemoveRange(500, list.Count - 500);
             int days = KeepDays?.Invoke() ?? 0;
-            list.RemoveAll(x => Expired(TimeOf(x), days));
-            Write(list);
+            bool expired = list.RemoveAll(x => Expired(TimeOf(x), days)) > 0;
+            Write(list, dropOld: expired);
         }
     }
 
@@ -94,16 +94,16 @@ public static class RunHistory
             var list = LoadRaw(out bool damaged);
             if (damaged) return 0; // nichts Lesbares: nichts anfassen
             int removed = list.RemoveAll(x => Expired(TimeOf(x), days));
-            if (removed > 0) Write(list);
+            if (removed > 0) Write(list, dropOld: true);
             return removed;
         }
     }
 
-    private static void Write(List<JsonElement> list)
+    private static void Write(List<JsonElement> list, bool dropOld = false)
     {
         try
         {
-            SafeFile.Write(FilePath, JsonSerializer.Serialize(list, Json));
+            SafeFile.Write(FilePath, JsonSerializer.Serialize(list, Json), dropOld);
         }
         catch
         {
