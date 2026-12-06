@@ -20,19 +20,25 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
         {
             Phase = phase,
             Stage = running.Count == 1 ? running[0].Phase.Split("  (")[0] : L.T("Pflege", "Maintenance"),
-            AutoPaused = paused && vm.StatusLine.Contains(L.T("PC", "PC")),
+            // nur der genaue Pausentext der Automatik zählt (nicht „PC frei: geht weiter“ von einer früheren Pause)
+            AutoPaused = paused && vm.StatusLine == L.T("Pausiert: PC wird benutzt", "Paused: PC in use"),
+            BatteryPaused = paused && vm.StatusLine == L.T("Akkubetrieb: pausiert", "On battery: paused"),
             Profile = running.Count == 0 ? L.T($"{vm.Drives.Count(d => d.Supported)} Laufwerke", $"{vm.Drives.Count(d => d.Supported)} drives") : "",
             ListPercent = vm.OverallProgress * 100,
             Done = Math.Max(0, total - running.Count),
             Total = total,
-            Slots = running.Select(d => new TraySlot($"{d.Name} · {(d.State == DriveState.Queued ? L.T("wartet", "queued") : d.Phase.Split("  (")[0])}",
-                d.Progress * 100, d.State == DriveState.Queued, 0, d.SpeedText, d.RemainingSeconds)).ToList(),
-            RemainingSeconds = running.Count == 0 ? null : running.Max(d => d.RemainingSeconds),
+            // Wartende Laufwerke haben noch nicht begonnen: keine Werte aus ihrem vorigen Lauf zeigen
+            Slots = running.Select(d => d.State == DriveState.Queued
+                ? new TraySlot($"{d.Name} · {L.T("wartet", "queued")}", 0, true, 0, "", 0)
+                : new TraySlot($"{d.Name} · {d.Phase.Split("  (")[0]}", d.Progress * 100, false, 0, d.SpeedText, d.RemainingSeconds)).ToList(),
+            RemainingSeconds = running.Count == 0 ? null : running.Max(d => d.State == DriveState.Queued ? 0 : d.RemainingSeconds),
             Status = vm.StatusLine,
             LastRun = last == null ? "" : $"{last.Time} · {last.Drive} · {last.Job}",
             Update = vm.UpdateAvailable ? vm.UpdateStatus : "",
             CanStart = vm.CanWork && running.Count == 0,
-            CanPause = running.Count > 0,
+            // dieselbe Entscheidung wie „Alle pausieren“ im Fenster (TRIM und Windows-Optimierung lassen sich nicht anhalten)
+            CanPause = vm.CanPauseAll,
+            PauseIsResume = vm.PauseAllSymbol == Wpf.Ui.Controls.SymbolRegular.Play24,
             CanStop = running.Count > 0,
             CanCancel = running.Count > 0,
             PauseOnUse = vm.Settings.PauseWhenUserActive,

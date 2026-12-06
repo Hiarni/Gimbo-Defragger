@@ -36,12 +36,16 @@ internal static class TrayMenu
         menu.Items.Add(open);
         if (!s.Active)
         {
-            menu.Items.Add(Item(L.T("Alle Laufwerke pflegen", "Maintain all drives"), SymbolRegular.Flash24, host.Start, s.CanStart));
+            // wie „Jetzt automatisch pflegen“ im Fenster: nur die Laufwerke der Automatik und nur, was nötig ist
+            var start = Item(L.T("Jetzt automatisch pflegen", "Maintain automatically now"), SymbolRegular.Flash24, host.Start, s.CanStart);
+            start.ToolTip = L.T("Was nötig ist: HDDs optimieren, SSDs TRIM, nur auf den gewählten Laufwerken", "What is needed: optimize HDDs, TRIM SSDs, on the chosen drives only");
+            menu.Items.Add(start);
         }
         else
         {
-            menu.Items.Add(Item(s.Phase == TrayPhase.Paused ? L.T("Fortsetzen", "Resume") : "Pause",
-                s.Phase == TrayPhase.Paused ? SymbolRegular.Play24 : SymbolRegular.Pause24, host.PauseResume, s.CanPause));
+            // Text und Symbol nach derselben Regel wie die Wirkung (PauseAll), nicht nach der Phase der Karte
+            menu.Items.Add(Item(s.PauseIsResume ? L.T("Fortsetzen", "Resume") : "Pause",
+                s.PauseIsResume ? SymbolRegular.Play24 : SymbolRegular.Pause24, host.PauseResume, s.CanPause));
             var cancel = Item(L.T("Alle stoppen", "Stop all"), SymbolRegular.Stop24, host.Cancel, s.CanCancel);
             if (s.CanCancel && cancel.Icon is SymbolIcon ci) ci.Foreground = ThemeColors.Err;
             menu.Items.Add(cancel);

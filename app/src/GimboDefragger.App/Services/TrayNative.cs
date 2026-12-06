@@ -62,6 +62,35 @@ public static partial class TrayNative
         }
     }
 
+    /// <summary>Arbeitsbereich (ohne Taskleiste) des Bildschirms, auf dem das Fenster liegt (sonst der nächste), in Pixeln; null, wenn Windows nichts meldet.</summary>
+    public static Rect? WorkAreaOf(IntPtr hwnd)
+    {
+        try
+        {
+            var mon = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+            if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref info) && info.rcWork.Width > 0 && info.rcWork.Height > 0) return info.rcWork;
+        }
+        catch
+        {
+        }
+        return null;
+    }
+
+    /// <summary>Größe kleiner Symbole (Infobereich) in Pixeln für die Skalierung des Fensters; 0, wenn unbekannt.</summary>
+    public static int SmallIconPx(IntPtr hwnd)
+    {
+        try
+        {
+            var dpi = hwnd == IntPtr.Zero ? 0u : GetDpiForWindow(hwnd);
+            return dpi > 0 ? GetSystemMetricsForDpi(49 /* SM_CXSMICON */, dpi) : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     public static Rect WindowRect(Window w)
     {
         var h = new WindowInteropHelper(w).Handle;
@@ -152,4 +181,10 @@ public static partial class TrayNative
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 }

@@ -45,6 +45,9 @@ public sealed record TrayState
     public TrayPhase Phase { get; init; }
     public string Stage { get; init; } = "";
     public bool AutoPaused { get; init; }
+
+    /// <summary>Wegen Akkubetrieb pausiert: geht am Netz von selbst weiter (hat Vorrang vor <see cref="AutoPaused"/>).</summary>
+    public bool BatteryPaused { get; init; }
     public string Profile { get; init; } = "";
     public double ListPercent { get; init; }
     public int Done { get; init; }
@@ -63,6 +66,9 @@ public sealed record TrayState
     // Menü
     public bool CanStart { get; init; }
     public bool CanPause { get; init; }
+
+    /// <summary>Der Menüpunkt setzt fort statt zu pausieren (wie „Alle fortsetzen“ im Fenster).</summary>
+    public bool PauseIsResume { get; init; }
     public bool CanStop { get; init; }
     public bool CanCancel { get; init; }
     public bool PauseOnUse { get; init; }
@@ -76,7 +82,8 @@ public sealed record TrayState
     /// <summary>Kopf-Abzeichen: „Kodieren · NVIDIA“, „Pausiert“, „Bereit“.</summary>
     public string PhaseText => Phase switch
     {
-        TrayPhase.Paused => AutoPaused ? L.T("Pausiert · PC in Benutzung", "Paused · PC in use") : L.T("Pausiert", "Paused"),
+        TrayPhase.Paused => BatteryPaused ? L.T("Pausiert · Akkubetrieb", "Paused · on battery")
+            : AutoPaused ? L.T("Pausiert · PC in Benutzung", "Paused · PC in use") : L.T("Pausiert", "Paused"),
         TrayPhase.Starting => L.T("Startet", "Starting"),
         TrayPhase.Waiting => L.T("Wartet", "Waiting"),
         TrayPhase.Running => (Stage.Length > 0 ? Stage : L.T("Läuft", "Running")) + (Profile.Length > 0 ? " · " + Profile : ""),

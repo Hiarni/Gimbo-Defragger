@@ -3,6 +3,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using GimboDefragger.App.Controls;
+using GimboDefragger.Core.Util;
 using Forms = System.Windows.Forms;
 
 namespace GimboDefragger.App.Services;
@@ -19,7 +20,9 @@ public sealed class TrayIcon : IDisposable
 
     private readonly ITrayHost _host;
     private readonly Notifier _notices;
-    private readonly System.Drawing.Icon _iconImage;
+    private System.Drawing.Icon _iconImage;
+    private int _iconPx;
+    private readonly DispatcherTimer _iconCheck;
     private readonly ShellIcon _shell;
     private readonly DispatcherTimer _click;
     private readonly DispatcherTimer _watch;
@@ -39,10 +42,17 @@ public sealed class TrayIcon : IDisposable
     {
         _host = host;
         _notices = notices;
-        _iconImage = LoadIcon();
+        _iconPx = Forms.SystemInformation.SmallIconSize.Width;
+        _iconImage = LoadIcon(_iconPx);
         _shell = new ShellIcon(_iconImage.Handle, App.Title, text => LogSink?.Invoke(text));
         _shell.Message += OnMessage;
         _shell.AddedChanged += _ => RaiseAvailable();
+        // Skalierung geändert (ohne Abmelden): Symbol in passender Größe neu laden, sonst bleibt es unscharf.
+        // Nicht direkt in der Meldung, sondern kurz danach und gesammelt (Windows schickt oft mehrere hintereinander).
+        _iconCheck = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _iconCheck.Tick += (_, _) => { _iconCheck.Stop(); UpdateIconSize(); };
+        _shell.IconSizeMayHaveChanged += () => { _iconCheck.Stop(); _iconCheck.Start(); };
+        UpdateIconSize(); // die Größe beim Start kann schon von der beim Anmelden abweichen
         // Ein einfacher Klick zählt erst, wenn kein Doppelklick mehr kommen kann (sonst blitzt die Karte vor dem Fenster auf)
         _click = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(Forms.SystemInformation.DoubleClickTime, 200, 900)) };
         _click.Tick += (_, _) => { _click.Stop(); ToggleCard(); };
@@ -88,11 +98,27 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Lage des Symbols in Bildschirmpixeln (für Hinweisfenster), null wenn nicht sichtbar.</summary>
     public TrayNative.Rect? Bounds() => _visible ? _shell.Bounds() : null;
 
-    private static System.Drawing.Icon LoadIcon()
+    private static System.Drawing.Icon LoadIcon(int px)
     {
         var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/GimboDefragger-tray.ico"));
         using var s = info!.Stream;
-        return new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);
+        return new System.Drawing.Icon(s, new System.Drawing.Size(px, px));
+    }
+
+    /// <summary>Symbol in der Größe laden, die Windows für die aktuelle Skalierung erwartet (nur wenn sie sich geändert hat).</summary>
+    private void UpdateIconSize()
+    {
+        if (_disposed) return;
+        int px = TrayNative.SmallIconPx(_shell.Handle);
+        if (px <= 0 || px == _iconPx) return;
+        System.Drawing.Icon fresh;
+        try { fresh = LoadIcon(px); }
+        catch (Exception ex) { LogSink?.Invoke("Symbol im Infobereich: " + ex.Message); return; }
+        var old = _iconImage;
+        _iconImage = fresh;
+        _iconPx = px;
+        _shell.SetIcon(fresh.Handle);
+        old.Dispose(); // erst nach dem Umstellen, damit der Explorer nie ein freigegebenes Bild bekommt
     }
 
     private void OnMessage(int msg, int x, int y)
@@ -236,7 +262,15 @@ public sealed class TrayIcon : IDisposable
         try
         {
             var s = _host.State();
-            _shell.Tip = App.Title + " – " + s.PhaseText;
+            var tip = App.Title + " – " + s.PhaseText;
+            // Fortschritt auch ohne Karte (Sprachausgabe, Darüberfahren), bei mehreren Laufwerken mit ihrer Zahl
+            if (s.Phase is TrayPhase.Running or TrayPhase.Paused)
+            {
+                var p = double.IsNaN(s.ListPercent) ? 0 : Math.Clamp(s.ListPercent, 0, 100);
+                tip += " · " + Math.Floor(p).ToString("0", L.Culture) + " %";
+                if (s.Slots.Count > 1) tip += " · " + L.T($"{s.Slots.Count} Laufwerke", $"{s.Slots.Count} drives");
+            }
+            _shell.Tip = tip;
         }
         catch
         {
@@ -265,6 +299,7 @@ public sealed class TrayIcon : IDisposable
         _click.Stop();
         _watch.Stop();
         _tip.Stop();
+        _iconCheck.Stop();
         HideCard();
         if (_menu is { IsOpen: true } m) m.IsOpen = false;
         _shell.Dispose();
