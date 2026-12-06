@@ -76,14 +76,29 @@ public static partial class AppUpdate
     /// <summary>Alle Releases (auch Vorabversionen wie Alpha/Beta): solange das Programm selbst eine Vorabversion ist, sollen Updates ankommen.</summary>
     public static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repo}/releases?per_page=15");
 
+    /// <summary>So lange darf die Update-Suche dauern; der Client selbst wartet für Downloads bis zu 15 Minuten.</summary>
+    public static TimeSpan CheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
     public static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default, bool includePrerelease = true)
     {
-        using var resp = await http.GetAsync(includePrerelease ? ReleasesUrl : LatestUrl, ct).ConfigureAwait(false);
-        if (resp.StatusCode == HttpStatusCode.NotFound)
-            throw new InvalidOperationException(L.T("Auf GitHub ist keine Version abrufbar (Seite nicht öffentlich oder noch kein Release).",
-                                                    "No version can be fetched from GitHub (page not public or no release yet)."));
-        resp.EnsureSuccessStatusCode();
-        string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(CheckTimeout);
+        string json;
+        try
+        {
+            using var resp = await http.GetAsync(includePrerelease ? ReleasesUrl : LatestUrl, limit.Token).ConfigureAwait(false);
+            if (resp.StatusCode == HttpStatusCode.NotFound)
+                throw new InvalidOperationException(L.T("Auf GitHub ist keine Version abrufbar (Seite nicht öffentlich oder noch kein Release).",
+                                                        "No version can be fetched from GitHub (page not public or no release yet)."));
+            if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+                throw new InvalidOperationException(RateLimitText(ResetTime(resp)));
+            resp.EnsureSuccessStatusCode();
+            json = await resp.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException(TimeoutText);
+        }
         if (!includePrerelease) return ParseGitHub(json);
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
@@ -93,6 +108,40 @@ public static partial class AppUpdate
             .OrderByDescending(r => r!.Version)
             .ThenByDescending(r => r!.Stage)
             .FirstOrDefault();
+    }
+
+    private static string TimeoutText => L.T("GitHub antwortet nicht (Zeitüberschreitung).", "GitHub does not respond (timeout).");
+
+    /// <summary>Ab wann GitHub wieder Anfragen annimmt (Kopfzeile X-RateLimit-Reset, Unix-Zeit), in Ortszeit.</summary>
+    private static DateTime? ResetTime(HttpResponseMessage resp)
+    {
+        if (resp.Headers.TryGetValues("X-RateLimit-Reset", out var values)
+            && long.TryParse(values.FirstOrDefault(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var unix)
+            && unix > 0 && unix < 253402300799)
+            return DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime;
+        return null;
+    }
+
+    private static string RateLimitText(DateTime? reset) => reset is { } r
+        ? L.T($"GitHub-Abfragegrenze erreicht, bitte ab {r.ToString("HH:mm", L.Culture)} Uhr erneut versuchen.",
+              $"GitHub request limit reached, please try again after {r.ToString("HH:mm", L.Culture)}.")
+        : L.T("GitHub-Abfragegrenze erreicht, bitte in einer Stunde erneut versuchen.",
+              "GitHub request limit reached, please try again in an hour.");
+
+    /// <summary>Verständliche, zweisprachige Meldung für Fehler bei Update-Suche und Download statt der englischen .NET-Texte.
+    /// ct: das Abbruch-Token des Aufrufers; ein Abbruch durch den Nutzer gilt nicht als Zeitüberschreitung.</summary>
+    public static string Describe(Exception ex, CancellationToken ct = default)
+    {
+        if (ex is AggregateException { InnerExceptions.Count: 1 } agg) ex = agg.InnerExceptions[0];
+        return ex switch
+        {
+            HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } => RateLimitText(null),
+            HttpRequestException { StatusCode: { } code } => L.T($"GitHub meldet Fehler {(int)code}.", $"GitHub reports error {(int)code}."),
+            HttpRequestException => L.T("Keine Verbindung zu GitHub. Bitte Internetverbindung prüfen.", "No connection to GitHub. Please check the internet connection."),
+            TimeoutException => TimeoutText,
+            OperationCanceledException when !ct.IsCancellationRequested => TimeoutText,
+            _ => ex.Message,
+        };
     }
 
     public static AppRelease? ParseGitHub(string json, bool allowPrerelease = false)
@@ -298,45 +347,7 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Macht <see cref="Swap"/> rückgängig: die neue Datei wird wieder zu .new, die alte (laufende) wieder zur EXE.
-    /// Scheitert der zweite Schritt, kommt die neue Datei zurück an den Platz der EXE, damit nie gar keine EXE dasteht;
-    /// die Ausnahme wird danach weitergereicht (Zustand dann wie nach <see cref="Swap"/>).</summary>
-    public static void Unswap(string exePath)
-    {
-        var old = exePath + ".old";
-        if (!File.Exists(old)) return;
-        var newExe = exePath + ".new";
-        DeleteFile(newExe);
-        File.Move(exePath, newExe);
-        try
-        {
-            MoveWithRetry(old, exePath);
-        }
-        catch
-        {
-            // Ohne diese Rücknahme fehlte die EXE, und nach dem Beenden startete nichts mehr.
-            try { MoveWithRetry(newExe, exePath); } catch { }
-            throw;
-        }
-        try { DeleteFile(newExe); } catch { }
-    }
-
-    private static void MoveWithRetry(string from, string to, int attempts = 4)
-    {
-        for (var i = 1; ; i++)
-        {
-            try
-            {
-                File.Move(from, to);
-                return;
-            }
-            catch (Exception ex) when (i < attempts && ex is IOException or UnauthorizedAccessException)
-            {
-                // Virenscanner oder Explorer halten die Datei oft nur kurz fest.
-                Thread.Sleep(150 * i);
-            }
-        }
-    }
+    // Kein Rückgängig für Swap: wird der Neustart danach abgelehnt, startet die neue Version eben beim nächsten Öffnen.
 
     public static void CleanupOld(string exePath)
     {

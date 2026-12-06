@@ -10,9 +10,24 @@ public static class Fmt
 
     public static string Time(double seconds)
     {
-        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0 || seconds > 359999) return "--:--:--";
+        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) return "--:--:--";
+        if (seconds >= 360000)
+        {
+            // ab 100 Stunden passt hh:mm:ss nicht mehr: Tage und Stunden (große HDDs am Anfang eines Laufs)
+            var t = TimeSpan.FromSeconds(Math.Min(seconds, TimeSpan.MaxValue.TotalSeconds / 2));
+            const char nb = ' ';
+            return L.T($"{(long)t.TotalDays}{nb}T{nb}{t.Hours}{nb}h", $"{(long)t.TotalDays}{nb}d{nb}{t.Hours}{nb}h");
+        }
         var s = (long)Math.Floor(seconds);
         return $"{s / 3600:00}:{s % 3600 / 60:00}:{s % 60:00}";
+    }
+
+    /// <summary>Voraussichtliches Ende kurz: am selben Tag „HH:mm“, innerhalb von 6 Tagen „ddd HH:mm“, sonst mit Datum.</summary>
+    public static string EndAt(DateTime now, DateTime end)
+    {
+        if (end.Date == now.Date) return end.ToString("HH:mm", L.Culture);
+        if (end > now && end.Date < now.Date.AddDays(6)) return end.ToString("ddd HH:mm", L.Culture);
+        return end.ToString(L.T("dd.MM. HH:mm", "MMM d, HH:mm"), L.Culture);
     }
 
     public static string Bytes(long bytes)

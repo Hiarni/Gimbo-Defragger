@@ -97,7 +97,18 @@ public static class CommandLine
             }
             if (action == CliAction.Run && job == JobKind.Files)
             {
-                paths.Add(a.Trim().Trim('"'));
+                var p = a.Trim().Trim('"');
+                if (p.Length == 0) continue;
+                // Relative Pfade („spiel.bin“, „.\Ordner“) gleich hier gegen den aktuellen Ordner auflösen:
+                // ein schon laufendes Gimbo hat einen anderen und fände sonst kein Laufwerk.
+                try
+                {
+                    paths.Add(Path.GetFullPath(p));
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
+                {
+                    error ??= L.T($"Ungültiger Pfad: {a}", $"Invalid path: {a}");
+                }
                 continue;
             }
             if (DriveOf(a) is { } d)
@@ -117,6 +128,17 @@ public static class CommandLine
             foreach (var p in paths)
                 if (DriveOf(p.Length >= 2 ? p[..2] : p) is { } pd && !drives.Contains(pd)) drives.Add(pd);
         return new CliCommand { Action = action, Job = job, Drives = drives, Paths = paths, AllDrives = all, Exit = exit, Error = error };
+    }
+
+    /// <summary>Argumente für die Übergabe an ein schon laufendes Gimbo. Bei --files die aufgelösten, absoluten Pfade statt der rohen
+    /// Angaben, denn der Empfänger würde relative Pfade gegen seinen eigenen aktuellen Ordner auflösen.</summary>
+    public static string[] ForwardArgs(CliCommand cmd, IReadOnlyList<string> args)
+    {
+        if (cmd.Action != CliAction.Run || cmd.Job != JobKind.Files) return args.ToArray();
+        var list = new List<string> { "--files" };
+        list.AddRange(cmd.Paths);
+        if (cmd.Exit) list.Add("--exit");
+        return list.ToArray();
     }
 
     public static string Help => L.T(
