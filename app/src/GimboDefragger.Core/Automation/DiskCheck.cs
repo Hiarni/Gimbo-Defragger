@@ -22,6 +22,21 @@ public static partial class DiskCheck
     [GeneratedRegex(@"(?:Stage|Phase|Stufe)\s+(\d)\s*:", RegexOptions.IgnoreCase)]
     private static partial Regex StageRx();
 
+    [GeneratedRegex(@"\b(?:Probleme|Fehler)\b[^.\n]{0,60}\b(?:gefunden|festgestellt)\b|\bfound\s+(?:problems|errors)\b|\b(?:problems|errors)\s+(?:were\s+)?found\b", RegexOptions.IgnoreCase)]
+    private static partial Regex FoundRx();
+
+    // „Führen Sie CHKDSK mit der Option /F aus …“ / „Run CHKDSK with the /F (fix) option …“
+    [GeneratedRegex(@"\bOption\s+[""„“]?/F\b|/F\s*\(", RegexOptions.IgnoreCase)]
+    private static partial Regex FixHintRx();
+
+    // Statistikzeilen am Ende („0 KB in fehlerhaften Sektoren.“)
+    [GeneratedRegex(@"^\d[\d.,\s]*(?:KB|Bytes|MB|GB)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StatRx();
+
+    // nur ganze Wörter: „fehlerhaften“ ist kein Befund
+    [GeneratedRegex(@"\b(?:Problem\w*|Fehler|errors?|corrupt\w*|beschädigt\w*|spotfix)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex BadWordRx();
+
     /// <summary>
     /// chkdsk ausführen. Ausgabe und Fehlerausgabe werden gleichzeitig gelesen: chkdsk schreibt den Fortschritt bei langsamen
     /// Laufwerken sehr oft, und ein voller, ungelesener Puffer hielte es sonst für immer an. Abbrechen kehrt sofort zurück,
@@ -33,8 +48,7 @@ public static partial class DiskCheck
     /// <summary>Der eigentliche Ablauf, auch für Tests mit einem anderen Programm.</summary>
     public static async Task<CheckResult> RunToolAsync(string exe, string arguments, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null, Action<Process>? started = null)
     {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var oem = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
+        var oem = ConsoleTool.Oem;
         var psi = new ProcessStartInfo
         {
             FileName = exe,
@@ -112,9 +126,13 @@ public static partial class DiskCheck
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(l => !TotalRx().IsMatch(l)).ToList();
         static bool Has(string s, params string[] words) => words.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase));
-        string? verdict = lines.LastOrDefault(l => Has(l, "Problem", "Fehler", "error", "corrupt", "beschädigt", "spotfix"));
+        // Begründung: bevorzugt die Zeile „Windows hat … gefunden“ / „Windows found …“, sonst die erste passende Zeile;
+        // nie die Statistik danach („0 KB in fehlerhaften Sektoren.“)
+        var candidates = lines.Where(l => !StatRx().IsMatch(l) && BadWordRx().IsMatch(l)).ToList();
+        string? verdict = candidates.FirstOrDefault(l => l.StartsWith("Windows ", StringComparison.OrdinalIgnoreCase)) ?? candidates.FirstOrDefault();
         bool noProblems = Has(text, "keine Probleme", "no problems", "keine Fehler", "found no");
-        bool found = Has(text, "Probleme gefunden", "Probleme festgestellt", "found problems", "found errors", "Fehler gefunden", "beschädigt", "corrupt", "spotfix");
+        // „Windows hat Probleme im Dateisystem gefunden.“: zwischen den Wörtern darf etwas stehen; dazu der Hinweis auf /F
+        bool found = FoundRx().IsMatch(text) || FixHintRx().IsMatch(text) || Has(text, "beschädigt", "corrupt", "spotfix");
         bool ok = noProblems || (code == 0 && !found);
         bool problems = !ok && found;
         string summary = ok

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Automation;
@@ -14,34 +15,13 @@ public sealed record ForeignDefragger(string Kind, string Name, string Display, 
 /// Windows-Werkzeuge rund ums Defragmentieren: geplante Laufwerksoptimierung von Windows und anderer Programme
 /// abschalten, Start-Layout neu erstellen lassen, MFT-Reserve einstellen.
 /// </summary>
-public static class SystemTools
+public static partial class SystemTools
 {
     /// <summary>Geplante Aufgabe hinter "Laufwerke optimieren" (defragmentiert HDDs, TRIM für SSDs).</summary>
     public const string WindowsDefragTask = @"\Microsoft\Windows\Defrag\ScheduledDefrag";
 
-    private static (int Code, string Output) Run(string exe, string args, int timeoutMs = 30000)
-    {
-        try
-        {
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe), args)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
-            };
-            using var p = Process.Start(psi)!;
-            string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-            p.WaitForExit(timeoutMs);
-            return (p.HasExited ? p.ExitCode : -1, o);
-        }
-        catch (Exception ex)
-        {
-            return (-1, ex.Message);
-        }
-    }
+    // beide Ausgaben gleichzeitig in der OEM-Codepage des Systems lesen; hängt ein Programm, wird es nach der Zeitgrenze beendet
+    private static (int Code, string Output) Run(string exe, string args, int timeoutMs = 30000) => ConsoleTool.Run(exe, args, timeoutMs);
 
     private static bool IsDisabledText(string status) =>
         status.Contains("Deaktiviert", StringComparison.OrdinalIgnoreCase) || status.Contains("Disabled", StringComparison.OrdinalIgnoreCase);
@@ -61,12 +41,44 @@ public static class SystemTools
         return code == 0 ? null : o.Trim();
     }
 
-    /// <summary>Dienst auf "manuell" bzw. "deaktiviert" stellen (und beim Abschalten anhalten).</summary>
-    public static string? SetService(string name, bool enabled)
+    /// <summary>
+    /// Dienst abschalten (deaktiviert und angehalten) bzw. wieder einschalten. startType: der Starttyp von vor dem Abschalten
+    /// (<see cref="ServiceStartType"/>: "auto", "delayed-auto" oder "demand"), ohne Angabe "demand" (manuell). Startet der
+    /// Dienst wieder automatisch, wird er auch gleich gestartet statt erst nach dem nächsten Neustart.
+    /// </summary>
+    public static string? SetService(string name, bool enabled, string? startType = null)
     {
-        var (code, o) = Run("sc.exe", $"config \"{name}\" start= {(enabled ? "demand" : "disabled")}");
+        string start = !enabled ? "disabled" : startType is "auto" or "delayed-auto" or "demand" ? startType : "demand";
+        var (code, o) = Run("sc.exe", $"config \"{name}\" start= {start}");
         if (!enabled) Run("sc.exe", $"stop \"{name}\"");
+        else if (code == 0 && start is "auto" or "delayed-auto") Run("sc.exe", $"start \"{name}\"");
         return code == 0 ? null : o.Trim();
+    }
+
+    /// <summary>Starttyp eines Dienstes ("auto", "delayed-auto", "demand", "disabled"), null wenn unbekannt. Vor dem Abschalten merken.</summary>
+    public static string? ServiceStartType(string name)
+    {
+        var (code, o) = Run("sc.exe", $"qc \"{name}\"");
+        return code == 0 ? ParseStartType(o) : null;
+    }
+
+    [GeneratedRegex(@"\b(\d)\s+(?:BOOT_START|SYSTEM_START|AUTO_START|DEMAND_START|DISABLED)\b(.*)", RegexOptions.IgnoreCase)]
+    private static partial Regex StartTypeRx();
+
+    /// <summary>Starttyp aus der Ausgabe von „sc qc“: die Zahl ist unabhängig von der Sprache (2 automatisch, 3 manuell, 4 deaktiviert).</summary>
+    internal static string? ParseStartType(string scQcOutput)
+    {
+        var m = StartTypeRx().Match(scQcOutput);
+        if (!m.Success) return null;
+        return m.Groups[1].Value switch
+        {
+            "2" => m.Groups[2].Value.Contains("DELAYED", StringComparison.OrdinalIgnoreCase) ? "delayed-auto" : "auto",
+            "3" => "demand",
+            "4" => "disabled",
+            "0" => "boot",
+            "1" => "system",
+            _ => null,
+        };
     }
 
     /// <summary>Andere Defragmentierer: geplante Aufgaben und Dienste mit "defrag" im Namen (ohne Windows-Dienst und Gimbo).</summary>
@@ -146,13 +158,29 @@ public static class SystemTools
             if (ct.IsCancellationRequested) { try { p.Kill(); } catch { } return; }
     }, ct);
 
-    /// <summary>MFT-Reserve (1 = 12,5 % Standard … 4 = 50 %), null wenn unbekannt.</summary>
+    /// <summary>
+    /// MFT-Reserve in Schritten zu etwa 200 MB (1 = 200 MB Standard … 4 = 800 MB; Startgröße von MFT plus Reserve, gilt je
+    /// Laufwerk beim Einbinden), null wenn unbekannt oder ein anderer Wert gesetzt ist.
+    /// </summary>
     public static int? MftZone()
     {
         var (code, o) = Run("fsutil.exe", "behavior query mftzone");
-        if (code != 0) return null;
-        var digits = o.Where(char.IsDigit).ToArray();
-        return digits.Length > 0 && int.TryParse(digits[0].ToString(), out int v) && v is >= 0 and <= 4 ? Math.Max(1, v) : null;
+        return code == 0 ? ParseMftZone(o) : null;
+    }
+
+    [GeneratedRegex(@"=\s*(\d+)")]
+    private static partial Regex AssignedNumberRx();
+
+    [GeneratedRegex(@"\b(\d+)\b")]
+    private static partial Regex NumberRx();
+
+    /// <summary>Wert aus „MftZone = 2“ als ganze Zahl (nicht nur die erste Ziffer: 10 ist nicht 1).</summary>
+    internal static int? ParseMftZone(string output)
+    {
+        var m = AssignedNumberRx().Match(output);
+        if (!m.Success) m = NumberRx().Match(output);
+        if (!m.Success || !int.TryParse(m.Groups[1].Value, out int v)) return null;
+        return v is >= 0 and <= 4 ? Math.Max(1, v) : null; // 0 = nicht gesetzt, also Standard
     }
 
     /// <summary>MFT-Reserve setzen (wirkt nach dem nächsten Neustart). Rückgabe: Fehlertext oder null.</summary>
