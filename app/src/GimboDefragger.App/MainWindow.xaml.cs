@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using GimboDefragger.App.ViewModels;
 
 namespace GimboDefragger.App;
@@ -15,7 +17,12 @@ public partial class MainWindow
         vm.NavigateRequested += ShowPage;
         IsVisibleChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         StateChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
+        // Start im Infobereich: das Fenster erscheint nie, die Ereignisse oben kämen nicht (sonst rechnete der Takt wie bei offenem Fenster)
+        vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         RestorePlacement();
+        // erst jetzt steht der Bildschirm fest, auf dem das Fenster erscheint
+        SourceInitialized += (_, _) => FitToWorkArea(place: true);
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => FitToWorkArea(place: false), DispatcherPriority.Background);
         Services.FileDrop.Enable(this, paths => FilesDropped?.Invoke(paths));
     }
 
@@ -84,9 +91,54 @@ public partial class MainWindow
         base.OnClosing(e);
     }
 
+    /// <summary>Mindestgröße aus MainWindow.xaml; auf kleinen Bildschirmen (Laptop mit 150 %) wird sie auf den Arbeitsbereich begrenzt.</summary>
+    private const double BaseMinWidth = 1120, BaseMinHeight = 680;
+
+    /// <summary>
+    /// Fenster in den Arbeitsbereich seines Bildschirms einpassen: Mindestgröße und Größe höchstens so groß wie der Arbeitsbereich,
+    /// place: zusätzlich so verschieben, dass es ganz darin liegt (die Titelleiste bleibt erreichbar). Gilt für den ersten Start
+    /// und für eine auf einem großen Bildschirm gespeicherte Lage.
+    /// </summary>
+    private void FitToWorkArea(bool place)
+    {
+        if (App.ScreenshotFolder != null) return; // Screenshots liegen absichtlich außerhalb des Bildschirms
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return;
+        Rect wa = SystemParameters.WorkArea;
+        if (Services.TrayNative.WorkAreaOf(hwnd) is { } px)
+        {
+            var m = target.TransformFromDevice;
+            wa = new Rect(m.Transform(new Point(px.Left, px.Top)), m.Transform(new Point(px.Right, px.Bottom)));
+        }
+        if (wa.Width < 200 || wa.Height < 200) return;
+        MinWidth = Math.Min(BaseMinWidth, wa.Width);
+        MinHeight = Math.Min(BaseMinHeight, wa.Height);
+        if (!place) return;
+        if (Width > wa.Width) Width = wa.Width;
+        if (Height > wa.Height) Height = wa.Height;
+        if (double.IsNaN(Left) || double.IsNaN(Top))
+        {
+            // „Mitte des Bildschirms“: selbst mit der begrenzten Größe zentrieren, sonst läge die Titelleiste über dem oberen Rand
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = wa.Left + (wa.Width - Width) / 2;
+            Top = wa.Top + (wa.Height - Height) / 2;
+            return;
+        }
+        Left = Math.Max(wa.Left, Math.Min(Left, wa.Right - Width));
+        Top = Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height));
+    }
+
     private void RestorePlacement()
     {
         var s = Vm.Settings;
+        // Mindestgröße vorab auf den Arbeitsbereich des Hauptbildschirms begrenzen (genau für den Zielbildschirm in FitToWorkArea),
+        // damit eine auf einem kleinen Bildschirm gespeicherte Größe nicht verworfen wird
+        var wa = SystemParameters.WorkArea;
+        if (App.ScreenshotFolder == null && wa.Width >= 200 && wa.Height >= 200)
+        {
+            MinWidth = Math.Min(BaseMinWidth, wa.Width);
+            MinHeight = Math.Min(BaseMinHeight, wa.Height);
+        }
         if (s.WindowWidth >= MinWidth && s.WindowHeight >= MinHeight)
         {
             Width = s.WindowWidth;

@@ -21,6 +21,7 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
 
     public const int WmMouseMove = 0x0200, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmRButtonUp = 0x0205, WmContextMenu = 0x007B;
     public const int NinSelect = 0x400, NinKeySelect = 0x401, NinPopupOpen = 0x406, NinPopupClose = 0x407;
+    private const int WmSettingChange = 0x001A, WmDisplayChange = 0x007E, WmDpiChanged = 0x02E0;
 
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;
@@ -34,6 +35,9 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
 
     /// <summary>Ob das Symbol wirklich im Infobereich ist, hat sich geändert (z. B. erst nach einem neuen Versuch angelegt).</summary>
     public event Action<bool>? AddedChanged;
+
+    /// <summary>Skalierung oder Anzeige geändert, Explorer neu gestartet: die Größe des Symbols kann jetzt eine andere sein.</summary>
+    public event Action? IconSizeMayHaveChanged;
 
     public ShellIcon(IntPtr icon, string tip, Action<string>? log = null)
     {
@@ -74,6 +78,13 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
             _tip = value;
             _keeper.Refresh();
         }
+    }
+
+    /// <summary>Neues Bild für das Symbol (z. B. in anderer Größe). Das alte Bild erst danach freigeben.</summary>
+    public void SetIcon(IntPtr icon)
+    {
+        _icon = icon;
+        _keeper.Refresh();
     }
 
     private void Schedule(TimeSpan? next)
@@ -151,6 +162,11 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
         {
             // Explorer neu gestartet: Symbol neu anlegen, wenn es gewünscht ist (auch wenn das erste Anlegen gescheitert war).
             _keeper.TaskbarCreated();
+            IconSizeMayHaveChanged?.Invoke();
+        }
+        else if (msg is WmDpiChanged or WmSettingChange or WmDisplayChange)
+        {
+            IconSizeMayHaveChanged?.Invoke();
         }
         return IntPtr.Zero;
     }

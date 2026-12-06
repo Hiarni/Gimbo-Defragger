@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GimboDefragger.App.Controls;
 using GimboDefragger.App.Services;
 using GimboDefragger.App.ViewModels;
@@ -72,6 +73,9 @@ public partial class App
             RunHistory.OverridePath = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-shots-{Environment.ProcessId}-history.json");
         }
 
+        // Sprache vor dem Lesen der Befehlszeile festlegen, sonst kämen Fehler und Meldungen der Befehlszeile in der Sprache von Windows
+        LoadSettings(lang);
+
         bool resume = Has(args, "--resume");
         var cmd = ScreenshotFolder == null ? CommandLine.Parse(args) : new CliCommand();
         bool helpOnly = cmd.Action == CliAction.Help || cmd.Error != null;
@@ -95,15 +99,10 @@ public partial class App
                 return;
             }
             SingleInstance.DropStaleCommands();
+            // Neustart: das alte Programm kann beim Beenden noch gespeichert haben (z. B. was fortzusetzen ist), also frisch lesen
+            LoadSettings(lang);
         }
 
-        _settings = AppSettings.Load();
-        if (ScreenshotFolder != null) _settings = new AppSettings { CheckHealthFirst = false, Notifications = false, AnalyzeOnStart = !_noAnalysis };
-        L.Set(lang switch { "de" => UiLanguage.German, "en" => UiLanguage.English, _ => _settings.Language });
-        CultureInfo.DefaultThreadCurrentCulture = L.Culture;
-        CultureInfo.DefaultThreadCurrentUICulture = L.Culture;
-        Thread.CurrentThread.CurrentCulture = L.Culture;
-        Thread.CurrentThread.CurrentUICulture = L.Culture;
         // Bindungen in WPF nutzen sonst en-US: „2,5“ würde als Eingabe abgelehnt
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(L.Culture.IetfLanguageTag)));
@@ -148,6 +147,10 @@ public partial class App
             ExitRequested = ExitApp,
         };
         MainWindow = _win;
+        // „Wie Windows“: den Systemwechsel erst jetzt mit Fenster beobachten (ApplyTheme lief oben noch ohne Fenster)
+        if (_settings.Theme == ThemeChoice.System) SystemThemeWatcher.Watch(_win);
+        // Legende nach jedem Designwechsel neu einhängen, auch wenn Windows selbst hell/dunkel umstellt
+        ThemeBrushes.Changed += () => _vm?.ThemeChanged();
         _vm.ApplyTheme = ApplyTheme;
         _vm.ApplyStartOptions = ApplyStartOptions;
         _vm.CheckUpdate = CheckUpdateAsync;
@@ -165,6 +168,7 @@ public partial class App
         _notifier = new Notifier(OnNoticeActivated);
         _notifier.Register();
         _tray = new TrayIcon(new AppTrayHost(this, _vm), _notifier) { Visible = _settings.TrayIcon };
+        _tray.AvailableChanged += OnTrayAvailableChanged;
         // eingesteckte oder entfernte Laufwerke gleich zeigen, auch während eines Laufs
         if (!_vm.Demo) _drives = new DriveWatcher(() => { if (!_exiting) _vm.SyncDrives(); });
         _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")),
@@ -182,7 +186,12 @@ public partial class App
 
         if (!InstalledByWinget) AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
-        if (!demo && _settings.ExplorerMenu) ExplorerMenu.Set(true, ExePath); // Pfad auffrischen, falls die EXE verschoben wurde
+        if (!demo && _settings.ExplorerMenu)
+        {
+            // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten)
+            var exe = ExePath;
+            _ = Task.Run(() => { try { ExplorerMenu.Set(true, exe); } catch { } });
+        }
         AfterWingetStart(args);
         _ = UpdateLoopAsync();
     }
@@ -214,6 +223,19 @@ public partial class App
 
     private static bool Has(string[] args, string a) => args.Any(x => x.Equals(a, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Einstellungen lesen (Screenshots: feste Werte) und die Sprache setzen; --lang hat Vorrang.</summary>
+    private void LoadSettings(string? lang)
+    {
+        _settings = ScreenshotFolder != null
+            ? new AppSettings { CheckHealthFirst = false, Notifications = false, AnalyzeOnStart = !_noAnalysis }
+            : AppSettings.Load();
+        L.Set(lang switch { "de" => UiLanguage.German, "en" => UiLanguage.English, _ => _settings.Language });
+        CultureInfo.DefaultThreadCurrentCulture = L.Culture;
+        CultureInfo.DefaultThreadCurrentUICulture = L.Culture;
+        Thread.CurrentThread.CurrentCulture = L.Culture;
+        Thread.CurrentThread.CurrentUICulture = L.Culture;
+    }
+
     // ================= Fenster, Beenden =================
 
     public void ShowMainWindow()
@@ -225,10 +247,38 @@ public partial class App
         _win.Activate();
     }
 
+    private DispatcherTimer? _trayLost;
+
+    /// <summary>Symbol im Infobereich ist weg (Explorer abgestürzt und kommt nicht wieder): Nach einer Schonfrist das versteckte
+    /// Fenster minimiert in die Taskleiste holen, sonst wäre das Programm samt Lauf nicht mehr erreichbar.</summary>
+    private void OnTrayAvailableChanged(bool available)
+    {
+        if (available || _exiting || _win is not { IsVisible: false }) return;
+        if (_trayLost == null)
+        {
+            _trayLost = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            _trayLost.Tick += (_, _) =>
+            {
+                _trayLost!.Stop();
+                // bewusst ohne _windowShown: automatische Läufe enden danach weiter leise
+                if (_tray?.Available != true && !_exiting && _win is { IsVisible: false })
+                {
+                    _win.ShowActivated = false;
+                    _win.WindowState = WindowState.Minimized;
+                    _win.Show();
+                    _win.ShowActivated = true;
+                }
+            };
+        }
+        _trayLost.Stop();
+        _trayLost.Start();
+    }
+
     public async void ExitApp()
     {
         if (_exiting) return;
-        if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && ScreenshotFolder == null && !_stopConfirmed)
+        // auch eine Analyse oder Vorbereitung zählt: sonst könnten während des Beendens noch Läufe starten
+        if (_vm != null && _vm.AnyRunning && ScreenshotFolder == null && !_stopConfirmed)
         {
             if (!Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und beenden?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
                                 "Optimizations are still running. Stop safely and exit?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
@@ -236,8 +286,11 @@ public partial class App
         }
         _exiting = true;
         if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
-        await StopRunsAsync();
+        _trayLost?.Stop();
+        // Fenster gleich ausblenden: das Warten auf das Anhalten (bis zu 10 s) soll nicht wie ein Hänger wirken
         _win?.SavePlacement();
+        _win?.Hide();
+        await StopRunsAsync();
         _settings.Save();
         _tray?.Dispose();
         _notifier?.Dispose();
@@ -257,35 +310,55 @@ public partial class App
             await Task.Delay(100);
     }
 
-    private async void Restart(string[] extra)
+    private async void Restart(string[] extra) => await RestartAsync(extra);
+
+    /// <summary>Neu starten. false: kein Neustart (abgelehnt, schon beim Beenden oder gescheitert), dieses Programm läuft weiter.</summary>
+    private async Task<bool> RestartAsync(string[] extra)
     {
+        bool wasVisible = false;
         try
         {
             var exe = ExePath;
-            if (exe.Length == 0 || _exiting) return;
-            if (_vm != null && _vm.Drives.Any(d => d.IsRunning) && !_stopConfirmed
+            if (exe.Length == 0 || _exiting) return false;
+            if (_vm != null && _vm.AnyRunning && !_stopConfirmed
                 && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
                                    "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
-                return;
+                return false;
             _exiting = true;
             if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
+            _trayLost?.Stop();
+            // Lage und Größe sichern, bevor der neue Prozess die Einstellungen liest
+            _win?.SavePlacement();
+            wasVisible = _win?.IsVisible == true;
+            _win?.Hide();
             await StopRunsAsync();
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
             _settings.Save();
             Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
-            _tray?.Dispose();
-            if (_win != null) _win.ReallyClose = true;
-            _win?.Close();
-            _single?.Dispose();
-            Shutdown();
         }
         catch (Exception ex)
         {
             _exiting = false;
             _stopConfirmed = false;
             if (_vm != null) _vm.ShuttingDown = false;
+            if (wasVisible) _win?.Show();
             Dialog.Info(ex.Message, DialogKind.Warning);
+            return false;
         }
+        // Der neue Prozess läuft: dieses Programm in jedem Fall beenden
+        try
+        {
+            _tray?.Dispose();
+            if (_win != null) _win.ReallyClose = true;
+            _win?.Close();
+            _single?.Dispose();
+        }
+        catch
+        {
+            // nichts darf das Beenden aufhalten
+        }
+        Shutdown();
+        return true;
     }
 
     /// <summary>Abmelden oder Herunterfahren: Läufe anhalten und Einstellungen sichern, ohne Rückfrage.</summary>
@@ -324,19 +397,31 @@ public partial class App
             if (window != null) SystemThemeWatcher.UnWatch(window);
             ApplicationThemeManager.Apply(_settings.Theme == ThemeChoice.Light ? ApplicationTheme.Light : ApplicationTheme.Dark);
         }
-        ThemeBrushes.Refresh();
-        _vm?.ThemeChanged();
+        ThemeBrushes.Refresh(); // meldet Changed, darüber wird auch die Legende neu eingehängt
     }
 
     // ================= Start mit Windows, Infobereich =================
+
+    /// <summary>Aufrufe der Aufgabenplanung der Reihe nach im Hintergrund (schtasks kann Sekunden dauern und soll die Oberfläche nicht
+    /// anhalten; feste Reihenfolge, damit schnelles Umschalten Anlegen und Löschen nicht vertauscht).</summary>
+    private Task _autostartChain = Task.CompletedTask;
 
     private void ApplyStartOptions()
     {
         if (_tray != null) _tray.Visible = _settings.TrayIcon;
         if (_vm?.Demo == true) return;
         if (_settings.LoadFailed) return; // Einstellungen unlesbar: Autostart nicht versehentlich entfernen
-        var err = WindowsTasks.SetAutostart(_settings.StartWithWindows, _settings.StartMinimized && _settings.TrayIcon, ExePath);
-        if (err != null) ShowNotice(new Notice(NoticeKind.Warning, L.T("Autostart", "Autostart"), err));
+        // Werte hier auf der Oberfläche lesen, schtasks läuft danach im Hintergrund
+        bool on = _settings.StartWithWindows;
+        bool minimized = _settings.StartMinimized && _settings.TrayIcon;
+        string exe = ExePath;
+        _autostartChain = _autostartChain.ContinueWith(_ =>
+        {
+            string? err;
+            try { err = WindowsTasks.SetAutostart(on, minimized, exe); }
+            catch (Exception ex) { err = ex.Message; }
+            if (err != null) Dispatcher.BeginInvoke(() => ShowNotice(new Notice(NoticeKind.Warning, L.T("Autostart", "Autostart"), err)));
+        }, TaskScheduler.Default);
     }
 
     // ================= Hinweise =================
@@ -436,18 +521,24 @@ public partial class App
                 ExitApp();
                 return;
             case AfterRunAction.Sleep:
-                Power.Sleep();
+                if (!Power.Sleep()) WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"));
                 break;
             case AfterRunAction.Hibernate:
-                Power.Hibernate();
+                if (!Power.Hibernate()) WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"));
                 break;
             case AfterRunAction.Shutdown:
-                Power.Shutdown();
+                if (!Power.Shutdown()) WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"));
                 break;
         }
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
         if (automatic && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
     }
+
+    /// <summary>Windows hat Energiesparen, Ruhezustand oder Herunterfahren nach dem Lauf abgelehnt: sagen, warum der PC noch an ist.</summary>
+    private void WarnPower(string title) =>
+        ShowNotice(new Notice(NoticeKind.Warning, title,
+            L.T("Windows hat den Wunsch abgelehnt, z. B. weil der Ruhezustand abgeschaltet ist (powercfg /h on).",
+                "Windows refused the request, e.g. because hibernation is disabled (powercfg /h on).")));
 
     // ================= Update =================
 
@@ -462,7 +553,10 @@ public partial class App
         }
     }
 
-    private async Task CheckUpdateAsync(bool manual)
+    /// <summary>Während ein Update installiert wird, ändert eine Suche nichts (sonst erschiene der Knopf wieder oder _release fiele weg).</summary>
+    private Task CheckUpdateAsync(bool manual) => _installingUpdate ? Task.CompletedTask : CheckUpdateCoreAsync(manual);
+
+    private async Task CheckUpdateCoreAsync(bool manual)
     {
         if (_vm == null) return;
         if (manual) _vm.UpdateStatus = L.T("Suche nach Updates …", "Checking for updates …");
@@ -508,7 +602,7 @@ public partial class App
             if (_settings.AutoUpdate && canWrite && !InstalledByWinget && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
                 && !_autoPending && !_vm.Drives.Any(d => d.IsWorking))
             {
-                await InstallUpdateAsync();
+                await InstallUpdateAsync(auto: true);
                 return;
             }
             if (!manual && _settings.SkippedVersion == _release.VersionText) return;
@@ -525,46 +619,95 @@ public partial class App
         }
     }
 
-    private async Task InstallUpdateAsync()
+    /// <summary>Ein Update wird gerade installiert (Toast, Einstellungen und Auto-Update dürfen es nicht doppelt starten).</summary>
+    private bool _installingUpdate;
+
+    private Task InstallUpdateAsync() => InstallUpdateAsync(auto: false);
+
+    /// <summary>auto: Auto-Update ohne Nutzer, fragt nicht nach (startet inzwischen ein Lauf, wird das Update nur wieder angeboten).</summary>
+    private async Task InstallUpdateAsync(bool auto)
     {
-        if (_vm == null) return;
-        if (_release == null) await CheckUpdateAsync(true);
-        if (_release == null) return;
-        if (_vm.AnyRunning)
+        if (_vm == null || _installingUpdate || _exiting) return;
+        _installingUpdate = true;
+        try
         {
-            // laufende oder angehaltene Läufe: sicher anhalten, aktualisieren und nach dem Neustart von selbst fortsetzen
-            if (!_settings.ResumeAfterRestart)
-            {
-                Dialog.Info(L.T("Bitte erst warten, bis die laufenden Optimierungen fertig sind.\n\nOder in den Einstellungen „Nach einem Neustart weitermachen“ einschalten, dann geht es nach dem Update von selbst weiter.",
-                                "Please wait until the running optimizations are finished.\n\nOr turn on “Continue after a restart” in the settings, then they carry on by themselves after the update."));
-                return;
-            }
-            if (!Dialog.Ask(L.T($"Die laufenden Optimierungen werden sicher angehalten, Gimbo wird auf Version {_release.VersionText} aktualisiert, und danach geht es von selbst weiter.\n\nSchon Erledigtes bleibt erledigt. Jetzt aktualisieren?",
-                                $"The running optimizations are stopped safely, Gimbo is updated to version {_release.VersionText}, and afterwards they carry on by themselves.\n\nWhat is done stays done. Update now?"), DialogKind.Question))
-                return;
-            _stopConfirmed = true;
+            await InstallUpdateCoreAsync(_vm, auto);
         }
+        finally
+        {
+            _installingUpdate = false;
+        }
+    }
+
+    private async Task InstallUpdateCoreAsync(MainViewModel vm, bool auto)
+    {
+        if (_release == null) await CheckUpdateCoreAsync(true);
+        // fest halten: eine parallele Suche darf _release nicht mitten im Download ändern
+        var release = _release;
+        if (release == null) return;
+        if (!ConfirmStopForUpdate(release)) return;
         if (InstalledByWinget)
         {
-            UpdateWithWinget(_release);
+            UpdateWithWinget(release);
             return;
         }
         var exe = ExePath;
         try
         {
-            _vm.UpdateStatus = L.T($"Lade Version {_release.VersionText} …", $"Downloading version {_release.VersionText} …");
+            vm.UpdateAvailable = false; // Knopf in den Einstellungen ausblenden, solange geladen wird
+            vm.UpdateStatus = L.T($"Lade Version {release.VersionText} …", $"Downloading version {release.VersionText} …");
             using var http = AppUpdate.CreateClient();
-            var progress = new Progress<double>(p => _vm.UpdateStatus = L.T($"Lade Version {_release.VersionText} … {p:P0}", $"Downloading version {_release.VersionText} … {p:P0}"));
-            var newExe = await AppUpdate.PrepareAsync(http, _release, exe, progress);
+            var progress = new Progress<double>(p => vm.UpdateStatus = L.T($"Lade Version {release.VersionText} … {p:P0}", $"Downloading version {release.VersionText} … {p:P0}"));
+            var newExe = await AppUpdate.PrepareAsync(http, release, exe, progress);
+            // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen
+            // (wird das Programm schon beendet, nicht mehr tauschen)
+            if (_exiting || (auto && vm.AnyRunning && !_stopConfirmed) || !ConfirmStopForUpdate(release))
+            {
+                try { File.Delete(newExe); } catch { }
+                OfferUpdateAgain(vm, release);
+                return;
+            }
             AppUpdate.Swap(exe, newExe);
-            Restart([_windowShown ? "" : "--tray"]);
+            if (!await RestartAsync([_windowShown ? "" : "--tray"]))
+            {
+                // Kein Neustart (abgelehnt oder gescheitert): die laufende Version zurücklegen, sonst hinge jedes weitere Update an der .old
+                AppUpdate.Unswap(exe);
+                OfferUpdateAgain(vm, release);
+            }
         }
         catch (Exception ex)
         {
             _stopConfirmed = false;
-            _vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
+            vm.UpdateAvailable = true; // erneuter Versuch bleibt möglich
+            vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
             ShowNotice(new Notice(NoticeKind.Error, L.T("Update fehlgeschlagen", "Update failed"), ex.Message));
         }
+    }
+
+    /// <summary>Laufende oder angehaltene Läufe: sicher anhalten, aktualisieren und nach dem Neustart von selbst fortsetzen.
+    /// false: nicht aktualisieren (Fortsetzen nach Neustart ist aus oder der Nutzer will nicht).</summary>
+    private bool ConfirmStopForUpdate(AppRelease release)
+    {
+        if (_vm == null || !_vm.AnyRunning || _stopConfirmed) return true;
+        if (!_settings.ResumeAfterRestart)
+        {
+            Dialog.Info(L.T("Bitte erst warten, bis die laufenden Optimierungen fertig sind.\n\nOder in den Einstellungen „Nach einem Neustart weitermachen“ einschalten, dann geht es nach dem Update von selbst weiter.",
+                            "Please wait until the running optimizations are finished.\n\nOr turn on “Continue after a restart” in the settings, then they carry on by themselves after the update."));
+            return false;
+        }
+        if (!Dialog.Ask(L.T($"Die laufenden Optimierungen werden sicher angehalten, Gimbo wird auf Version {release.VersionText} aktualisiert, und danach geht es von selbst weiter.\n\nSchon Erledigtes bleibt erledigt. Jetzt aktualisieren?",
+                            $"The running optimizations are stopped safely, Gimbo is updated to version {release.VersionText}, and afterwards they carry on by themselves.\n\nWhat is done stays done. Update now?"), DialogKind.Question))
+            return false;
+        _stopConfirmed = true;
+        return true;
+    }
+
+    /// <summary>Update nicht eingespielt: wieder anbieten wie nach der Suche.</summary>
+    private void OfferUpdateAgain(MainViewModel vm, AppRelease release)
+    {
+        _stopConfirmed = false;
+        vm.UpdateAvailable = true;
+        vm.UpdateStatus = L.T($"Neue Version {release.VersionText} verfügbar.", $"New version {release.VersionText} available.");
     }
 
     /// <summary>winget tauscht die EXE nur, wenn Gimbo beendet ist: Ein Hilfsskript wartet darauf, ruft „winget upgrade“ auf
@@ -589,6 +732,7 @@ public partial class App
         }
         catch (Exception ex)
         {
+            _stopConfirmed = false;
             _vm!.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
         }
     }
