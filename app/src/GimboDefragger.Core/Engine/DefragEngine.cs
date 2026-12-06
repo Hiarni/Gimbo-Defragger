@@ -37,6 +37,17 @@ public sealed class DefragEngine
     private long _filesMoved, _filesSkipped, _bytesMoved, _done;
     private readonly List<string> _notes = new();
 
+    // Jede Datei zählt je Lauf nur einmal als verschoben bzw. übersprungen, auch wenn mehrere Schritte sie anfassen
+    private readonly HashSet<FileItem> _movedThisRun = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<FileItem> _skippedThisRun = new(ReferenceEqualityComparer.Instance);
+
+    // Dateien, die ein Lauf (nicht die Analyse) als gesperrt markiert hat. Das Modell wird zwischen Läufen weiterverwendet:
+    // Der nächste Lauf versucht sie wieder, die Datei war vielleicht nur kurz in Benutzung.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VolumeModel, HashSet<FileItem>> LockedByRun = new();
+
+    // Fortschritt innerhalb der gerade verschobenen Datei (nicht beim Lücken schließen, das zählt nach Lage)
+    private bool _partProgress = true;
+
     public DefragEngine(IVolume volume, VolumeModel model, AppSettings settings)
     {
         _vol = volume;
@@ -122,25 +133,66 @@ public sealed class DefragEngine
             _clock.Reset();
             if (_running.IsSet) _clock.Start(); // schon vor dem Start pausiert: Uhr erst beim Fortsetzen
         }
+        lock (_m.Sync)
+        {
+            // Sperren aus früheren Läufen auf demselben Modell gelten nicht mehr (die Sperre aus der Analyse bleibt)
+            if (LockedByRun.TryGetValue(_m, out var earlier))
+            {
+                foreach (var f in earlier) _m.SetFlags(f, FileFlags.None, FileFlags.Locked);
+                earlier.Clear();
+            }
+        }
         var before = _m.ComputeStats();
         bool ssd = _vol.Info.Media == MediaKind.Ssd;
         var phases = new List<(string Name, Action Work)>();
+        double[]? weights = null;
 
         switch (job)
         {
             case JobKind.Defragment:
                 phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(ssd ? Math.Max(2, _s.SsdMinFragments) : 2)));
                 break;
+            case JobKind.Optimize when ssd:
+                // SSD (z. B. ohne TRIM im USB-Gehäuse): Umsortieren bringt dort nichts und kostet nur Schreiblast
+                phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(Math.Max(2, _s.SsdMinFragments))));
+                Remark(L.T("SSD: nur stark zersplitterte Dateien zusammengefügt, nichts umsortiert", "SSD: only heavily split files joined, nothing rearranged"));
+                break;
             case JobKind.Optimize:
-                phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(2)));
-                if (_s.HddLargeToEnd) phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEnd));
+            {
+                // Vorab entscheiden, was nach hinten kommt: diese Dateien fügt der erste Schritt nicht vorn zusammen,
+                // sonst würden sie zweimal geschrieben (erst nach vorn, dann nach hinten)
+                if (_s.HddLargeToEnd) PlanBack();
+                var cold = _coldSet;
+                var est = new List<long>();
+                phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(2, cold == null ? null : f => !cold.Contains(f))));
+                lock (_m.Sync) est.Add(_m.Files.Where(f => f.Fragments >= 2 && f.Movable && (cold == null || !cold.Contains(f))).Sum(f => f.Clusters));
+                if (_s.HddLargeToEnd)
+                {
+                    phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEnd));
+                    est.Add(_coldList?.Where(f => f.Fragments > 1 || f.FirstLcn < _backStart).Sum(f => f.Clusters) ?? 0);
+                }
                 bool fast;
                 lock (_m.Sync) fast = _s.FastFolders.Count > 0 && _m.Files.Any(f => (f.Flags & FileFlags.Fast) != 0);
                 if (_s.HddBootFilesFront || fast)
+                {
                     phases.Add((_s.HddBootFilesFront ? L.T("Start- und Ordnerdaten nach vorn", "Boot files and folders to the front") : L.T("Schnelle Ordner nach vorn", "Fast folders to the front"), HotToFront));
-                if (_s.HddConsolidate) phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
+                    est.Add(HotPlan(sorted: false, out _).Sum(f => f.Clusters));
+                }
+                if (_s.HddConsolidate)
+                {
+                    phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
+                    lock (_m.Sync)
+                    {
+                        long limit = Math.Min(_backStart, _m.TotalClusters);
+                        long firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
+                        est.Add(Math.Max(0, limit - firstGap - _m.Free.TotalFree));
+                    }
+                }
                 phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
+                est.Add(0);
+                weights = Weights(est);
                 break;
+            }
             case JobKind.BootOptimize:
                 phases.Add((L.T("Startdateien nach vorn", "Boot files to the front"), BootFront));
                 break;
@@ -157,7 +209,7 @@ public sealed class DefragEngine
                 throw new ArgumentOutOfRangeException(nameof(job));
         }
 
-        SetStatus(_ => new EngineStatus { Job = job, Running = true, PhaseCount = phases.Count });
+        SetStatus(_ => new EngineStatus { Job = job, Running = true, PhaseCount = phases.Count, PhaseWeights = weights });
         bool cancelled = false;
         try
         {
@@ -165,7 +217,7 @@ public sealed class DefragEngine
             {
                 ct.ThrowIfCancellationRequested();
                 int idx = i;
-                SetStatus(s => s with { Phase = phases[idx].Name, PhaseIndex = idx, Done = 0, Total = 0 });
+                SetStatus(s => s with { Phase = phases[idx].Name, PhaseIndex = idx, Done = 0, Total = 0, PartDone = 0 });
                 Log?.Invoke(phases[i].Name);
                 phases[i].Work();
             }
@@ -182,7 +234,7 @@ public sealed class DefragEngine
                 _active = false;
                 _clock.Stop();
             }
-            SetStatus(s => s with { Running = false, CurrentFile = "", PhaseIndex = phases.Count, Done = 0, Total = 0 });
+            SetStatus(s => s with { Running = false, CurrentFile = "", PhaseIndex = phases.Count, Done = 0, Total = 0, PartDone = 0 });
         }
 
         var after = _m.ComputeStats();
@@ -214,12 +266,26 @@ public sealed class DefragEngine
         }
     }
 
-    private void BeginPhase(long total) => SetStatus(s => s with { Done = 0, Total = Math.Max(1, total) });
+    private void BeginPhase(long total) => SetStatus(s => s with { Done = 0, Total = Math.Max(1, total), PartDone = 0 });
 
     private void Advance(long clusters)
     {
         _done += clusters;
-        SetStatus(s => s with { Done = Math.Min(s.Total, s.Done + clusters), FilesMoved = _filesMoved, FilesSkipped = _filesSkipped, BytesMoved = _bytesMoved });
+        SetStatus(s => s with { Done = Math.Min(s.Total, s.Done + clusters), PartDone = 0, FilesMoved = _filesMoved, FilesSkipped = _filesSkipped, BytesMoved = _bytesMoved });
+    }
+
+    /// <summary>
+    /// Anteil der Schritte am Gesamtfortschritt nach geschätzter Arbeit (Cluster), damit Schritte, die sofort fertig sind,
+    /// den Balken nicht springen lassen. Jeder Schritt bekommt mindestens 2 %.
+    /// </summary>
+    private static double[]? Weights(List<long> est)
+    {
+        double sum = est.Sum(e => (double)Math.Max(0, e));
+        if (sum <= 0) return null;
+        var w = est.Select(e => Math.Max(0.02, Math.Max(0, e) / sum)).ToArray();
+        double total = w.Sum();
+        for (int i = 0; i < w.Length; i++) w[i] /= total;
+        return w;
     }
 
     // ================= Schritte =================
@@ -228,27 +294,55 @@ public sealed class DefragEngine
     private void DefragmentChosen()
     {
         var only = Only ?? (_ => false);
-        int chosen, split, blocked;
-        lock (_m.Sync)
-        {
-            var all = _m.Files.Where(f => !f.IsDirectory && only(f)).ToList();
-            chosen = all.Count;
-            split = all.Count(f => f.Fragments > 1);
-            blocked = all.Count(f => f.Fragments > 1 && !f.Movable);
-        }
+        List<FileItem> files;
+        lock (_m.Sync) files = _m.Files.Where(f => !f.IsDirectory).ToList();
+        // Pfade erst außerhalb der Sperre prüfen: bei Millionen Dateien dauert das, und die Oberfläche braucht die Sperre für Karte und Kennzahlen
+        var all = files.Where(only).ToList();
+        int chosen = all.Count;
+        var split = all.Where(f => f.Fragments > 1).ToList();
         if (chosen == 0)
         {
             Note(L.T("Die gewählten Dateien wurden auf dem Laufwerk nicht gefunden.", "The chosen files were not found on the drive."));
             return;
         }
-        if (split == 0)
+        if (split.Count == 0)
         {
-            Note(L.T($"Alle {Fmt.Number(chosen)} gewählten Dateien liegen schon am Stück.", $"All {Fmt.Number(chosen)} chosen files are already in one piece."));
+            Note(chosen == 1
+                ? L.T("Die gewählte Datei liegt schon am Stück.", "The chosen file is already in one piece.")
+                : L.T($"Alle {Fmt.Number(chosen)} gewählten Dateien liegen schon am Stück.", $"All {Fmt.Number(chosen)} chosen files are already in one piece."));
             return;
         }
-        Defragment(2, only);
-        if (blocked > 0)
-            Note(L.T($"{blocked} gewählte Dateien sind gesperrt oder ausgeschlossen und bleiben, wie sie sind.", $"{blocked} chosen files are locked or excluded and stay as they are."));
+        int compressed = 0, locked = 0, excluded = 0, system = 0;
+        if (split.Any(f => f.Movable))
+        {
+            var set = new HashSet<FileItem>(split, ReferenceEqualityComparer.Instance);
+            Defragment(2, set.Contains);
+        }
+        // Gründe getrennt nennen: komprimiert ist weder gesperrt noch ausgeschlossen
+        foreach (var f in split)
+        {
+            if (f.Fragments <= 1 || f.Movable) continue;
+            if ((f.Flags & FileFlags.Compressed) != 0) compressed++;
+            else if ((f.Flags & FileFlags.Locked) != 0) locked++;
+            else if ((f.Flags & FileFlags.Excluded) != 0) excluded++;
+            else system++;
+        }
+        if (compressed > 0)
+            Note(compressed == 1
+                ? L.T("1 gewählte Datei ist NTFS-komprimiert und wird nicht verschoben.", "1 chosen file is NTFS-compressed and is not moved.")
+                : L.T($"{Fmt.Number(compressed)} gewählte Dateien sind NTFS-komprimiert und werden nicht verschoben.", $"{Fmt.Number(compressed)} chosen files are NTFS-compressed and are not moved."));
+        if (locked > 0)
+            Note(locked == 1
+                ? L.T("1 gewählte Datei ist gesperrt oder in Benutzung und bleibt, wie sie ist.", "1 chosen file is locked or in use and stays as it is.")
+                : L.T($"{Fmt.Number(locked)} gewählte Dateien sind gesperrt oder in Benutzung und bleiben, wie sie sind.", $"{Fmt.Number(locked)} chosen files are locked or in use and stay as they are."));
+        if (excluded > 0)
+            Note(excluded == 1
+                ? L.T("1 gewählte Datei ist in den Einstellungen ausgeschlossen und bleibt, wie sie ist.", "1 chosen file is excluded in the settings and stays as it is.")
+                : L.T($"{Fmt.Number(excluded)} gewählte Dateien sind in den Einstellungen ausgeschlossen und bleiben, wie sie sind.", $"{Fmt.Number(excluded)} chosen files are excluded in the settings and stay as they are."));
+        if (system > 0)
+            Note(system == 1
+                ? L.T("1 gewählte Datei ist eine Systemdatei und wird nicht verschoben.", "1 chosen file is a system file and is not moved.")
+                : L.T($"{Fmt.Number(system)} gewählte Dateien sind Systemdateien und werden nicht verschoben.", $"{Fmt.Number(system)} chosen files are system files and are not moved."));
     }
 
     /// <summary>Fügt fragmentierte Dateien zusammen (bei SSDs nur stark zersplitterte).</summary>
@@ -268,15 +362,13 @@ public sealed class DefragEngine
             long n = f.Clusters;
             if (f.Fragments < minFragments || !f.Movable) { Advance(n); continue; }
 
-            bool ok = false;
-            // 1. Am Ort verlängern: hinter dem ersten Stück ist genug frei für den Rest
-            var first = f.Extents.FirstOrDefault(e => !e.IsVirtual && e.Length > 0);
-            long rest = n - first.Length;
-            bool inPlace;
-            lock (_m.Sync) inPlace = first.Length > 0 && rest > 0 && _m.Free.IsFree(first.End, rest);
-            if (inPlace) ok = MoveFile(f, first.End, keepFirst: true);
+            // 1. Am Ort: das größte Stück bleibt liegen, die übrigen kommen direkt davor und dahinter. So wird nur
+            //    geschrieben, was fehlt, statt der ganzen Datei.
+            bool ok = JoinInPlace(f, aroundLargest: true);
+            // 2. Am Ort verlängern: hinter dem ersten Stück ist genug frei für den Rest
+            if (!ok) ok = JoinInPlace(f, aroundLargest: false);
 
-            // 2. Sonst als Ganzes in die erste passende Lücke (vorne = schneller bei HDDs)
+            // 3. Sonst als Ganzes in die erste passende Lücke (vorne = schneller bei HDDs)
             if (!ok)
             {
                 long target;
@@ -285,14 +377,52 @@ public sealed class DefragEngine
                 else if (MoveInFewPieces(f)) { ok = true; inPieces++; }
                 else noSpace++;
             }
-            if (!ok && f.Fragments > 1) _filesSkipped++;
+            if (!ok && f.Fragments > 1) Skip(f);
             Advance(n);
         }
         if (inPieces > 0)
-            Note(L.T($"{inPieces} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
-                     $"{inPieces} large files: no gap for the whole file, so they were joined into a few large pieces"));
+            Note(inPieces == 1
+                ? L.T("1 große Datei: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
+                      "1 large file: no gap for the whole file, so it was joined into a few large pieces")
+                : L.T($"{Fmt.Number(inPieces)} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
+                      $"{Fmt.Number(inPieces)} large files: no gap for the whole file, so they were joined into a few large pieces"));
         if (noSpace > 0)
-            Note(L.T($"{noSpace} Dateien: keine zusammenhängende freie Lücke, die groß genug ist", $"{noSpace} files: no contiguous free gap large enough"));
+            Note(L.T($"{Plural.Of(noSpace, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
+                     $"{Plural.Of(noSpace, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
+    }
+
+    /// <summary>
+    /// Fügt die Datei am Ort zusammen: ein Stück bleibt liegen (das größte bzw. das erste), die Stücke davor in der Datei kommen
+    /// direkt davor, die danach direkt dahinter. Nur wenn dort genug frei ist.
+    /// </summary>
+    private bool JoinInPlace(FileItem f, bool aroundLargest)
+    {
+        var phys = f.Extents.Where(e => !e.IsVirtual && e.Length > 0).ToList();
+        if (phys.Count < 2) return false;
+        int ai = 0;
+        if (aroundLargest)
+        {
+            for (int i = 1; i < phys.Count; i++)
+                if (phys[i].Length > phys[ai].Length) ai = i;
+            if (ai == 0) return false; // dasselbe wie der Weg über das erste Stück
+        }
+        var anchor = phys[ai];
+        long before = 0, after = 0;
+        for (int i = 0; i < phys.Count; i++)
+        {
+            if (i < ai) before += phys[i].Length;
+            else if (i > ai) after += phys[i].Length;
+        }
+        bool fits;
+        lock (_m.Sync)
+            fits = (before == 0 || (anchor.Lcn >= before && _m.Free.IsFree(anchor.Lcn - before, before)))
+                && (after == 0 || _m.Free.IsFree(anchor.End, after));
+        if (!fits) return false;
+        // Zielbereiche in Dateireihenfolge: erst alles vor dem Anker, dann alles dahinter
+        var targets = new List<LcnRange>(2);
+        if (before > 0) targets.Add(new LcnRange(anchor.Lcn - before, before));
+        if (after > 0) targets.Add(new LcnRange(anchor.End, after));
+        return MoveCore(f, need => need == before + after ? targets : null, keepIndex: ai, countAsMoved: true, allowSystem: false);
     }
 
     /// <summary>
@@ -303,17 +433,28 @@ public sealed class DefragEngine
     {
         long n = f.Clusters;
         if (n <= 0 || f.Fragments < 4) return false;
+        int maxPieces = f.Fragments / 2;
         List<LcnRange> gaps;
         lock (_m.Sync)
         {
             if (_m.Free.TotalFree < n) return false;
+            // selbst die größten erlaubten Lücken reichen nicht: abbrechen, ohne alle Lücken zu kopieren
+            if (_m.Free.Largest * (long)maxPieces < n) return false;
             gaps = _m.Free.ToList();
         }
-        gaps.Sort((a, b) => b.Length.CompareTo(a.Length));
+        // nur die maxPieces größten Lücken gebraucht: kleiner Heap statt alle Lücken sortieren
+        var heap = new PriorityQueue<LcnRange, long>(maxPieces + 1);
+        foreach (var g in gaps)
+        {
+            heap.Enqueue(g, g.Length);
+            if (heap.Count > maxPieces) heap.Dequeue();
+        }
+        var largest = new List<LcnRange>(heap.Count);
+        while (heap.TryDequeue(out var g, out _)) largest.Add(g);
+        largest.Reverse(); // größte zuerst
         var chosen = new List<LcnRange>();
         long sum = 0;
-        int maxPieces = f.Fragments / 2;
-        foreach (var g in gaps)
+        foreach (var g in largest)
         {
             if (sum >= n || chosen.Count >= maxPieces) break;
             long take = Math.Min(g.Length, n - sum);
@@ -322,20 +463,30 @@ public sealed class DefragEngine
         }
         if (sum < n || chosen.Count < 2) return false;
         chosen.Sort((a, b) => a.Lcn.CompareTo(b.Lcn));
-        return MoveCore(f, need => need == n ? chosen : null, keepFirst: false, countAsMoved: true, allowSystem: false);
+        return MoveCore(f, need => need == n ? chosen : null, keepIndex: -1, countAsMoved: true, allowSystem: false);
     }
 
     /// <summary>Bereich am Ende für große, selten genutzte Dateien.</summary>
     private long _backStart = long.MaxValue;
 
-    /// <summary>HDD: große, lange nicht geänderte Dateien ans Ende (innen = langsam, stört dort nicht).</summary>
-    private void LargeToEnd()
+    /// <summary>Große, selten genutzte Dateien, die nach hinten kommen (null: nichts nach hinten).</summary>
+    private HashSet<FileItem>? _coldSet;
+
+    private List<FileItem>? _coldList;
+
+    private bool _coldTooMuch;
+
+    /// <summary>
+    /// Entscheidet vor dem ersten Schritt, welche Dateien ans Ende kommen und wo der Bereich dafür beginnt. Zersplitterte
+    /// zählen mit: sie werden dort direkt am Stück abgelegt statt erst vorn zusammengefügt und dann noch einmal verschoben.
+    /// </summary>
+    private void PlanBack()
     {
         List<FileItem> cold;
         long used;
         lock (_m.Sync)
         {
-            cold = _m.Files.Where(f => f.Movable && !f.IsDirectory && f.Fragments <= 1 && Classifier.IsCold(f, _s))
+            cold = _m.Files.Where(f => f.Movable && !f.IsDirectory && Classifier.IsCold(f, _s))
                 .OrderByDescending(f => f.Clusters).ToList();
             used = _m.Files.Where(f => f.Movable).Sum(f => f.Clusters);
         }
@@ -344,18 +495,30 @@ public sealed class DefragEngine
         // Datenlaufwerk, das fast nur aus großen Dateien besteht: nichts umschichten (brächte nur Schreiblast)
         if (sum > used * 6 / 10)
         {
-            Note(L.T("Große Dateien bleiben, wo sie sind: Das Laufwerk besteht überwiegend aus ihnen.", "Large files stay where they are: they make up most of this drive."));
+            _coldTooMuch = true;
             return;
         }
         long slack = Math.Max(_m.TotalClusters / 200, 1);
         _backStart = Math.Max(0, _m.TotalClusters - sum - slack);
-        var todo = cold.Where(f => f.FirstLcn < _backStart).ToList();
+        _coldList = cold;
+        _coldSet = new HashSet<FileItem>(cold, ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>HDD: große, lange nicht geänderte Dateien ans Ende (innen = langsam, stört dort nicht).</summary>
+    private void LargeToEnd()
+    {
+        if (_coldTooMuch)
+            Note(L.T("Große Dateien bleiben, wo sie sind: Das Laufwerk besteht überwiegend aus ihnen.", "Large files stay where they are: they make up most of this drive."));
+        if (_coldList == null) return;
+        List<FileItem> todo;
+        lock (_m.Sync) todo = _coldList.Where(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart)).ToList();
         BeginPhase(todo.Sum(f => f.Clusters));
         foreach (var f in todo)
         {
             Checkpoint();
             long target;
-            lock (_m.Sync) target = _m.Free.LastFit(f.Clusters, Math.Max(_backStart, f.FirstLcn + 1));
+            // zersplitterte Dateien landen dabei am Stück; findet sich kein Platz, fügt die Nacharbeit sie zusammen
+            lock (_m.Sync) target = _m.Free.LastFit(f.Clusters, f.Fragments > 1 ? _backStart : Math.Max(_backStart, f.FirstLcn + 1));
             if (target >= 0) MoveFile(f, target);
             Advance(f.Clusters);
         }
@@ -424,13 +587,20 @@ public sealed class DefragEngine
         // Sicherungspunkt frei, darum einige Sekunden nachfragen.
         long target = parts[0].End;
         bool inPlace = false;
+        // Teile, die das Modell nur für diesen Schritt als frei führt (MFT-Reserve): danach wieder heraus, sonst legen
+        // spätere Schritte Nutzerdateien in die Reserve, und die MFT kann nicht mehr am Stück wachsen
+        List<LcnRange>? borrowed = null;
         for (int i = 0; i < (_dry ? 1 : 12) && !inPlace; i++)
         {
             if (i > 0) { Checkpoint(); Thread.Sleep(500); }
             lock (_m.Sync) inPlace = _m.Free.IsFree(target, rest);
             if (!inPlace && !_dry && _vol.IsFreeNow(target, rest))
             {
-                lock (_m.Sync) _m.Free.Release(target, rest);
+                lock (_m.Sync)
+                {
+                    borrowed = Extents.Subtract([new LcnRange(target, rest)], FreeIn(target, rest));
+                    _m.Free.Release(target, rest);
+                }
                 inPlace = true;
             }
         }
@@ -451,7 +621,18 @@ public sealed class DefragEngine
                 return;
             }
         }
-        bool ok = MoveFile(mft, target, keepFirst: true, allowSystem: true);
+        bool ok;
+        try
+        {
+            ok = MoveFile(mft, target, keepFirst: true, allowSystem: true);
+        }
+        finally
+        {
+            // was die MFT jetzt belegt, hat der Abgleich schon aus den Lücken genommen; der Rest ist wieder Reserve
+            if (borrowed != null)
+                lock (_m.Sync)
+                    foreach (var r in borrowed) _m.Free.Occupy(r.Lcn, r.Length);
+        }
         int after = Extents.CountFragments(mft.Extents);
         Note(!ok
             ? L.T("Windows erlaubt das Verschieben der MFT hier nicht.", "Windows does not allow moving the MFT here.")
@@ -461,7 +642,11 @@ public sealed class DefragEngine
         Advance(rest);
     }
 
-    private void HotToFront()
+    /// <summary>
+    /// Startdateien, Ordner und schnelle Ordner, die noch nicht vorn liegen; <paramref name="frontEnd"/> ist das Ende der
+    /// vorderen Zone. Ohne <paramref name="sorted"/> nur für die Schätzung (Pfade bilden kostet).
+    /// </summary>
+    private List<FileItem> HotPlan(bool sorted, out long frontEnd)
     {
         List<FileItem> hot;
         long movableUsed;
@@ -471,20 +656,48 @@ public sealed class DefragEngine
             hot = _m.Files.Where(f => f.Movable && ((f.Flags & FileFlags.Fast) != 0 || (bootAndDirs && ((f.Flags & FileFlags.Boot) != 0 || f.IsDirectory)))).ToList();
             movableUsed = _m.Files.Where(f => f.Movable).Sum(f => f.Clusters);
         }
-        if (hot.Count == 0) return;
+        frontEnd = 0;
+        if (hot.Count == 0) return hot;
         // schon vorne (im ersten Zehntel der Daten bzw. knapp hinter dem, was nach vorn gehört): bleibt
         long hotSum = hot.Sum(f => f.Clusters);
-        long frontEnd = Math.Max(movableUsed / 10, Math.Min(hotSum * 2, hotSum + movableUsed / 20));
-        var todo = hot.Where(f => f.FirstLcn > frontEnd)
-            .OrderBy(f => (f.Flags & FileFlags.Boot) != 0 ? 0 : (f.Flags & FileFlags.Fast) != 0 ? 1 : 2)
+        long front = Math.Max(movableUsed / 10, Math.Min(hotSum * 2, hotSum + movableUsed / 20));
+        frontEnd = front;
+        var todo = hot.Where(f => f.FirstLcn > front);
+        if (!sorted) return todo.ToList();
+        return todo.OrderBy(f => (f.Flags & FileFlags.Boot) != 0 ? 0 : (f.Flags & FileFlags.Fast) != 0 ? 1 : 2)
             .ThenBy(f => _m.PathOf(f), StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Teile des Bereichs, die das Modell als frei führt (Aufrufer hält die Modell-Sperre).</summary>
+    private List<LcnRange> FreeIn(long lcn, long len)
+    {
+        var res = new List<LcnRange>();
+        long end = lcn + len, pos = lcn;
+        while (pos < end && _m.Free.GapAtOrAfter(pos) is { } g && g.Lcn < end)
+        {
+            long s = Math.Max(g.Lcn, lcn), e = Math.Min(g.End, end);
+            if (e > s) res.Add(new LcnRange(s, e - s));
+            pos = g.End;
+        }
+        return res;
+    }
+
+    private void HotToFront()
+    {
+        var todo = HotPlan(sorted: true, out long frontEnd);
+        if (todo.Count == 0) return;
         BeginPhase(todo.Sum(f => f.Clusters));
         foreach (var f in todo)
         {
             Checkpoint();
             long target;
             lock (_m.Sync) target = _m.Free.FirstFit(f.Clusters, 0, f.FirstLcn);
-            if (target >= 0) MoveFile(f, target);
+            // Nur umziehen, wenn es sich lohnt: in die vordere Zone immer, sonst nur mit deutlichem Gewinn (je nach
+            // Laufwerks- und Dateigröße). Sonst würde eine große Datei für fast nichts neu geschrieben und bei jedem Lauf
+            // ein Stück weiterkriechen.
+            long minGain = Math.Max(_m.TotalClusters / 20, Math.Min(f.Clusters * 4, _m.TotalClusters / 5));
+            if (target >= 0 && (target + f.Clusters <= frontEnd || f.FirstLcn - target >= minGain))
+                MoveFile(f, target);
             Advance(f.Clusters);
         }
     }
@@ -498,13 +711,27 @@ public sealed class DefragEngine
     /// </summary>
     private void Consolidate()
     {
+        // Fortschritt zählt hier nach Lage der Lücken, nicht nach verschobenen Clustern
+        _partProgress = false;
+        try
+        {
+            ConsolidateCore();
+        }
+        finally
+        {
+            _partProgress = true;
+        }
+    }
+
+    private void ConsolidateCore()
+    {
         long limit = Math.Min(_backStart, _m.TotalClusters);
         long maxEvict = Math.Max(1, (long)_s.ConsolidateMoveMaxMb * 1024 * 1024 / _m.Info.ClusterSize);
         var bySize = new OrderedIndex<SizeKey>(Comparer<SizeKey>.Create((a, b) =>
         {
             int c = a.Clusters.CompareTo(b.Clusters);
             if (c != 0) return c;
-            c = b.Lcn.CompareTo(a.Lcn); // gleich groß: die weiter hinten zuerst
+            c = a.Lcn.CompareTo(b.Lcn); // gleich groß: TryFloor liefert damit die weiter hinten liegende (ein Umzug statt zwei)
             return c != 0 ? c : a.Key.CompareTo(b.Key);
         }));
         var byKey = new Dictionary<ulong, FileItem>();
@@ -555,7 +782,8 @@ public sealed class DefragEngine
             // größte Datei hinter der Lücke, die hineinpasst. Dateien vor der Lücke sind fertig (die Lücken wandern nur
             // nach hinten) und fliegen dabei aus dem Index, sonst würde jede Lücke sie erneut durchsuchen.
             FileItem? pick = null;
-            var bound = new SizeKey(len, long.MinValue, ulong.MaxValue);
+            // Schranke hinter allen gleich großen (größte Lage), damit TryFloor bei gleicher Größe die hinterste liefert
+            var bound = new SizeKey(len, long.MaxValue, ulong.MaxValue);
             while (bySize.TryFloor(bound, out var k))
             {
                 var f = byKey[k.Key];
@@ -580,7 +808,7 @@ public sealed class DefragEngine
             if (next != null && next.Clusters <= maxEvict && evictions < evictBudget)
             {
                 long target;
-                lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, next.FirstLcn + next.Clusters);
+                lock (_m.Sync) target = LastFitBelow(next.Clusters, next.FirstLcn + next.Clusters, limit);
                 if (target >= 0 && target + next.Clusters <= limit)
                 {
                     RemoveIdx(next);
@@ -595,6 +823,20 @@ public sealed class DefragEngine
         if (limit > lastReported) Advance(limit - lastReported);
     }
 
+    /// <summary>
+    /// Hinterste Stelle ab <paramref name="minLcn"/>, an der <paramref name="need"/> Cluster frei sind und die bis
+    /// <paramref name="maxEnd"/> endet; -1 wenn keine. Nach „Große Dateien nach hinten“ reicht die hinterste Lücke fast immer
+    /// über die Grenze hinaus; dann zählt ihr Teil vor der Grenze (Aufrufer hält die Modell-Sperre).
+    /// </summary>
+    private long LastFitBelow(long need, long minLcn, long maxEnd)
+    {
+        long t = _m.Free.LastFit(need, minLcn);
+        if (t >= 0 && t + need <= maxEnd) return t;
+        long s = maxEnd - need;
+        if (s >= minLcn && _m.Free.IsFree(s, need)) return s;
+        return -1;
+    }
+
     // ================= Verschieben einer Datei =================
 
     /// <summary>
@@ -602,24 +844,34 @@ public sealed class DefragEngine
     /// true, wenn die Datei danach so liegt wie geplant.
     /// </summary>
     private bool MoveFile(FileItem f, long target, bool keepFirst = false, bool countAsMoved = true, bool allowSystem = false) =>
-        MoveCore(f, n => [new LcnRange(target, n)], keepFirst, countAsMoved, allowSystem);
+        MoveCore(f, n => [new LcnRange(target, n)], keepFirst ? 0 : -1, countAsMoved, allowSystem);
+
+    private static VolumeGoneException Gone() =>
+        new(L.T("Das Laufwerk ist nicht mehr erreichbar, der Lauf wurde beendet.", "The drive is no longer reachable, the run was stopped."));
 
     /// <summary>
     /// Verschiebt die Datei in die Zielbereiche, die <paramref name="plan"/> für die zu verschiebende Clusterzahl liefert
-    /// (der Reihe nach gefüllt, in Dateireihenfolge). Prüft vorher Lage und Ziel gegen die Wirklichkeit und gleicht danach ab.
+    /// (der Reihe nach gefüllt, in Dateireihenfolge). <paramref name="keepIndex"/>: dieses physische Stück (Zählung ohne
+    /// virtuelle Teile) bleibt liegen, -1 = alles verschieben. Prüft vorher Lage und Ziel gegen die Wirklichkeit und gleicht danach ab.
     /// </summary>
-    private bool MoveCore(FileItem f, Func<long, List<LcnRange>?> plan, bool keepFirst, bool countAsMoved, bool allowSystem)
+    private bool MoveCore(FileItem f, Func<long, List<LcnRange>?> plan, int keepIndex, bool countAsMoved, bool allowSystem)
     {
         Checkpoint();
         if (!f.Movable && !(allowSystem && (f.Flags & FileFlags.Mft) != 0 && (f.Flags & FileFlags.Locked) == 0)) return false;
         string name = f.Name;
-        SetStatus(s => s with { CurrentFile = _m.PathOf(f) });
+        SetStatus(s => s with { CurrentFile = _m.PathOf(f), PartDone = 0 });
 
         // 1. Wirklichkeit prüfen
         if (!_dry)
         {
             var fresh = _vol.QueryExtents(f);
-            if (fresh == null) { MarkLocked(f); return false; }
+            if (fresh == null)
+            {
+                // Lässt sich die Datei nicht öffnen, weil das Laufwerk weg ist, ist sie nicht gesperrt: Lauf beenden
+                if (!_vol.IsAlive()) throw Gone();
+                MarkLocked(f);
+                return false;
+            }
             if (!Extents.SameLayout(fresh, f.Extents))
             {
                 lock (_m.Sync) _m.ApplyNewLayout(f, fresh, f.Kind);
@@ -628,7 +880,7 @@ public sealed class DefragEngine
         }
 
         var parts = f.Extents.Where(e => !e.IsVirtual && e.Length > 0).ToList();
-        if (keepFirst && parts.Count > 0) parts.RemoveAt(0);
+        if (keepIndex >= 0 && keepIndex < parts.Count) parts.RemoveAt(keepIndex);
         long n = parts.Sum(e => e.Length);
         if (n == 0) return true;
         var targets = plan(n);
@@ -644,10 +896,26 @@ public sealed class DefragEngine
             foreach (var r in targets)
             {
                 if (_vol.IsFreeNow(r.Lcn, r.Length)) continue;
-                // Windows oder ein anderes Programm hat dort inzwischen geschrieben
-                lock (_m.Sync) _m.MarkForeign(r);
+                if (!_vol.IsAlive()) throw Gone();
+                // Windows oder ein anderes Programm hat dort inzwischen geschrieben: nur die wirklich belegten Teile merken,
+                // nicht den ganzen Zielbereich (eine kleine Protokolldatei soll keine 20-GB-Lücke kosten)
+                var used = UsedParts(r);
+                lock (_m.Sync)
+                    foreach (var u in used) _m.MarkForeign(u);
                 return false;
             }
+        }
+
+        // VCN-zusammenhängende Stücke als ein Lauf: ein Verschiebe-Aufruf kann viele Fragmente auf einmal mitnehmen
+        // (begrenzt nur durch die Schrittgröße und den Zielbereich). Virtuelle Lücken (sparse) und das liegen bleibende
+        // Stück trennen die Läufe, weil die VCNs dort nicht anschließen.
+        var runs = new List<(long Vcn, long Length)>();
+        foreach (var p in parts)
+        {
+            if (runs.Count > 0 && runs[^1].Vcn + runs[^1].Length == p.Vcn)
+                runs[^1] = (runs[^1].Vcn, runs[^1].Length + p.Length);
+            else
+                runs.Add((p.Vcn, p.Length));
         }
 
         lock (_m.Sync)
@@ -662,34 +930,49 @@ public sealed class DefragEngine
         int ti = 0;
         long toff = 0;
         bool failed = false;
+        bool gone = false;
         OperationCanceledException? cancel = null;
         var expected = f.Extents;
         bool locked = false;
         LcnRange? refused = null;
+        long moved = 0;
+        long lastPart = Environment.TickCount64;
         try
         {
-            foreach (var part in parts)
+            foreach (var run in runs)
             {
                 long done = 0;
-                while (done < part.Length)
+                while (done < run.Length)
                 {
                     Checkpoint();
                     var tr = targets[ti];
                     long dest = tr.Lcn + toff;
-                    long cnt = Math.Min(chunk, Math.Min(part.Length - done, tr.Length - toff));
-                    var r = _dry ? MoveResult.Ok : MoveWithRetry(f, part.Vcn + done, dest, cnt);
+                    long cnt = Math.Min(chunk, Math.Min(run.Length - done, tr.Length - toff));
+                    var r = _dry ? MoveResult.Ok : MoveWithRetry(f, run.Vcn + done, dest, cnt);
                     if (r != MoveResult.Ok)
                     {
                         failed = true;
+                        // Laufwerk weg: weder die Datei als gesperrt noch das Ziel als belegt merken
+                        if (!_dry && !_vol.IsAlive()) { gone = true; break; }
                         locked = r is MoveResult.Locked or MoveResult.Gone;
-                        if (r == MoveResult.TargetBusy && toff == 0) refused = tr;
+                        // nur den abgelehnten Schritt als belegt merken, nicht den ganzen Zielbereich
+                        if (r == MoveResult.TargetBusy && toff == 0) refused = new LcnRange(dest, cnt);
                         break;
                     }
-                    expected = Extents.Remap(expected, part.Vcn + done, cnt, dest) ?? expected;
+                    expected = Extents.Remap(expected, run.Vcn + done, cnt, dest) ?? expected;
                     done += cnt;
                     toff += cnt;
+                    moved += cnt;
                     if (toff == tr.Length && ti < targets.Count - 1) { ti++; toff = 0; }
                     _bytesMoved += cnt * _m.Info.ClusterSize;
+                    // Zwischenstand für große Dateien, gedrosselt
+                    long now = Environment.TickCount64;
+                    if (_partProgress && now - lastPart >= 250)
+                    {
+                        lastPart = now;
+                        long part = moved;
+                        SetStatus(s => s with { PartDone = part, BytesMoved = _bytesMoved });
+                    }
                 }
                 if (failed) break;
             }
@@ -712,6 +995,7 @@ public sealed class DefragEngine
             if (refused is { } rf && _m.Free.IsFree(rf.Lcn, rf.Length)) _m.MarkForeign(rf);
         }
         _m.Map!.Busy = [];
+        if (gone) throw Gone();
         if (locked) MarkLocked(f);
         AfterEachMove?.Invoke(f);
         if (cancel != null) throw cancel;
@@ -720,9 +1004,34 @@ public sealed class DefragEngine
             Log?.Invoke(L.T($"Übersprungen: {name}", $"Skipped: {name}"));
             return false;
         }
-        if (countAsMoved) _filesMoved++;
+        // jede Datei zählt je Lauf einmal, auch wenn mehrere Schritte sie verschieben
+        if (countAsMoved && _movedThisRun.Add(f)) _filesMoved++;
         SetStatus(s => s with { FilesMoved = _filesMoved, BytesMoved = _bytesMoved });
         return true;
+    }
+
+    /// <summary>
+    /// Teile eines Bereichs, die laut Laufwerk belegt sind: halbiert den Bereich, solange die Abfrage es eingrenzt
+    /// (höchstens 64 Abfragen, Stücke ab 256 Clustern). Im Zweifel gilt ein Stück als belegt.
+    /// </summary>
+    private List<LcnRange> UsedParts(LcnRange r)
+    {
+        var used = new List<LcnRange>();
+        int budget = 64;
+        var todo = new Stack<LcnRange>();
+        todo.Push(r); // bekannt: enthält Belegtes
+        while (todo.Count > 0)
+        {
+            var x = todo.Pop();
+            if (x.Length <= 256 || budget < 2) { used.Add(x); continue; }
+            long half = x.Length / 2;
+            foreach (var h in new[] { new LcnRange(x.Lcn, half), new LcnRange(x.Lcn + half, x.Length - half) })
+            {
+                budget--;
+                if (!_vol.IsFreeNow(h.Lcn, h.Length)) todo.Push(h);
+            }
+        }
+        return used;
     }
 
     private MoveResult MoveWithRetry(FileItem f, long vcn, long lcn, long count)
@@ -739,9 +1048,26 @@ public sealed class DefragEngine
         }
     }
 
+    /// <summary>
+    /// Datei ließ sich in diesem Lauf nicht öffnen oder verschieben: für den Rest des Laufs übergehen. Der nächste Lauf auf
+    /// demselben Modell versucht sie wieder (sie war vielleicht nur kurz in Benutzung).
+    /// </summary>
     private void MarkLocked(FileItem f)
     {
-        lock (_m.Sync) _m.SetFlags(f, FileFlags.Locked);
-        _filesSkipped++;
+        lock (_m.Sync)
+        {
+            if ((f.Flags & FileFlags.Locked) == 0)
+            {
+                _m.SetFlags(f, FileFlags.Locked);
+                LockedByRun.GetOrCreateValue(_m).Add(f);
+            }
+        }
+        Skip(f);
+    }
+
+    /// <summary>Übersprungene Datei zählen, jede nur einmal je Lauf.</summary>
+    private void Skip(FileItem f)
+    {
+        if (_skippedThisRun.Add(f)) _filesSkipped++;
     }
 }

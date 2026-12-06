@@ -56,16 +56,39 @@ public static partial class Retrim
         var buf = new char[256];
         var reader = p.StandardOutput;
         int n;
+        // Zeilenweise auswerten: eine Zahl kann über das Ende eines gelesenen Stücks reichen („4“ | „3 %“)
+        var pending = new StringBuilder();
         while ((n = await reader.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
         {
             var chunk = new string(buf, 0, n);
             output.Append(chunk);
-            foreach (Match m in PercentRx().Matches(chunk))
-                if (int.TryParse(m.Groups[1].Value, out int pct) && pct <= 100) progress?.Report(pct / 100.0);
+            pending.Append(chunk);
+            string text = pending.ToString();
+            int cut = text.LastIndexOfAny(['\r', '\n']);
+            if (cut < 0) continue;
+            pending.Clear().Append(text, cut + 1, text.Length - cut - 1);
+            if (progress != null) ReportLines(text[..cut], progress);
         }
+        if (progress != null && pending.Length > 0) ReportLines(pending.ToString(), progress);
         output.Append(await p.StandardError.ReadToEndAsync(ct).ConfigureAwait(false));
         await p.WaitForExitAsync(ct).ConfigureAwait(false);
         return (p.ExitCode == 0, output.ToString().Replace("\r\n", "\n").Replace('\r', '\n'));
+    }
+
+    /// <summary>
+    /// Fortschritt aus vollständigen Zeilen: je Zeile der letzte Prozentwert. Berichtszeilen mit „=“ (z. B. „Fragmentierter
+    /// Speicherplatz = 7%“) sind kein Fortschritt. Fallende Werte sind erlaubt, jeder Schritt von defrag.exe beginnt bei 0 %.
+    /// </summary>
+    internal static void ReportLines(string text, IProgress<double> progress)
+    {
+        foreach (var line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Contains('=')) continue;
+            int last = -1;
+            foreach (Match m in PercentRx().Matches(line))
+                if (int.TryParse(m.Groups[1].Value, out int pct) && pct <= 100) last = pct;
+            if (last >= 0) progress.Report(last / 100.0);
+        }
     }
 }
 

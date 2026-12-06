@@ -1,0 +1,586 @@
+using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Model;
+using GimboDefragger.Core.Settings;
+using GimboDefragger.Core.Volumes;
+
+namespace GimboDefragger.Core.Tests;
+
+/// <summary>Tests zu den Prüfungsfunden der Engine (Verschieben, Einordnen, Fortschritt, Ergebnistexte).</summary>
+public class Audit_engineTests
+{
+    // ---------------- Hilfen ----------------
+
+    private static SimVolume Small(long total = 10_000) => new(new VolumeInfo
+    {
+        Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096L, Media = MediaKind.Hdd,
+    });
+
+    private sealed class Ids
+    {
+        private ulong _next = 100;
+
+        public FileItem Item(string name, long clusters = 0, DateTime? modified = null, FileFlags flags = FileFlags.None, ulong parent = (ulong)VolumeModel.RootIndex) =>
+            new() { Id = _next++, ParentId = parent, Name = name, Size = clusters * 4096, Modified = modified ?? DateTime.Now, Flags = flags };
+    }
+
+    private static DefragEngine Engine(IVolume vol, VolumeModel model, AppSettings s) =>
+        new(vol, model, s) { BusyWait = TimeSpan.Zero, ChunkClusters = 1000 };
+
+    private static VolumeModel Analyze(IVolume vol, AppSettings s)
+    {
+        var model = Analyzer.Analyze(vol, s, null, CancellationToken.None);
+        model.BuildMap(1000);
+        return model;
+    }
+
+    /// <summary>Laufwerk-Hülle um die Simulation: zählt verschobene Cluster je Datei und kann „abgezogen“ werden.</summary>
+    private sealed class Probe(SimVolume sim) : IVolume
+    {
+        public Dictionary<ulong, long> Moved { get; } = new();
+
+        public int MoveCalls { get; private set; }
+
+        /// <summary>Nach so vielen Verschiebungen ist das Laufwerk weg (-1 = nie).</summary>
+        public int GoneAfterMoves { get; set; } = -1;
+
+        public bool IsGone { get; private set; }
+
+        public VolumeInfo Info => sim.Info;
+
+        public ClusterBitmap ReadBitmap(CancellationToken ct) => sim.ReadBitmap(ct);
+
+        public bool IsFreeNow(long lcn, long count) => !IsGone && sim.IsFreeNow(lcn, count);
+
+        public VolumeModel Scan(IProgress<ScanProgress>? progress, CancellationToken ct) => sim.Scan(progress, ct);
+
+        public Extent[]? QueryExtents(FileItem file) => IsGone ? null : sim.QueryExtents(file);
+
+        public MoveResult Move(FileItem file, long vcn, long lcn, long count)
+        {
+            if (!IsGone && GoneAfterMoves >= 0 && MoveCalls >= GoneAfterMoves) IsGone = true;
+            if (IsGone) return MoveResult.Locked; // Öffnen schlägt fehl wie bei einer gesperrten Datei
+            MoveCalls++;
+            var r = sim.Move(file, vcn, lcn, count);
+            if (r == MoveResult.Ok) Moved[file.Id] = Moved.GetValueOrDefault(file.Id) + count;
+            return r;
+        }
+
+        public bool IsAlive() => !IsGone;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class Collect : IProgress<double>
+    {
+        public List<double> Values { get; } = new();
+
+        public void Report(double value) => Values.Add(value);
+    }
+
+    // ---------------- Einordnen ----------------
+
+    [Theory]
+    [InlineData(@"D:\VMs\", @"D:\VMs\win.vhdx", true)]
+    [InlineData(@"D:\VMs\", @"D:\VMs", true)]
+    [InlineData(@"D:\VMs\", @"D:\VMsX\a", false)]
+    [InlineData("D:/VMs/", @"D:\VMs\a", true)]
+    [InlineData(@"D:\", @"D:\a.bin", true)]
+    [InlineData(@"D:\", @"E:\a.bin", false)]
+    [InlineData("\"D:\\VMs\\\"", @"D:\VMs\a", true)]
+    [InlineData(@"\", @"D:\a.bin", false)]
+    [InlineData(@"D:\VMs\*", @"D:\VMs\win.vhdx", true)]
+    public void Folder_patterns_with_trailing_backslash_match_below(string pattern, string path, bool match)
+    {
+        Assert.Equal(match, Classifier.ToRegex(pattern).IsMatch(path));
+        Assert.Equal(match, Classifier.ToRegex(pattern, compiled: true).IsMatch(path));
+    }
+
+    /// <summary>Kleines Laufwerk mit Ordnern ohne fertige Pfade (wie beim Einlesen über die MFT).</summary>
+    private static (VolumeModel Model, List<FileItem> Files) Tree()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        long lcn = 0;
+        var files = new List<FileItem>();
+        FileItem Add(FileItem f, long clusters)
+        {
+            vol.AddFile(f, clusters > 0 ? [new Extent(0, lcn, clusters)] : []);
+            lcn += clusters;
+            files.Add(f);
+            return f;
+        }
+        var a = Add(ids.Item("A", flags: FileFlags.Directory), 1);
+        var b = Add(ids.Item("B", flags: FileFlags.Directory, parent: a.Id), 1);
+        var ab = Add(ids.Item("AB", flags: FileFlags.Directory), 1);
+        Add(ids.Item("root.bin", 10), 10);
+        Add(ids.Item("f1.bin", 10, parent: a.Id), 10);
+        Add(ids.Item("f2.bin", 10, parent: a.Id), 10);
+        Add(ids.Item("f3.bin", 10, parent: b.Id), 10);
+        Add(ids.Item("f4.bin", 10, parent: ab.Id), 10);
+        Add(ids.Item("f5.bin", 10, parent: ab.Id), 10);
+        vol.FinishSetup();
+        var model = vol.Scan(null, CancellationToken.None);
+        model.AddDirectoryName((long)a.Id, VolumeModel.RootIndex, "A");
+        model.AddDirectoryName((long)b.Id, (long)a.Id, "B");
+        model.AddDirectoryName((long)ab.Id, VolumeModel.RootIndex, "AB");
+        return (model, model.Files);
+    }
+
+    /// <summary>Der bisherige Abgleich ohne Zwischenspeicher, als Maßstab.</summary>
+    private static bool Naive(VolumeModel model, IEnumerable<string> paths, FileItem f)
+    {
+        var exact = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var prefixes = new List<string>();
+        foreach (var raw in paths)
+        {
+            string p = raw.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
+            if (p.Length == 0) continue;
+            if (p.Length == 2 && p[1] == ':') { prefixes.Add(p + "\\"); continue; }
+            exact.Add(p);
+            prefixes.Add(p + "\\");
+        }
+        string path = model.PathOf(f);
+        return exact.Contains(path) || prefixes.Any(pre => path.StartsWith(pre, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Path_cache_and_matcher_agree_with_full_paths()
+    {
+        var (model, files) = Tree();
+        var dirs = new Dictionary<ulong, string>();
+        foreach (var f in files) Assert.Equal(model.PathOf(f), Classifier.PathOf(model, f, dirs));
+        foreach (var f in files) Assert.Equal(model.PathOf(f), Classifier.PathOf(model, f, dirs)); // aus dem Zwischenspeicher
+
+        string[][] choices =
+        [
+            [@"T:\A"], [@"T:\A\"], [@"T:\A\B\f3.bin"], [@"T:\"], ["T:/AB/f4.bin"], [@"T:\root.bin", @"T:\AB"], [@"T:\A\f2.bin", @"T:\A\B"],
+        ];
+        foreach (var choice in choices)
+        {
+            var m = Classifier.Matcher(model, choice);
+            // zweimal: einmal beim Füllen des Zwischenspeichers, einmal daraus
+            for (int round = 0; round < 2; round++)
+                foreach (var f in files)
+                    Assert.True(Naive(model, choice, f) == m(f), $"{string.Join(";", choice)}: {model.PathOf(f)} (Runde {round})");
+        }
+
+        // Ausschluss mit abschließendem Backslash trifft alles darunter, aber nicht den Geschwisterordner „AB“
+        Classifier.Apply(model, new AppSettings { Exclusions = [@"T:\A\"] });
+        foreach (var f in files)
+        {
+            string p = model.PathOf(f);
+            bool below = p.Equals(@"T:\A", StringComparison.OrdinalIgnoreCase) || p.StartsWith(@"T:\A\", StringComparison.OrdinalIgnoreCase);
+            Assert.True(below == ((f.Flags & FileFlags.Excluded) != 0), p);
+        }
+    }
+
+    // ---------------- SSD ----------------
+
+    [Fact]
+    public void Optimize_on_ssd_only_joins_heavily_split_files()
+    {
+        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 300_000, Files = 2000, Media = MediaKind.Ssd, Seed = 2 });
+        var s = new AppSettings { SsdMinFragments = 4 };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        var keep = model.Files.Where(f => f.Clusters > 0 && f.Fragments < 4).ToDictionary(f => f.Id, f => f.Extents);
+        Assert.Contains(model.Files, f => f.Movable && f.Fragments is > 1 and < 4);
+        Assert.Contains(model.Files, f => f.Movable && f.Fragments >= 4);
+        var report = engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // nichts umsortiert: wenig zersplitterte und zusammenhängende Dateien bleiben, wo sie sind
+        foreach (var (id, ext) in keep)
+            Assert.True(Extents.SameLayout(ext, vol.TruthOf(id)), $"Datei {id} wurde auf der SSD verschoben");
+        Assert.DoesNotContain(model.Files, f => f.Movable && f.Fragments >= 4);
+        Assert.Contains(report.Notes, n => n.Contains("SSD"));
+    }
+
+    // ---------------- Gewählte Dateien ----------------
+
+    [Fact]
+    public void Chosen_compressed_file_is_reported_as_compressed()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var packed = ids.Item("gepackt.dat", 30, flags: FileFlags.Compressed);
+        vol.AddFile(packed, [new Extent(0, 100, 10), new Extent(10, 300, 10), new Extent(20, 500, 10)]);
+        vol.FinishSetup();
+        var s = new AppSettings();
+        var model = Analyze(vol, s);
+        var engine = Engine(vol, model, s);
+        engine.Only = Classifier.Matcher(model, [@"T:\gepackt.dat"]);
+        var report = engine.Run(JobKind.Files, CancellationToken.None);
+        Assert.Equal(0, report.FilesMoved);
+        Assert.Contains(report.Notes, n => n.Contains("komprimiert") || n.Contains("compressed"));
+        Assert.DoesNotContain(report.Notes, n => n.Contains("ausgeschlossen") || n.Contains("excluded"));
+        Assert.Equal(0, vol.MoveCalls);
+    }
+
+    // ---------------- Defragmentieren ----------------
+
+    [Fact]
+    public void Join_moves_only_the_small_piece_in_front_of_the_large_one()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("vorn.dat", 1000), [new Extent(0, 0, 1000)]);
+        var big = ids.Item("vhdx.bin", 1010);
+        // Stück 1 (VCN 0) ist klein und liegt weit hinten, Stück 2 ist groß; direkt davor sind 10 Cluster frei
+        vol.AddFile(big, [new Extent(0, 5000, 10), new Extent(10, 1010, 1000)]);
+        vol.AddFile(ids.Item("mitte.dat", 2990), [new Extent(0, 2010, 2990)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(10, vol.ClustersMoved);
+        var after = vol.TruthOf(big.Id);
+        Assert.Equal(1, Extents.CountFragments(after));
+        Assert.Equal(1000, after[0].Lcn);
+    }
+
+    [Fact]
+    public void Join_moves_small_pieces_before_and_behind_the_large_one()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("vorn.dat", 1000), [new Extent(0, 0, 1000)]);
+        var big = ids.Item("db.bin", 1030);
+        // klein – groß – klein; vor dem großen Stück 10, dahinter 20 Cluster frei
+        vol.AddFile(big, [new Extent(0, 6000, 10), new Extent(10, 1010, 1000), new Extent(1010, 7000, 20)]);
+        vol.AddFile(ids.Item("mitte.dat", 2970), [new Extent(0, 2030, 2970)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(30, vol.ClustersMoved);
+        var after = vol.TruthOf(big.Id);
+        Assert.Equal(1, Extents.CountFragments(after));
+        Assert.Equal(1000, after[0].Lcn);
+    }
+
+    [Fact]
+    public void Many_fragments_move_in_one_call_per_run()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var many = ids.Item("log.db", 500);
+        // 50 Stücke à 10 Cluster, dazwischen je eine Fülldatei
+        vol.AddFile(many, Enumerable.Range(0, 50).Select(i => new Extent(i * 10, i * 20, 10)).ToArray());
+        for (int i = 0; i < 50; i++) vol.AddFile(ids.Item($"fuell{i}.dat", 10), [new Extent(0, i * 20 + 10, 10)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(1, Extents.CountFragments(vol.TruthOf(many.Id)));
+        Assert.Equal(500, Extents.CountClusters(vol.TruthOf(many.Id)));
+        Assert.Equal(1, vol.MoveCalls);
+    }
+
+    [Fact]
+    public void Sparse_gap_still_splits_the_move()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var sparse = ids.Item("sparse.img", 30, flags: FileFlags.Sparse);
+        vol.AddFile(sparse, [new Extent(0, 0, 10), new Extent(10, -1, 10), new Extent(20, 20, 10)]);
+        vol.AddFile(ids.Item("fuell.dat", 10), [new Extent(0, 10, 10)]);
+        vol.AddFile(ids.Item("dahinter.dat", 10), [new Extent(0, 30, 10)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        Assert.Equal(2, model.Files.First(f => f.Id == sparse.Id).Fragments);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        var after = vol.TruthOf(sparse.Id);
+        Assert.Equal(1, Extents.CountFragments(after));
+        Assert.Contains(after, e => e.IsVirtual);
+        Assert.Equal(2, vol.MoveCalls);
+    }
+
+    [Fact]
+    public void Moved_files_count_once_and_match_the_moved_flags()
+    {
+        var vol = EngineTests.Aged(seed: 11);
+        var (model, engine) = EngineTests.Prepare(vol);
+        var report = engine.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.True(report.FilesMoved > 0);
+        Assert.Equal(model.Files.Count(f => (f.Flags & FileFlags.Moved) != 0), report.FilesMoved);
+    }
+
+    /// <summary>Eine zersplitterte Datei, die sich in der Simulation nicht verschieben lässt.</summary>
+    private static (SimVolume Vol, FileItem File) LockedSplitFile()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var f = ids.Item("outlook.pst", 20);
+        vol.AddFile(f, [new Extent(0, 0, 10), new Extent(10, 20, 10)], locked: true);
+        vol.AddFile(ids.Item("fuell.dat", 10), [new Extent(0, 10, 10)]);
+        vol.AddFile(ids.Item("dahinter.dat", 10), [new Extent(0, 30, 10)]);
+        vol.FinishSetup();
+        return (vol, f);
+    }
+
+    [Fact]
+    public void Locked_file_counts_once_as_skipped()
+    {
+        var (vol, _) = LockedSplitFile();
+        var (model, engine) = EngineTests.Prepare(vol);
+        var report = engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(1, report.FilesSkipped);
+        Assert.True(report.Summary.Contains("übersprungen") || report.Summary.Contains("skipped"), report.Summary);
+    }
+
+    [Fact]
+    public void Lock_from_a_run_does_not_stick_to_the_reused_model()
+    {
+        var (vol, file) = LockedSplitFile();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        var item = model.Files.First(f => f.Id == file.Id);
+        Assert.Equal(2, item.Fragments);
+        // die Datei war nur kurz in Benutzung: der nächste Lauf auf demselben Modell versucht sie wieder
+        vol.AllFiles.First(x => x.Template.Id == file.Id).Locked = false;
+        Engine(vol, model, new AppSettings()).Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(1, item.Fragments);
+    }
+
+    // ---------------- Optimieren (HDD) ----------------
+
+    [Fact]
+    public void Cold_split_file_is_written_once_straight_to_the_end()
+    {
+        var sim = Small();
+        var ids = new Ids();
+        for (int i = 0; i < 40; i++) sim.AddFile(ids.Item($"klein{i}.dat", 50), [new Extent(0, i * 50, 50)]);
+        var cold = ids.Item("alt.iso", 600, modified: new DateTime(2000, 1, 1));
+        sim.AddFile(cold, [new Extent(0, 2500, 200), new Extent(200, 4500, 200), new Extent(400, 6500, 200)]);
+        sim.FinishSetup();
+        var probe = new Probe(sim);
+        var s = new AppSettings { LargeFileMb = 1, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        var model = Analyze(probe, s);
+        Assert.True(Classifier.IsCold(model.Files.First(f => f.Id == cold.Id), s));
+        Engine(probe, model, s).Run(JobKind.Optimize, CancellationToken.None);
+        Assert.Null(sim.Verify());
+        var after = sim.TruthOf(cold.Id);
+        Assert.Equal(1, Extents.CountFragments(after));
+        Assert.Equal(600, probe.Moved[cold.Id]); // einmal geschrieben, nicht erst nach vorn und dann nach hinten
+        Assert.True(after[0].Lcn >= 9000, $"liegt bei {after[0].Lcn}");
+    }
+
+    [Fact]
+    public void Closing_gaps_still_evicts_after_large_files_went_to_the_end()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("x.dat", 100), [new Extent(0, 0, 100)]);
+        // Lücke von 3 Clustern bei 100, in die keine Datei passt
+        vol.AddFile(ids.Item("b.dat", 200), [new Extent(0, 103, 200)]);
+        vol.AddFile(ids.Item("c.dat", 300), [new Extent(0, 303, 300)]);
+        vol.AddFile(ids.Item("film.mkv", 1000, modified: new DateTime(2000, 1, 1)), [new Extent(0, 603, 1000)]);
+        vol.AddFile(ids.Item("neu.bin", 2000), [new Extent(0, 1603, 2000)]);
+        vol.FinishSetup();
+        var s = new AppSettings { LargeFileMb = 2, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // vorn keine Lücke mehr: die Daten liegen am Stück, der freie Platz dahinter
+        var first = model.Free.GapAtOrAfter(0);
+        Assert.NotNull(first);
+        Assert.True(first.Value.Lcn >= 2600, $"erste Lücke bei {first.Value.Lcn}");
+    }
+
+    [Fact]
+    public void Closing_gaps_takes_the_rearmost_of_equal_files()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("x.dat", 100), [new Extent(0, 0, 100)]);
+        var near = ids.Item("nah.dat", 10);
+        vol.AddFile(near, [new Extent(0, 110, 10)]);
+        vol.AddFile(ids.Item("block.dat", 4880), [new Extent(0, 120, 4880)]);
+        var far = ids.Item("fern.dat", 10);
+        vol.AddFile(far, [new Extent(0, 9000, 10)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(1, vol.MoveCalls);
+        Assert.Equal(110, vol.TruthOf(near.Id)[0].Lcn);
+        Assert.Equal(100, vol.TruthOf(far.Id)[0].Lcn);
+    }
+
+    // ---------------- MFT ----------------
+
+    [Fact]
+    public void Mft_with_three_pieces_and_no_room_behind_ends_in_two()
+    {
+        var vol = EngineTests.Aged(seed: 29);
+        vol.AllowMftMove = true;
+        var (m0, _) = EngineTests.Prepare(vol);
+        var mft = m0.Files.First(f => (f.Flags & FileFlags.Mft) != 0);
+        var e = mft.Extents.Single();
+        // direkt hinter der MFT belegt
+        vol.AddFile(new FileItem { Id = 9_000_000, ParentId = VolumeModel.RootIndex, Name = "block.dat", Modified = DateTime.Now }, [new Extent(0, e.End, 64)]);
+        var runs = vol.ReadBitmap(CancellationToken.None).FreeRuns().Where(r => r.Length >= 32 && !vol.MftZone.Overlaps(r.Lcn, r.Length)).ToList();
+        vol.Relocate(mft.Id, [e, new Extent(e.Length, runs[^1].Lcn, 32), new Extent(e.Length + 32, runs[^2].Lcn, 32)]);
+
+        var (model, engine) = EngineTests.Prepare(vol);
+        Assert.Equal(3, model.Files.First(f => (f.Flags & FileFlags.Mft) != 0).Fragments);
+        var report = engine.Run(JobKind.MftOptimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(2, Extents.CountFragments(vol.TruthOf(mft.Id)));
+        Assert.Contains(report.Notes, n => n.Contains("verringert") || n.Contains("reduced"));
+    }
+
+    // ---------------- Laufwerk weg, fremd belegtes Ziel ----------------
+
+    [Fact]
+    public void Drive_gone_mid_run_fails_instead_of_locking_every_file()
+    {
+        var sim = EngineTests.Aged(seed: 13);
+        var probe = new Probe(sim) { GoneAfterMoves = 5 };
+        var s = new AppSettings();
+        var model = Analyze(probe, s);
+        var engine = Engine(probe, model, s);
+        Assert.Throws<VolumeGoneException>(() => engine.Run(JobKind.Optimize, CancellationToken.None));
+        // höchstens die in der Simulation wirklich gesperrten Dateien sind als gesperrt markiert
+        int reallyLocked = sim.AllFiles.Count(x => x.Locked);
+        Assert.True(model.Files.Count(f => (f.Flags & FileFlags.Locked) != 0) <= reallyLocked);
+        Assert.False(engine.Status.Running);
+    }
+
+    [Fact]
+    public void Foreign_write_in_the_target_only_blocks_what_is_really_used()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var split = ids.Item("teile.dat", 1000);
+        vol.AddFile(split, Enumerable.Range(0, 4).Select(i => new Extent(i * 250, i * 500, 250)).ToArray());
+        for (int i = 0; i < 3; i++) vol.AddFile(ids.Item($"fuell{i}.dat", 250), [new Extent(0, i * 500 + 250, 250)]);
+        vol.AddFile(ids.Item("block.dat", 3250), [new Extent(0, 1750, 3250)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        long freeBefore = model.ComputeStats().FreeClusters;
+        // Windows schreibt nach der Analyse einen Cluster mitten in die große Lücke
+        vol.Reserve(5500, 1);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        Assert.Null(vol.Verify());
+        long lost = freeBefore - model.ComputeStats().FreeClusters;
+        Assert.True(lost is > 0 and <= 256, $"{lost} Cluster als belegt verbucht");
+    }
+
+    // ---------------- Fortschritt, Ergebnis, Abbruch ----------------
+
+    [Fact]
+    public void Overall_progress_follows_phase_weights_and_part_done()
+    {
+        var w = new EngineStatus { PhaseCount = 3, PhaseWeights = [0.8, 0.1, 0.1], PhaseIndex = 0, Done = 50, Total = 100 };
+        Assert.Equal(0.4, w.Overall, 6);
+        Assert.Equal(0.8, (w with { PhaseIndex = 1, Done = 0 }).Overall, 6);
+        Assert.Equal(0.4, (w with { Done = 0, PartDone = 50 }).Overall, 6);
+        Assert.Equal(0.8, (w with { Done = 90, PartDone = 50 }).Overall, 6); // nie über das Ende des Schritts
+        var plain = new EngineStatus { PhaseCount = 2, PhaseIndex = 1, Done = 50, Total = 100 };
+        Assert.Equal(0.75, plain.Overall, 6);
+    }
+
+    [Fact]
+    public void Summary_uses_singular_and_shows_work_done_before_stop()
+    {
+        string one = new RunReport { FilesMoved = 1, BytesMoved = 4096, Duration = TimeSpan.FromSeconds(3) }.Summary;
+        Assert.True(one.Contains("1 Datei verschoben") || one.Contains("1 file moved"), one);
+        string many = new RunReport { FilesMoved = 3, BytesMoved = 4096 }.Summary;
+        Assert.True(many.Contains("3 Dateien verschoben") || many.Contains("3 files moved"), many);
+        string stopped = new RunReport { Cancelled = true, FilesMoved = 12, BytesMoved = 1 << 20 }.Summary;
+        Assert.True(stopped.Contains("Abgebrochen nach 12 Dateien") || stopped.Contains("Stopped after 12 files"), stopped);
+        string nothing = new RunReport { Cancelled = true }.Summary;
+        Assert.True(nothing is "Abgebrochen" or "Cancelled", nothing);
+        string dry = new RunReport { DryRun = true, FilesMoved = 1 }.Summary;
+        Assert.True(dry.Contains("1 Datei würde verschoben") || dry.Contains("1 file would be moved"), dry);
+    }
+
+    [Fact]
+    public void Windows_progress_is_read_per_line_without_report_values()
+    {
+        var p = new Collect();
+        Retrim.ReportLines("Wird ausgeführt:\r\n\tRetrim:  43% abgeschlossen...\r\n\tFragmentierter Speicherplatz insgesamt = 7%\r\n", p);
+        Assert.Equal(new[] { 0.43 }, p.Values);
+        p.Values.Clear();
+        Retrim.ReportLines("Defragmentierung: 10% … 12% abgeschlossen\rDefragmentierung: 3% abgeschlossen", p);
+        Assert.Equal(new[] { 0.12, 0.03 }, p.Values);
+    }
+
+    [Fact]
+    public async Task Pause_before_the_run_then_stop_moves_nothing()
+    {
+        var vol = EngineTests.Aged(seed: 13);
+        var (model, engine) = EngineTests.Prepare(vol);
+        using var cts = new CancellationTokenSource();
+        engine.Pause();
+        var run = Task.Run(() => engine.Run(JobKind.Optimize, cts.Token));
+        await Task.Delay(200);
+        Assert.False(run.IsCompleted);
+        cts.Cancel();
+        var report = await run.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(report.Cancelled);
+        Assert.Equal(0, vol.MoveCalls);
+        Assert.Equal(TimeSpan.Zero, report.Duration); // pausiert: die Laufzeit stand still
+        EngineTests.AssertConsistent(vol, model);
+    }
+
+    // ---------------- Remap gegen eine unabhängige Referenz ----------------
+
+    [Fact]
+    public void Remap_matches_a_cluster_by_cluster_reference()
+    {
+        var rng = new Random(4711);
+        for (int round = 0; round < 2000; round++)
+        {
+            // zufällige Datei: Stücke mit und ohne Speicher, VCNs lückenlos
+            var ext = new List<Extent>();
+            long vcn = 0, lcn = 1000;
+            int pieces = rng.Next(1, 8);
+            for (int i = 0; i < pieces; i++)
+            {
+                long len = rng.Next(1, 20);
+                bool virt = rng.Next(5) == 0;
+                ext.Add(new Extent(vcn, virt ? -1 : lcn, len));
+                vcn += len;
+                lcn += len + rng.Next(0, 3) * 7;
+            }
+            long total = vcn;
+            var arr = Expand(ext.ToArray(), total);
+            long from = rng.Next(0, (int)total + 3);
+            long count = rng.Next(1, 25);
+            long target = 100_000 + rng.Next(0, 1000);
+            var res = Extents.Remap(ext.ToArray(), from, count, target);
+
+            bool possible = from + count <= total;
+            for (long v = from; possible && v < from + count; v++)
+                if (arr[v] < 0) possible = false;
+            if (!possible)
+            {
+                Assert.Null(res);
+                continue;
+            }
+            Assert.NotNull(res);
+            for (long v = from; v < from + count; v++) arr[v] = target + (v - from);
+            EngineTests.AssertVcnsComplete(res, $"Runde {round}");
+            Assert.Equal(arr, Expand(res, total));
+        }
+
+        static long[] Expand(Extent[] ext, long total)
+        {
+            var a = new long[total];
+            long covered = 0;
+            foreach (var e in ext)
+            {
+                for (long i = 0; i < e.Length; i++) a[e.Vcn + i] = e.IsVirtual ? -1 : e.Lcn + i;
+                covered += e.Length;
+            }
+            Assert.Equal(total, covered);
+            return a;
+        }
+    }
+}

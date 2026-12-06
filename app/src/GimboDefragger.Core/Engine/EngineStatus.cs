@@ -40,12 +40,25 @@ public sealed record EngineStatus
     public bool Paused { get; init; }
     public bool Running { get; init; }
 
+    /// <summary>Schon verschobener Teil der Datei, die gerade verschoben wird (Cluster): große Dateien zeigen so stetig Fortschritt.</summary>
+    public long PartDone { get; init; }
+
+    /// <summary>Anteil jedes Schritts am Gesamtfortschritt (Summe 1), nach geschätzter Arbeit; null = alle gleich.</summary>
+    public double[]? PhaseWeights { get; init; }
+
     /// <summary>Gesamtfortschritt 0…1 über alle Schritte.</summary>
     public double Overall
     {
         get
         {
-            double phase = Total > 0 ? Math.Clamp((double)Done / Total, 0, 1) : 0;
+            double phase = Total > 0 ? Math.Clamp((double)Math.Min(Total, Done + Math.Max(0, PartDone)) / Total, 0, 1) : 0;
+            if (PhaseWeights is { } w && w.Length == PhaseCount && PhaseCount > 0)
+            {
+                double sum = 0;
+                for (int i = 0; i < Math.Min(PhaseIndex, w.Length); i++) sum += w[i];
+                if (PhaseIndex >= 0 && PhaseIndex < w.Length) sum += w[PhaseIndex] * phase;
+                return Math.Clamp(sum, 0, 1);
+            }
             return PhaseCount > 0 ? Math.Clamp((PhaseIndex + phase) / PhaseCount, 0, 1) : 0;
         }
     }
@@ -71,11 +84,38 @@ public sealed record RunReport
     public TimeSpan Duration { get; init; }
     public List<string> Notes { get; init; } = new();
 
-    public string Summary => Cancelled
-        ? L.T("Abgebrochen", "Cancelled")
-        : DryRun
-            ? L.T($"Probelauf: {Fmt.Number(FilesMoved)} Dateien würden verschoben ({Fmt.Bytes(BytesMoved)})",
-                  $"Dry run: {Fmt.Number(FilesMoved)} files would be moved ({Fmt.Bytes(BytesMoved)})")
-            : L.T($"{Fmt.Number(FilesMoved)} Dateien verschoben ({Fmt.Bytes(BytesMoved)}) in {Fmt.Duration(Duration)}",
-                  $"{Fmt.Number(FilesMoved)} files moved ({Fmt.Bytes(BytesMoved)}) in {Fmt.Duration(Duration)}");
+    public string Summary
+    {
+        get
+        {
+            string files = Plural.Of(FilesMoved, "Datei", "Dateien", "file", "files");
+            if (Cancelled)
+            {
+                // zeigen, was bis zum Stopp schon erledigt ist: ein neuer Lauf hat dann weniger zu tun
+                return !DryRun && FilesMoved > 0
+                    ? L.T($"Abgebrochen nach {files} ({Fmt.Bytes(BytesMoved)}) in {Fmt.Duration(Duration)}",
+                          $"Stopped after {files} ({Fmt.Bytes(BytesMoved)}) in {Fmt.Duration(Duration)}")
+                    : L.T("Abgebrochen", "Cancelled");
+            }
+            string skipped = FilesSkipped > 0
+                ? L.T($", {Plural.Of(FilesSkipped, "Datei", "Dateien", "file", "files")} übersprungen",
+                      $", {Plural.Of(FilesSkipped, "Datei", "Dateien", "file", "files")} skipped")
+                : "";
+            return DryRun
+                ? L.T($"Probelauf: {files} {(FilesMoved == 1 ? "würde" : "würden")} verschoben ({Fmt.Bytes(BytesMoved)}){skipped}",
+                      $"Dry run: {files} would be moved ({Fmt.Bytes(BytesMoved)}){skipped}")
+                : L.T($"{files} verschoben ({Fmt.Bytes(BytesMoved)}) in {Fmt.Duration(Duration)}{skipped}",
+                      $"{files} moved ({Fmt.Bytes(BytesMoved)}) in {Fmt.Duration(Duration)}{skipped}");
+        }
+    }
 }
+
+/// <summary>Zahl mit Wort in Einzahl oder Mehrzahl („1 Datei“, „3 Dateien“).</summary>
+internal static class Plural
+{
+    public static string Of(long n, string deOne, string deMany, string enOne, string enMany) =>
+        $"{Fmt.Number(n)} {(n == 1 ? L.T(deOne, enOne) : L.T(deMany, enMany))}";
+}
+
+/// <summary>Das Laufwerk ist mitten im Lauf verschwunden (abgezogen, ausgehängt): der Lauf endet als Fehler, nicht als fertig.</summary>
+public sealed class VolumeGoneException(string message) : IOException(message);
