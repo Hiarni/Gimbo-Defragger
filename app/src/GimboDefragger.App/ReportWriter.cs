@@ -272,7 +272,8 @@ public static class ReportWriter
             foreach (var g in byDrive)
             {
                 var ok = g.Where(e => !e.DryRun && !e.Failed).ToList();
-                var optRuns = ok.Where(HistoryRow.HasFragDelta).OrderBy(e => e.Time).ToList();
+                // wie in der Zusammenfassung: nur Läufe mit bekanntem Vorher-Wert (Windows-Optimierung ohne Messung hat dort 0)
+                var optRuns = ok.Where(e => HistoryRow.HasFragDelta(e) && e.FragmentationBefore > 0).OrderBy(e => e.Time).ToList();
                 string frag = optRuns.Count > 0 ? $"{Fmt.Percent(optRuns[0].FragmentationBefore)} → {Fmt.Percent(optRuns[^1].FragmentationAfter)}" : "–";
                 string label = g.First().Label;
                 sb.Append($"<tr><td><b>{E(string.IsNullOrEmpty(label) ? g.Key : $"{g.Key} {label}")}</b></td><td class=\"r\">{g.Count()}</td><td class=\"r\">{E(Fmt.Number(ok.Sum(e => e.FilesMoved)))}</td><td class=\"r\">{E(Fmt.Bytes(ok.Sum(e => e.BytesMoved)))}</td><td class=\"r\">{E(Fmt.Duration(TimeSpan.FromTicks(g.Sum(e => e.Duration.Ticks))))}</td><td>{E(frag)}</td></tr>");
@@ -310,8 +311,9 @@ public static class ReportWriter
         if (d.Blocked) return L.T("über Windows pflegen", "maintain via Windows");
         // SSD: hängt nicht von der Fragmentierung ab (TRIM oder nichts)
         if (d.IsSsd) return AutoPlan.Choose(d.Info, null, settings) == JobKind.Retrim ? "TRIM" : L.T("alles in Ordnung", "all fine");
+        // mit Laufwerksregel und schonendem Modus: schließt der Lauf dort keine Lücken, zählt zersplitterter freier Platz nicht
         if (d.Stats is { } s)
-            return AutoPlan.Choose(d.Info, s, settings) switch
+            return AutoPlan.Choose(d.Info, s, settings, d.Effective(settings)) switch
             {
                 JobKind.Optimize => L.T("Optimieren", "Optimize"),
                 JobKind.Defragment => L.T("Defragmentieren", "Defragment"),
@@ -338,7 +340,7 @@ public static class ReportWriter
     {
         if (!d.Supported || d.IsSsd) return false;
         if (d.FragUnknown) return null;
-        if (d.Stats is { } s) return AutoPlan.Choose(d.Info, s, settings) is JobKind.Optimize or JobKind.Defragment;
+        if (d.Stats is { } s) return AutoPlan.Choose(d.Info, s, settings, d.Effective(settings)) is JobKind.Optimize or JobKind.Defragment;
         if (d.Known is { } k) return k.Fragmentation * 100 >= settings.AutoMinFragmentation;
         return null;
     }
