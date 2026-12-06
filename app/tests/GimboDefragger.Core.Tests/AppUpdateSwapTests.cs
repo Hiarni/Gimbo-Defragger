@@ -41,7 +41,7 @@ public partial class AppUpdateSwapTests
             // die gesperrte Datei liegt unter einem eindeutigen Namen daneben
             // (Windows lässt „x.old.*“ auch „x.old“ treffen, daher genau filtern)
             if (module != IntPtr.Zero)
-                Assert.Single(Directory.GetFiles(dir).Where(f => Path.GetFileName(f).StartsWith(AppUpdate.ExeName + ".old.", StringComparison.OrdinalIgnoreCase)));
+                Assert.Single(Directory.GetFiles(dir), f => Path.GetFileName(f).StartsWith(AppUpdate.ExeName + ".old.", StringComparison.OrdinalIgnoreCase));
 
             if (module != IntPtr.Zero) FreeLibrary(module);
             module = IntPtr.Zero;

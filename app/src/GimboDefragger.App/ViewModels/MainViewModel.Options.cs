@@ -474,21 +474,29 @@ public sealed partial class MainViewModel
         _ = LoadSystemStateAsync();
     }
 
-    /// <summary>
-    /// Starttyp abgeschalteter Dienste von vor dem Abschalten (Name → "auto", "delayed-auto", "demand"), damit sie beim
-    /// Wiedereinschalten wieder so starten wie vorher statt nur noch manuell. Gilt für diese Sitzung.
-    /// </summary>
-    private readonly Dictionary<string, string> _serviceStart = new(StringComparer.OrdinalIgnoreCase);
-
     private string? SetForeign(ForeignDefragger f, bool enabled)
     {
         string? err;
         if (Demo) err = null;
         else if (f.Kind == "service")
         {
-            if (!enabled && SystemTools.ServiceStartType(f.Name) is { } st && st != "disabled") _serviceStart[f.Name] = st;
-            err = SystemTools.SetService(f.Name, enabled, enabled ? _serviceStart.GetValueOrDefault(f.Name) : null);
-            if (err == null && enabled) _serviceStart.Remove(f.Name);
+            // Starttyp von vor dem Abschalten merken (in den Einstellungen, übersteht also auch einen Neustart), damit der Dienst
+            // beim Wiedereinschalten wieder so startet wie vorher statt nur noch manuell
+            var saved = Settings.ForeignServiceStart;
+            string? before;
+            lock (saved) before = saved.GetValueOrDefault(f.Name);
+            if (!enabled && SystemTools.ServiceStartType(f.Name) is { } st && st != "disabled")
+            {
+                lock (saved) saved[f.Name] = st;
+                Settings.Save();
+                before = st;
+            }
+            err = SystemTools.SetService(f.Name, enabled, enabled ? before : null);
+            if (err == null && enabled && before != null)
+            {
+                lock (saved) saved.Remove(f.Name);
+                Settings.Save();
+            }
         }
         else err = SystemTools.SetTask(f.Name, enabled);
         if (err == null && f.IsWindows)

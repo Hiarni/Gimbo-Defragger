@@ -240,6 +240,10 @@ public sealed class AppSettings
     /// <summary>Wann ein Laufwerk zuletzt ohne Befund geprüft wurde.</summary>
     public Dictionary<string, DateTime> CheckedDrives { get; set; } = new();
 
+    /// <summary>Starttyp fremder Defrag-Dienste vor dem Abschalten durch Gimbo ("auto", "delayed-auto", "demand"),
+    /// damit sie beim Wiedereinschalten wieder so starten wie vorher, auch nach einem Neustart.</summary>
+    public Dictionary<string, string> ForeignServiceStart { get; set; } = new();
+
     /// <summary>Warnen, wenn SMART-Zähler (Sektoren, Fehler, Hitze) seit dem letzten Mal gestiegen sind.</summary>
     public bool HealthTrendWarnings { get; set; } = true;
 
@@ -337,7 +341,7 @@ public sealed class AppSettings
             if (!File.Exists(file)) continue;
             try
             {
-                if (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json) is { } s)
+                if (JsonSerializer.Deserialize<AppSettings>(ReadShared(file), Json) is { } s)
                 {
                     s.Normalize();
                     s._targetUnreadable = targetUnreadable;
@@ -371,6 +375,27 @@ public sealed class AppSettings
             _keepBackup = copyFailed,
             BrokenCopy = broken,
         };
+    }
+
+    /// <summary>
+    /// Liest die Datei; hält sie gerade ein anderes Programm (Virenscanner, Synchronisierung) fest, kurz warten und erneut
+    /// versuchen, statt sie gleich als kaputt zu werten und die Einstellungen zurückzusetzen.
+    /// </summary>
+    private static string ReadShared(string file)
+    {
+        for (int i = 1; ; i++)
+        {
+            try
+            {
+                using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var r = new StreamReader(fs);
+                return r.ReadToEnd();
+            }
+            catch (IOException) when (i < 4 && File.Exists(file))
+            {
+                Thread.Sleep(200);
+            }
+        }
     }
 
     /// <summary>Kopiert eine unlesbare Datei nach "&lt;Datei&gt;.defekt-&lt;Zeitstempel&gt;", außer es gibt schon eine Kopie mit gleichem Inhalt.</summary>
@@ -433,6 +458,7 @@ public sealed class AppSettings
         FastFolders ??= new();
         DriveRules ??= new();
         CheckedDrives ??= new();
+        ForeignServiceStart ??= new();
         Pending ??= new();
         // nur ändern, wenn wirklich etwas zu entfernen ist (Save läuft auch während eines Laufs)
         RemoveNulls(AutoDrives);
@@ -440,6 +466,7 @@ public sealed class AppSettings
         RemoveNulls(FastFolders);
         RemoveNullValues(Known);
         RemoveNullValues(DriveRules);
+        RemoveNullValues(ForeignServiceStart);
         foreach (var r in DriveRules.Values)
         {
             r.Exclusions ??= new();
