@@ -23,21 +23,13 @@ public partial class DrivesView : UserControl
 
     private void Attach(MainViewModel? vm)
     {
-        if (_vm != null)
-        {
-            _vm.MapChanged -= Map.SetMap;
-            _vm.PropertyChanged -= OnVmChanged;
-        }
+        // Kästchengröße und -stil kommen über die Bindungen der Karte (BlockSize/MapStyle), kein eigenes Neuaufteilen hier,
+        // sonst würde die Karte bei jedem Wechsel doppelt aufgebaut
+        if (_vm != null) _vm.MapChanged -= Map.SetMap;
         _vm = vm;
         if (vm == null) return;
         vm.MapChanged += Map.SetMap;
-        vm.PropertyChanged += OnVmChanged;
         Map.SetMap(vm.Selected?.Model?.Map);
-    }
-
-    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(MainViewModel.BlockSize)) Map.Relayout();
     }
 
     /// <summary>Menü „Weitere Aktionen“ unter dem Knopf.</summary>
