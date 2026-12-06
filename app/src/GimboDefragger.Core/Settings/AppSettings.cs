@@ -280,9 +280,16 @@ public sealed class AppSettings
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
+        // Handbearbeitung: ein Komma am Ende oder ein Kommentar macht die Datei nicht unlesbar
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        // Unbekannte Enum-Namen (etwa aus einer neueren Version nach einem Downgrade) verwerfen nicht die ganze Datei
+        Converters = { new TolerantEnumConverter() },
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
+
+    /// <summary>Speichern aus mehreren Threads nicht ineinander laufen lassen (gemeinsame .tmp-Datei).</summary>
+    private static readonly object SaveLock = new();
 
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboDefragger");
 
@@ -297,24 +304,93 @@ public sealed class AppSettings
     [JsonIgnore]
     public bool LoadFailed { get; private set; }
 
+    /// <summary>Die Einstellungsdatei war unlesbar und wurde hierhin weggesichert (null: alles in Ordnung).
+    /// Damit kann die Oberfläche einmal darauf hinweisen, dass Einstellungen zurückgesetzt oder aus der Sicherung geholt wurden.</summary>
+    [JsonIgnore]
+    public string? BrokenCopy { get; private set; }
+
+    /// <summary>Die Einstellungen kamen aus der Sicherung (.bak), weil die eigentliche Datei unlesbar war.</summary>
+    [JsonIgnore]
+    public bool RestoredFromBackup { get; private set; }
+
+    /// <summary>Die Zieldatei war beim Laden unlesbar: beim nächsten Speichern nicht über die (gute) Sicherung kopieren.</summary>
+    private bool _targetUnreadable;
+
+    /// <summary>Eine unlesbare Datei ließ sich nicht wegsichern: die Sicherung in dieser Sitzung gar nicht anfassen.</summary>
+    private bool _keepBackup;
+
     public static AppSettings Load()
     {
+        string? broken = null;
+        bool targetUnreadable = false, copyFailed = false;
         foreach (var file in new[] { Target, Target + ".bak" })
         {
+            if (!File.Exists(file)) continue;
             try
             {
-                if (File.Exists(file) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json) is { } s)
+                if (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json) is { } s)
                 {
                     s.Normalize();
+                    s._targetUnreadable = targetUnreadable;
+                    s._keepBackup = copyFailed;
+                    s.RestoredFromBackup = targetUnreadable;
+                    s.BrokenCopy = broken;
                     return s;
                 }
             }
             catch
             {
-                // kaputte Datei: die Sicherung versuchen
+                // kaputte Datei: unten wegsichern und die Sicherung versuchen
+            }
+            // unlesbar (Ausnahme oder "null"): einmal wegsichern, damit sie beim Speichern nicht verloren geht
+            var copy = SaveBrokenCopy(file);
+            copyFailed |= copy is null;
+            if (file == Target)
+            {
+                targetUnreadable = true;
+                broken = copy;
+            }
+            else
+            {
+                broken ??= copy;
             }
         }
-        return new AppSettings { LoadFailed = File.Exists(Target) };
+        return new AppSettings
+        {
+            LoadFailed = File.Exists(Target),
+            _targetUnreadable = targetUnreadable,
+            _keepBackup = copyFailed,
+            BrokenCopy = broken,
+        };
+    }
+
+    /// <summary>Kopiert eine unlesbare Datei nach "&lt;Datei&gt;.defekt-&lt;Zeitstempel&gt;", außer es gibt schon eine Kopie mit gleichem Inhalt.</summary>
+    private static string? SaveBrokenCopy(string file)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(file);
+            var dir = Path.GetDirectoryName(Path.GetFullPath(file))!;
+            var name = Path.GetFileName(file);
+            foreach (var old in Directory.EnumerateFiles(dir, name + ".defekt-*"))
+            {
+                try
+                {
+                    if (File.ReadAllBytes(old).AsSpan().SequenceEqual(bytes)) return old;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+            var copy = Path.Combine(dir, $"{name}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}");
+            File.WriteAllBytes(copy, bytes);
+            return copy;
+        }
+        catch
+        {
+            // nicht lesbar oder nicht beschreibbar: die Sicherung wird beim Speichern trotzdem geschont
+            return null;
+        }
     }
 
     /// <summary>Unsinnige Werte (Handeingabe, alte Versionen) auf einen gültigen Bereich bringen.</summary>
@@ -325,30 +401,145 @@ public sealed class AppSettings
         SsdMinFragments = Math.Clamp(SsdMinFragments, 2, 100_000);
         ConsolidateMoveMaxMb = Math.Clamp(ConsolidateMoveMaxMb, 1, 1024 * 1024);
         IdleMinutes = Math.Clamp(IdleMinutes, 1, 24 * 60);
-        ReportRunDays = Math.Clamp(ReportRunDays, 1, 3650);
+        // 0 = alle Läufe (wie bei HistoryKeepDays 0 = nie löschen)
+        ReportRunDays = Math.Clamp(ReportRunDays, 0, 3650);
         HistoryKeepDays = Math.Clamp(HistoryKeepDays, 0, 3650);
         ScheduleMonthDay = Math.Clamp(ScheduleMonthDay, 1, 28);
         BlockSize = Math.Clamp(BlockSize, 4, 32);
         if (double.IsNaN(AutoMinFragmentation) || AutoMinFragmentation < 0) AutoMinFragmentation = 0;
         if (AutoMinFragmentation > 100) AutoMinFragmentation = 100;
+
+        // Unbekannte Enum-Werte (neuere Version, Handeingabe) auf den Standard
+        if (!Enum.IsDefined(Language)) Language = UiLanguage.Auto;
+        if (!Enum.IsDefined(Theme)) Theme = ThemeChoice.System;
+        if (!Enum.IsDefined(ScheduleFrequency)) ScheduleFrequency = ScheduleFrequency.Weekly;
+        if (!Enum.IsDefined(After)) After = AfterRunAction.Nothing;
+
+        // "null" in der Datei (Handbearbeitung) setzt Sammlungen auf null: wieder leer anlegen
+        ScheduleTime ??= "03:00";
+        ScheduleDays ??= new() { 0 };
+        AutoDrives ??= new();
+        Exclusions ??= new();
+        Known ??= new();
+        FastFolders ??= new();
+        DriveRules ??= new();
+        CheckedDrives ??= new();
+        Pending ??= new();
+        // nur ändern, wenn wirklich etwas zu entfernen ist (Save läuft auch während eines Laufs)
+        RemoveNulls(AutoDrives);
+        RemoveNulls(Exclusions);
+        RemoveNulls(FastFolders);
+        RemoveNullValues(Known);
+        RemoveNullValues(DriveRules);
+        foreach (var r in DriveRules.Values)
+        {
+            r.Exclusions ??= new();
+            RemoveNulls(r.Exclusions);
+        }
+        // Läufe mit unbekanntem Auftrag (neuere Version) nicht fortsetzen, statt sie als anderen Auftrag zu deuten
+        if (Pending.Any(BadPending)) Pending.RemoveAll(BadPending);
+    }
+
+    private static bool BadPending(PendingRun? p) => p is null || !Enum.IsDefined(p.Job) || string.IsNullOrEmpty(p.Drive);
+
+    private static void RemoveNulls(List<string> list)
+    {
+        if (list.Any(x => x is null)) list.RemoveAll(x => x is null);
+    }
+
+    private static void RemoveNullValues<T>(Dictionary<string, T> dict) where T : class
+    {
+        foreach (var k in dict.Where(kv => kv.Value is null).Select(kv => kv.Key).ToList()) dict.Remove(k);
     }
 
     public void Save()
     {
-        Normalize();
-        try
+        lock (SaveLock)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
-            string tmp = Target + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
-            // letzte gute Fassung als Sicherung behalten
-            if (File.Exists(Target)) File.Copy(Target, Target + ".bak", true);
-            File.Move(tmp, Target, true);
-            LoadFailed = false;
+            Normalize();
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Target))!);
+                string tmp = Target + ".tmp";
+                string bak = Target + ".bak";
+                // Durchschreiben: nach einem Stromausfall kurz nach dem Speichern stünde sonst eine Datei voller Nullbytes da
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(fs, this, Json);
+                    fs.Flush(true);
+                }
+                if (File.Exists(Target) && !_targetUnreadable && !_keepBackup)
+                {
+                    try
+                    {
+                        // letzte gute Fassung als Sicherung behalten: umbenennen statt kopieren, die alte Datei ist längst auf der Platte
+                        File.Replace(tmp, Target, bak, ignoreMetadataErrors: true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // z. B. gesperrte oder schreibgeschützte Sicherung: wie früher kopieren und ersetzen
+                        if (File.Exists(Target))
+                        {
+                            try { File.Copy(Target, bak, true); }
+                            catch (Exception cx) when (cx is IOException or UnauthorizedAccessException) { }
+                        }
+                        File.Move(tmp, Target, true);
+                    }
+                }
+                else
+                {
+                    // Zieldatei fehlt oder war unlesbar: die (gute) Sicherung nicht mit der kaputten Datei überschreiben.
+                    // Danach ist die Zieldatei gut, und das Original liegt als .defekt-Kopie daneben.
+                    File.Move(tmp, Target, true);
+                }
+                LoadFailed = false;
+                _targetUnreadable = false;
+            }
+            catch
+            {
+                // Einstellungen sind nicht kritisch
+            }
         }
-        catch
+    }
+}
+
+/// <summary>
+/// Liest Enums als Namen wie <see cref="JsonStringEnumConverter"/>, wirft bei unbekannten Namen aber nicht: dann kommt ein
+/// nicht definierter Wert heraus, den <see cref="AppSettings.Normalize"/> auf den Standard setzt bzw. verwirft.
+/// So macht ein einzelner neuer Wert (etwa nach einem Downgrade) nicht die ganze Datei unlesbar.
+/// </summary>
+internal sealed class TolerantEnumConverter : JsonConverterFactory
+{
+    public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
+
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter)Activator.CreateInstance(typeof(Converter<>).MakeGenericType(typeToConvert))!;
+
+    private sealed class Converter<T> : JsonConverter<T> where T : struct, Enum
+    {
+        /// <summary>Kein Enum der Einstellungen nutzt diesen Wert: steht für „unbekannt“.</summary>
+        private static readonly T Unknown = (T)Enum.ToObject(typeof(T), int.MinValue);
+
+        public override bool HandleNull => true;
+
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            // Einstellungen sind nicht kritisch
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.String:
+                    return Enum.TryParse<T>(reader.GetString(), ignoreCase: true, out var v) ? v : Unknown;
+                case JsonTokenType.Number:
+                    return reader.TryGetInt32(out var n) ? (T)Enum.ToObject(typeof(T), n) : Unknown;
+                default:
+                    reader.Skip();
+                    return Unknown;
+            }
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (Enum.IsDefined(value)) writer.WriteStringValue(value.ToString());
+            else writer.WriteNumberValue(Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 }
