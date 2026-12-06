@@ -347,7 +347,45 @@ public static partial class AppUpdate
         }
     }
 
-    // Kein Rückgängig für Swap: wird der Neustart danach abgelehnt, startet die neue Version eben beim nächsten Öffnen.
+    /// <summary>Macht <see cref="Swap"/> rückgängig: die neue Datei wird wieder zu .new, die alte (laufende) wieder zur EXE.
+    /// Scheitert der zweite Schritt, kommt die neue Datei zurück an den Platz der EXE, damit nie gar keine EXE dasteht;
+    /// die Ausnahme wird danach weitergereicht (Zustand dann wie nach <see cref="Swap"/>).</summary>
+    public static void Unswap(string exePath)
+    {
+        var old = exePath + ".old";
+        if (!File.Exists(old)) return;
+        var newExe = exePath + ".new";
+        DeleteFile(newExe);
+        File.Move(exePath, newExe);
+        try
+        {
+            MoveWithRetry(old, exePath);
+        }
+        catch
+        {
+            // Ohne diese Rücknahme fehlte die EXE, und nach dem Beenden startete nichts mehr.
+            try { MoveWithRetry(newExe, exePath); } catch { }
+            throw;
+        }
+        try { DeleteFile(newExe); } catch { }
+    }
+
+    private static void MoveWithRetry(string from, string to, int attempts = 4)
+    {
+        for (var i = 1; ; i++)
+        {
+            try
+            {
+                File.Move(from, to);
+                return;
+            }
+            catch (Exception ex) when (i < attempts && ex is IOException or UnauthorizedAccessException)
+            {
+                // Virenscanner oder Explorer halten die Datei oft nur kurz fest.
+                Thread.Sleep(150 * i);
+            }
+        }
+    }
 
     public static void CleanupOld(string exePath)
     {
