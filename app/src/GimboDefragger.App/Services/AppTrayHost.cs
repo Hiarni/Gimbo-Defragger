@@ -42,7 +42,7 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             CanStop = running.Count > 0,
             CanCancel = running.Count > 0,
             PauseOnUse = vm.Settings.PauseWhenUserActive,
-            AfterRun = vm.Settings.After,
+            AfterRun = vm.AfterThisRun ?? vm.Settings.After,
         };
     }
 
@@ -62,7 +62,8 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
         vm.Settings.Save();
     }
 
-    public void SetAfterRun(AfterRunAction action) => vm.AfterRunIndex = (int)action;
+    /// <summary>Gilt nur für den laufenden Durchgang (die gespeicherte Einstellung bleibt für Zeitplan-Läufe).</summary>
+    public void SetAfterRun(AfterRunAction action) => vm.AfterThisRun = action;
 
     public void SelectProfile(string name)
     {
