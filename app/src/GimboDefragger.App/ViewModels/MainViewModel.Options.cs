@@ -138,16 +138,17 @@ public sealed partial class ForeignToggle : ObservableObject
 
     public string Kind => Item.Kind == "service" ? L.T("Dienst", "Service") : L.T("Geplante Aufgabe", "Scheduled task");
 
-    public string Hint => Item.IsWindows
-        ? L.T("Schaltest du das ab, übernimmt Gimbo Defragmentieren und TRIM nach seinem Zeitplan. Die manuelle Optimierung in Windows bleibt möglich.",
-              "If you turn this off, Gimbo takes over defragmenting and TRIM on its schedule. Manual optimization in Windows remains possible.")
-        : Kind;
+    /// <summary>Art und was der Schalter gerade bewirkt (die Windows-Laufwerksoptimierung steht unter Zeitplan, nicht in dieser Liste).</summary>
+    public string Hint => Kind + " · " + (Enabled
+        ? L.T("startet nach eigenem Plan", "starts on its own schedule")
+        : L.T("startet nicht mehr von selbst", "no longer starts by itself"));
 
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _error = "";
 
     partial void OnEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(Hint));
         if (_busy) return;
         var err = _set(Item, value);
         if (err == null) { Error = ""; return; }
@@ -492,6 +493,14 @@ public sealed partial class MainViewModel
             if (winOn is { } on)
                 found.Insert(0, new ForeignDefragger("task", SystemTools.WindowsDefragTask, L.T("Windows: Laufwerke optimieren (Zeitplan)", "Windows: Optimize drives (schedule)"), on));
         }
+        // die Windows-Laufwerksoptimierung hat ihren Schalter unter Zeitplan (Text hängt an Gimbos Automatik)
+        var winItem = found.FirstOrDefault(f => f.IsWindows);
+        if (winItem != null && _winDefragChanged == 0 && _winDefrag != winItem.Enabled)
+        {
+            _winDefrag = winItem.Enabled;
+            OnPropertyChanged(nameof(WindowsDefragOn));
+        }
+        found.RemoveAll(f => f.IsWindows);
         Others.Clear();
         foreach (var f in found) Others.Add(new ForeignToggle(f, SetForeign));
         OthersStatus = found.Count == 0 ? L.T("Keine anderen Defragmentierer gefunden.", "No other defragmenters found.") : "";
@@ -601,7 +610,7 @@ public sealed partial class MainViewModel
         }
         if (err == null)
         {
-            MftZoneNote = L.T("Gilt nach dem nächsten Neustart von Windows.", "Applies after the next Windows restart.");
+            MftZoneNote = MftZoneExplain + " " + L.T("Geändert: gilt nach dem nächsten Neustart von Windows.", "Changed: applies after the next Windows restart.");
             return;
         }
         Dialog.Info(err, DialogKind.Warning);
@@ -616,7 +625,11 @@ public sealed partial class MainViewModel
 
     private int? _mftZone;
 
-    [ObservableProperty] private string _mftZoneNote = "";
+    [ObservableProperty] private string _mftZoneNote = MftZoneExplain;
+
+    private static string MftZoneExplain => L.T(
+        "Platz, den Windows auf jedem Laufwerk für das Wachsen seines Inhaltsverzeichnisses (MFT) freihält. Mehr Reserve hilft nur bei sehr vielen Dateien.",
+        "Space Windows keeps free on every drive for its file index (MFT) to grow. More reserve only helps with very many files.");
 
     /// <summary>Für die Auswahlliste: 0 = etwa 200 MB (Standard) … 3 = etwa 800 MB (MFT plus Reserve beim Einbinden).</summary>
     public int MftZoneUi
@@ -661,6 +674,50 @@ public sealed partial class MainViewModel
 
     // zählt Umschaltungen durch den Nutzer, damit ein langsames Nachlesen sie nicht überschreibt
     private int _winDefragChanged;
+
+    /// <summary>Pflegt Gimbo selbst automatisch (Zeitplan oder Leerlauf)?</summary>
+    private bool GimboAutomatic => Settings.ScheduleEnabled || Settings.IdleAutomation;
+
+    /// <summary>Wort neben dem Schalter der Windows-Laufwerksoptimierung.</summary>
+    public string WindowsDefragState => WindowsDefragOn ? L.T("läuft", "running") : L.T("abgeschaltet", "turned off");
+
+    /// <summary>Beschreibung der Windows-Laufwerksoptimierung, passend zum Zustand von Windows und Gimbos Automatik.</summary>
+    public string WindowsDefragHint => (WindowsDefragOn, GimboAutomatic) switch
+    {
+        (true, true) => L.T("Im Moment pflegen Windows und Gimbo beide. Abschalten, damit nicht doppelt geschrieben wird; Gimbo erledigt dann auch TRIM für SSDs. Wieder einschalten geht jederzeit.",
+                            "Right now Windows and Gimbo both maintain your drives. Turn it off so nothing is written twice; Gimbo then also handles TRIM for SSDs. You can turn it back on any time."),
+        (true, false) => L.T("Im Moment pflegt nur Windows. Das passt, solange du Gimbo nur von Hand nutzt. Schaltest du oben den Zeitplan oder unten den Leerlauf ein, kannst du Windows hier abschalten.",
+                             "Right now only Windows maintains your drives. That is fine as long as you use Gimbo by hand. Once you turn on the schedule above or idle maintenance below, you can turn Windows off here."),
+        (false, true) => Settings.AutoTrimSsd
+            ? L.T("Gimbo pflegt allein: HDDs optimieren, SSDs per TRIM. Wieder einschalten geht jederzeit.",
+                  "Gimbo maintains your drives on its own: optimizing HDDs, TRIM for SSDs. You can turn it back on any time.")
+            : L.T("Gimbo pflegt allein, aber nur die HDDs. Wieder einschalten geht jederzeit.",
+                  "Gimbo maintains your drives on its own, but only the HDDs. You can turn it back on any time."),
+        (false, false) => L.T("Windows pflegt deine Laufwerke nicht mehr nach eigenem Plan. Wieder einschalten geht jederzeit.",
+                              "Windows no longer maintains your drives on its own schedule. You can turn it back on any time."),
+    };
+
+    /// <summary>Warnung, wenn niemand mehr automatisch pflegt (sonst leer, dann ist die Leiste ausgeblendet).</summary>
+    public string MaintenanceGapText => WindowsDefragOn ? ""
+        : !GimboAutomatic
+            ? L.T("Kein Laufwerk wird mehr automatisch gepflegt. Schalte den Zeitplan oder den Leerlauf von Gimbo ein, oder die Windows-Laufwerksoptimierung wieder an.",
+                  "No drive is maintained automatically any more. Turn on Gimbo's schedule or idle maintenance, or turn the Windows drive optimizer back on.")
+            : !Settings.AutoTrimSsd
+                ? L.T("SSDs bekommen kein regelmäßiges TRIM mehr. Unter „Was die Automatik tut“ „SSDs per TRIM pflegen“ einschalten.",
+                      "SSDs no longer get regular TRIM. Turn on “Maintain SSDs with TRIM” under “What automation does”.")
+                : "";
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        // Text und Warnung zur Windows-Laufwerksoptimierung hängen auch an Gimbos eigener Automatik
+        if (e.PropertyName is nameof(WindowsDefragOn) or nameof(ScheduleEnabled) or nameof(IdleAutomation) or nameof(AutoTrimSsd))
+        {
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(WindowsDefragState)));
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(WindowsDefragHint)));
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(MaintenanceGapText)));
+        }
+    }
 
     // ---------------- Zeitplan ----------------
 

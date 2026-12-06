@@ -12,6 +12,28 @@
 
 </div>
 
+## 2.0.1
+
+- The switch for the Windows drive optimizer is now only under Schedule, shows “running” or “turned off” and explains, matching Gimbo's automation, who is maintaining your drives
+- New warning when, after turning Windows off, no drive is maintained automatically any more or SSDs no longer get regular TRIM
+- All descriptions under Settings and Schedule rewritten: first what the option does, in plain words instead of technical terms
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-6.svg" alt="6 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The note on the Windows drive optimizer promised that Gimbo takes over even when Gimbo's own schedule and idle maintenance were off; then nobody maintained the drives |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The switch for the Windows drive optimizer appeared twice, under Schedule and under Settings, each with a different text |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | For other defragmenters it was unclear whether the switch on meant “may run” or “turn off” |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | The explanation of the MFT reserve only appeared after changing the value |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Some options had no description at all, such as “Large files from” and “Rarely used after” |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | “Analyse all drives at startup” only described what happens when the option is off |
+
+</details>
+
 ## 2.0.0
 
 - New, clearer map colours: “Optimized” now stands apart from “Large files”, plus an optional colour-blind friendly palette under Settings

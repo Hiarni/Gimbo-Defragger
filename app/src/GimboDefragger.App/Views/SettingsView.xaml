@@ -43,7 +43,7 @@
                         <ComboBoxItem Content="{l:T 'Dunkel', 'Dark'}" />
                     </ComboBox>
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Aussehen der Kästchen auf der Karte.', 'Look of the blocks on the map.'}" Header="{l:T 'Kästchen-Stil', 'Block style'}" Icon="Grid24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Wie die Kästchen auf der Laufwerkskarte aussehen. Ändert nur die Darstellung.', 'How the blocks on the drive map look. Only changes the display.'}" Header="{l:T 'Kästchen-Stil', 'Block style'}" Icon="Grid24" Tone="Accent">
                     <ComboBox Width="190" SelectedIndex="{Binding MapStyleIndex}">
                         <ComboBoxItem Content="{l:T 'Klassisch', 'Classic'}" />
                         <ComboBoxItem Content="{l:T 'Flach', 'Flat'}" />
@@ -52,13 +52,13 @@
                         <ComboBoxItem Content="{l:T 'Punkte', 'Dots'}" />
                     </ComboBox>
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Farbenblind-freundlich: Blau und Orange statt Rot und Grün, gut unterscheidbar auch bei Rot-Grün-Schwäche.', 'Colour-blind friendly: blue and orange instead of red and green, easy to tell apart with red-green deficiency.'}" Header="{l:T 'Kartenfarben', 'Map colours'}" Icon="Color24" Tone="Orange">
+                <c:SettingCard Description="{l:T 'Farben der Karte und der Legende. Farbenblind-freundlich nutzt Blau und Orange statt Rot und Grün, gut zu unterscheiden auch bei Rot-Grün-Schwäche.', 'Colours of the map and legend. Colour-blind friendly uses blue and orange instead of red and green, easy to tell apart with red-green deficiency.'}" Header="{l:T 'Kartenfarben', 'Map colours'}" Icon="Color24" Tone="Orange">
                     <ComboBox Width="190" SelectedIndex="{Binding MapColorsIndex}">
                         <ComboBoxItem Content="{l:T 'Standard', 'Standard'}" />
                         <ComboBoxItem Content="{l:T 'Farbenblind-freundlich', 'Colour-blind friendly'}" />
                     </ComboBox>
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Gilt nach einem Neustart des Programms.', 'Applies after restarting the program.'}" Header="{l:T 'Sprache', 'Language'}" Icon="LocalLanguage24" Tone="Info">
+                <c:SettingCard Description="{l:T 'Sprache von Gimbo. Gilt nach einem Neustart des Programms, dafür gibt es den Knopf daneben.', 'The language of Gimbo. Applies after restarting the program, use the button next to it.'}" Header="{l:T 'Sprache', 'Language'}" Icon="LocalLanguage24" Tone="Info">
                     <StackPanel Orientation="Horizontal">
                         <ui:Button Margin="0,0,8,0" Command="{Binding RestartCommand}" Content="{l:T 'Neu starten', 'Restart'}" Icon="{ui:SymbolIcon ArrowClockwise24}" Visibility="{Binding LanguageChanged, Converter={StaticResource Vis}}" />
                         <ComboBox Width="190" SelectedIndex="{Binding LanguageIndex}">
@@ -71,49 +71,49 @@
 
                 <!-- Start und Infobereich -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Start und Infobereich', 'Startup and notification area'}" />
-                <c:SettingCard Description="{l:T 'Über die Windows-Aufgabenplanung, damit beim Anmelden keine Rückfrage nach Administratorrechten kommt.', 'Through Windows Task Scheduler so no administrator prompt appears when you sign in.'}" Header="{l:T 'Mit Windows starten', 'Start with Windows'}" Icon="Rocket24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Gimbo startet, wenn du dich bei Windows anmeldest. Eingetragen über die Aufgabenplanung, damit dabei keine Rückfrage nach Administratorrechten kommt.', 'Gimbo starts when you sign in to Windows. Registered through Task Scheduler so there is no administrator prompt.'}" Header="{l:T 'Mit Windows starten', 'Start with Windows'}" Icon="Rocket24" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" />
                 </c:SettingCard>
-                <c:SettingCard Header="{l:T 'Dabei nur im Infobereich starten', 'Start in the notification area only'}" Icon="ArrowMinimize24" IsEnabled="{Binding StartWithWindows}" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Gimbo öffnet beim Anmelden kein Fenster, sondern wartet unten rechts neben der Uhr.', 'Gimbo opens no window when you sign in and waits at the bottom right next to the clock.'}" Header="{l:T 'Dabei nur im Infobereich starten', 'Start in the notification area only'}" Icon="ArrowMinimize24" IsEnabled="{Binding StartWithWindows}" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding StartMinimized}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Ein Klick zeigt eine Karte mit dem Fortschritt, ein Doppelklick öffnet das Fenster, der Rechtsklick das Menü.', 'A click shows a card with the progress, a double-click opens the window, right-click opens the menu.'}" Header="{l:T 'Symbol im Infobereich', 'Notification area icon'}" Icon="Pin24" Tone="Info">
+                <c:SettingCard Description="{l:T 'Gimbo zeigt ein Symbol unten rechts neben der Uhr. Ein Klick zeigt eine Karte mit dem Fortschritt, ein Doppelklick öffnet das Fenster, der Rechtsklick das Menü.', 'Gimbo shows an icon at the bottom right next to the clock. A click shows a card with the progress, a double-click opens the window, a right-click the menu.'}" Header="{l:T 'Symbol im Infobereich', 'Notification area icon'}" Icon="Pin24" Tone="Info">
                     <ui:ToggleSwitch IsChecked="{Binding TrayIcon}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Laufende Optimierungen arbeiten im Hintergrund weiter. Beenden über das Menü im Infobereich.', 'Running optimizations keep working in the background. Exit via the notification area menu.'}" Header="{l:T 'Beim Schließen in den Infobereich', 'Close to the notification area'}" Icon="Dismiss24" IsEnabled="{Binding TrayIcon}" Tone="Info">
+                <c:SettingCard Description="{l:T 'Das X schließt nur das Fenster. Gimbo bleibt im Infobereich, laufende Optimierungen und die Pflege im Leerlauf gehen weiter. Ganz beenden über „Beenden“ in der Seitenleiste oder das Menü im Infobereich.', 'The X only closes the window. Gimbo stays in the notification area, running optimizations and idle maintenance carry on. Quit completely with “Exit” in the sidebar or the notification area menu.'}" Header="{l:T 'Beim Schließen in den Infobereich', 'Close to the notification area'}" Icon="Dismiss24" IsEnabled="{Binding TrayIcon}" Tone="Info">
                     <ui:ToggleSwitch IsChecked="{Binding CloseToTray}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Ergebnis, Warnungen und neue Versionen als Windows-Benachrichtigung.', 'Results, warnings and new versions as Windows notifications.'}" Header="{l:T 'Benachrichtigungen', 'Notifications'}" Icon="Alert24" Tone="Warn">
+                <c:SettingCard Description="{l:T 'Windows meldet unten rechts, wenn ein Lauf fertig ist, ein Laufwerk auffällt oder eine neue Version da ist.', 'Windows shows a message at the bottom right when a run has finished, a drive shows warnings or a new version is available.'}" Header="{l:T 'Benachrichtigungen', 'Notifications'}" Icon="Alert24" Tone="Warn">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.Notifications}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T '„Mit Gimbo defragmentieren“ an Dateien und Ordnern, „Mit Gimbo optimieren“ an Laufwerken. Unter Windows 11 bei „Weitere Optionen anzeigen“. Mehrere Dateien einfach ins Fenster ziehen.', '“Defragment with Gimbo” on files and folders, “Optimize with Gimbo” on drives. On Windows 11 under “Show more options”. For several files just drag them into the window.'}" Header="{l:T 'Im Kontextmenü des Explorers', 'In the Explorer context menu'}" Icon="FolderOpen24" Tone="Purple">
+                <c:SettingCard Description="{l:T 'Rechtsklick im Explorer: „Mit Gimbo defragmentieren“ an Dateien und Ordnern, „Mit Gimbo optimieren“ an Laufwerken. Unter Windows 11 bei „Weitere Optionen anzeigen“. Dateien lassen sich auch einfach ins Fenster ziehen.', 'Right-click in Explorer: “Defragment with Gimbo” on files and folders, “Optimize with Gimbo” on drives. On Windows 11 under “Show more options”. You can also simply drop files onto the window.'}" Header="{l:T 'Im Kontextmenü des Explorers', 'In the Explorer context menu'}" Icon="FolderOpen24" Tone="Purple">
                     <ui:ToggleSwitch IsChecked="{Binding ExplorerMenuEnabled}" />
                 </c:SettingCard>
 
                 <!-- Ablauf und Sicherheit -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Ablauf und Sicherheit', 'Run and safety'}" />
-                <c:SettingCard Description="{l:T 'Aus: Laufwerke werden erst auf Knopfdruck eingelesen. Das schont schlafende Festplatten und den Windows-Start; bis dahin zeigt die Liste den letzten bekannten Stand.', 'Off: drives are only read when you ask. This spares sleeping hard disks and Windows startup; until then the list shows the last known state.'}" Header="{l:T 'Beim Start alle Laufwerke analysieren', 'Analyse all drives at startup'}" Icon="DataBarVertical24" Tone="Info">
+                <c:SettingCard Description="{l:T 'Gimbo liest beim Öffnen alle Laufwerke neu ein. Aus schont schlafende Festplatten und den Windows-Start; die Liste zeigt dann den letzten bekannten Stand, bis du „Analysieren“ drückst.', 'Gimbo reads all drives again when it opens. Off spares sleeping hard disks and the Windows startup; the list then shows the last known state until you press “Analyse”.'}" Header="{l:T 'Beim Start alle Laufwerke analysieren', 'Analyse all drives at startup'}" Icon="DataBarVertical24" Tone="Info">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.AnalyzeOnStart}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach, denn viel Schreiben auf einem angeschlagenen Laufwerk ist riskant.', 'With bad values Gimbo asks before optimizing, because heavy writing on a failing drive is risky.'}" Header="{l:T 'Vorher die Gesundheit (SMART) prüfen', 'Check health (SMART) first'}" Icon="HeartPulse24" Tone="Error">
+                <c:SettingCard Description="{l:T 'Vor dem Optimieren liest Gimbo die Gesundheitswerte des Laufwerks. Sind sie auffällig, fragt Gimbo zuerst nach, denn viel Schreiben kann ein angeschlagenes Laufwerk weiter schädigen.', 'Before optimizing, Gimbo reads the health values of the drive. If they show warnings, Gimbo asks first, because a lot of writing can damage a failing drive further.'}" Header="{l:T 'Vorher die Gesundheit (SMART) prüfen', 'Check health (SMART) first'}" Icon="HeartPulse24" Tone="Error">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.CheckHealthFirst}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Gimbo merkt sich die Werte bei jedem Einlesen und meldet, wenn defekte Sektoren, Fehler oder Minuten über der Warntemperatur dazukommen.', 'Gimbo records the values every time they are read and tells you when bad sectors, errors or minutes above the warning temperature are added.'}" Header="{l:T 'Warnen, wenn SMART-Werte schlechter werden', 'Warn when SMART values get worse'}" Icon="HeartPulse24" Tone="Error">
+                <c:SettingCard Description="{l:T 'Gimbo merkt sich die Gesundheitswerte bei jedem Einlesen und meldet sich, wenn defekte Sektoren, Fehler oder Minuten über der Warntemperatur dazukommen.', 'Gimbo records the health values every time it reads a drive and tells you when bad sectors, errors or minutes above the warning temperature are added.'}" Header="{l:T 'Warnen, wenn SMART-Werte schlechter werden', 'Warn when SMART values get worse'}" Icon="HeartPulse24" Tone="Error">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.HealthTrendWarnings}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Windows prüft das Dateisystem im laufenden Betrieb (chkdsk /scan), bevor ein Laufwerk zum ersten Mal optimiert wird. Findet es Probleme, wird nicht optimiert.', 'Windows checks the file system while running (chkdsk /scan) before a drive is optimized for the first time. If it finds problems, nothing is optimized.'}" Header="{l:T 'Vor der ersten Optimierung das Laufwerk prüfen', 'Check the drive before the first optimization'}" Icon="ShieldCheckmark24" Tone="Ok">
+                <c:SettingCard Description="{l:T 'Bevor ein Laufwerk zum ersten Mal optimiert wird, lässt Gimbo Windows das Dateisystem auf Fehler prüfen (chkdsk /scan, im laufenden Betrieb). Findet Windows welche, wird nicht optimiert.', 'Before a drive is optimized for the first time, Gimbo has Windows check its file system for errors (chkdsk /scan, while running). If Windows finds any, the drive is not optimized.'}" Header="{l:T 'Vor der ersten Optimierung das Laufwerk prüfen', 'Check the drive before the first optimization'}" Icon="ShieldCheckmark24" Tone="Ok">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.CheckBeforeFirstOptimize}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Gibt es Wiederherstellungspunkte, fügt das Optimieren nur zersplitterte Dateien zusammen und sortiert nichts um. Jedes Verschieben lässt die Schattenkopien wachsen; wird ihr Platz knapp, löscht Windows ältere Wiederherstellungspunkte.', 'If there are restore points, optimizing only joins fragmented files and rearranges nothing. Every move makes the shadow copies grow; when their room runs short, Windows deletes older restore points.'}" Header="{l:T 'Wiederherstellungspunkte schonen', 'Spare restore points'}" Icon="History24" Tone="Info">
+                <c:SettingCard Description="{l:T 'Auf Laufwerken mit Wiederherstellungspunkten fügt Gimbo nur zersplitterte Dateien zusammen und sortiert nichts um. Jedes Verschieben lässt deren Speicher wachsen, und wird er knapp, löscht Windows ältere Wiederherstellungspunkte.', 'On drives with restore points Gimbo only joins split files and rearranges nothing. Every move makes their storage grow, and when it runs short Windows deletes older restore points.'}" Header="{l:T 'Wiederherstellungspunkte schonen', 'Spare restore points'}" Icon="History24" Tone="Info">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.ShadowCopyGentle}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Endet ein Lauf durch Herunterfahren, Neustart, Update oder Absturz, macht Gimbo beim nächsten Start dort weiter. Schon Erledigtes bleibt erledigt.', 'If a run ends because of shutdown, restart, an update or a crash, Gimbo continues at the next start. What is done stays done.'}" Header="{l:T 'Nach einem Neustart weitermachen', 'Continue after a restart'}" Icon="ArrowClockwise24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Wird ein Lauf durch Herunterfahren, Neustart, Update oder Absturz unterbrochen, macht Gimbo beim nächsten Start dort weiter. Schon Erledigtes wird nicht wiederholt.', 'If a run is interrupted by a shutdown, restart, update or crash, Gimbo continues it at the next start. What is already done is not repeated.'}" Header="{l:T 'Nach einem Neustart weitermachen', 'Continue after a restart'}" Icon="ArrowClockwise24" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.ResumeAfterRestart}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Geht von selbst weiter, sobald das Netzteil wieder steckt.', 'Continues by itself once the charger is plugged in again.'}" Header="{l:T 'Im Akkubetrieb pausieren', 'Pause on battery'}" Icon="Battery524" Tone="Warn">
+                <c:SettingCard Description="{l:T 'Am Laptop hält Gimbo laufende Optimierungen an, sobald der Akku den Strom liefert, und macht von selbst weiter, wenn das Netzteil wieder steckt.', 'On a laptop Gimbo pauses running optimizations as soon as it runs on battery and continues by itself once it is plugged in again.'}" Header="{l:T 'Im Akkubetrieb pausieren', 'Pause on battery'}" Icon="Battery524" Tone="Warn">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.PauseOnBattery}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Wenn alle Läufe fertig sind. In der Leiste der Laufwerke lässt es sich für einen einzelnen Durchgang ändern; nach dem Pflegen im Leerlauf passiert nie etwas.', 'When all runs are done. The drives toolbar can change it for a single run; nothing happens after idle maintenance.'}" Header="{l:T 'Danach', 'Afterwards'}" Icon="WeatherMoon24" Tone="Purple">
+                <c:SettingCard Description="{l:T 'Was der PC tut, wenn alle Läufe fertig sind. Für einen einzelnen Durchgang auch oben in der Leiste der Laufwerke wählbar. Automatische Läufe im Leerlauf lösen nie etwas aus.', 'What the PC does when all runs have finished. Can also be chosen for a single pass in the bar above the drives. Automatic runs when idle never trigger anything.'}" Header="{l:T 'Danach', 'Afterwards'}" Icon="WeatherMoon24" Tone="Purple">
                     <ComboBox Width="190" SelectedIndex="{Binding AfterRunIndex}">
                         <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
                         <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
@@ -122,11 +122,11 @@
                         <ComboBoxItem Content="{l:T 'Herunterfahren', 'Shut down'}" />
                     </ComboBox>
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Ein Pfad oder Muster je Zeile, zum Beispiel D:\\VMs oder *.vhdx. Diese Dateien werden nie verschoben.', 'One path or pattern per line, for example D:\\VMs or *.vhdx. These files are never moved.'}" Header="{l:T 'Ausschließen', 'Exclude'}" Icon="Prohibited24" Tone="Neutral" Wide="True">
+                <c:SettingCard Description="{l:T 'Diese Dateien und Ordner verschiebt Gimbo nie. Ein Pfad oder Muster je Zeile, zum Beispiel D:\\VMs oder *.vhdx.', 'Gimbo never moves these files and folders. One path or pattern per line, for example D:\\VMs or *.vhdx.'}" Header="{l:T 'Ausschließen', 'Exclude'}" Icon="Prohibited24" Tone="Neutral" Wide="True">
                     <TextBox MinHeight="70" AcceptsReturn="True" Text="{Binding ExclusionsText, UpdateSourceTrigger=LostFocus}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" />
                 </c:SettingCard>
 
-                <c:SettingCard Description="{l:T 'Ältere Einträge im Verlauf und im Fragmentierungsverlauf verschwinden von selbst. 0 = nie löschen.', 'Older entries in the history and the fragmentation history disappear by themselves. 0 = never delete.'}" Header="{l:T 'Verlauf automatisch löschen nach', 'Delete history automatically after'}" Icon="History24" Tone="Purple">
+                <c:SettingCard Description="{l:T 'Einträge im Verlauf und im Fragmentierungs-Diagramm, die älter sind, löscht Gimbo von selbst. 0 = nie löschen.', 'Gimbo deletes entries in the history and the fragmentation chart that are older than this. 0 = never delete.'}" Header="{l:T 'Verlauf automatisch löschen nach', 'Delete history automatically after'}" Icon="History24" Tone="Purple">
                     <StackPanel Orientation="Horizontal">
                         <TextBox Style="{StaticResource Num}" Text="{Binding Settings.HistoryKeepDays, UpdateSourceTrigger=LostFocus}" />
                         <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
@@ -135,10 +135,10 @@
 
                 <!-- Updates -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Updates', 'Updates'}" />
-                <c:SettingCard Description="{l:T 'Einmal am Tag auf GitHub nach einer neuen Version sehen.', 'Look for a new version on GitHub once a day.'}" Header="{l:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Icon="ArrowSync24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Gimbo sieht einmal am Tag auf GitHub nach, ob es eine neue Version gibt, und zeigt sie hier an.', 'Once a day Gimbo checks GitHub for a new version and shows it here.'}" Header="{l:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Icon="ArrowSync24" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.UpdateCheck}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Lädt neue Versionen selbst und installiert sie, wenn gerade nichts läuft. Die Prüfsumme wird geprüft.', 'Downloads new versions by itself and installs them when nothing is running. The checksum is verified.'}" Header="{l:T 'Updates automatisch installieren', 'Install updates automatically'}" Icon="ArrowDownload24" IsEnabled="{Binding Settings.UpdateCheck}" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Gimbo lädt eine neue Version selbst und installiert sie, sobald kein Lauf aktiv ist. Vorher wird die Prüfsumme kontrolliert, damit nur die echte Datei installiert wird.', 'Gimbo downloads a new version by itself and installs it as soon as no run is active. The checksum is verified first so only the genuine file gets installed.'}" Header="{l:T 'Updates automatisch installieren', 'Install updates automatically'}" Icon="ArrowDownload24" IsEnabled="{Binding Settings.UpdateCheck}" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.AutoUpdate}" />
                 </c:SettingCard>
                 <c:SettingCard Description="{Binding UpdateStatus}" Header="{Binding VersionText}" Icon="Info24" Tone="Info">
@@ -162,25 +162,25 @@
             <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="2">
                 <!-- Optimieren -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Festplatten (HDD): Optimieren', 'Hard disks (HDD): optimize'}" />
-                <c:SettingCard Description="{l:T 'Was Windows beim Start lädt (Prefetch-Layout) und die Ordnerverzeichnisse kommen an den Anfang der Platte. Dort liest eine HDD am schnellsten.', 'What Windows loads at startup (prefetch layout) and the folder indexes go to the start of the disk, where an HDD reads fastest.'}" Header="{l:T 'Startdateien und Ordner nach vorn', 'Boot files and folders to the front'}" Icon="ArrowUp24" Tone="Ok">
+                <c:SettingCard Description="{l:T 'Dateien, die Windows beim Hochfahren lädt, und die Ordnerverzeichnisse kommen an den Anfang der Platte. Dort liest eine HDD am schnellsten.', 'Files Windows loads at startup and the folder indexes go to the start of the disk, where an HDD reads fastest.'}" Header="{l:T 'Startdateien und Ordner nach vorn', 'Boot files and folders to the front'}" Icon="ArrowUp24" Tone="Ok">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.HddBootFilesFront}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Filme, Archive und Abbilder, die lange nicht geändert wurden, machen vorne Platz. Besteht ein Laufwerk fast nur aus solchen Dateien, bleibt es, wie es ist.', 'Videos, archives and images not changed for a long time make room at the front. Drives consisting almost only of such files are left as they are.'}" Header="{l:T 'Große, selten genutzte Dateien nach hinten', 'Large, rarely used files to the end'}" Icon="ArrowDown24" Tone="Ok">
+                <c:SettingCard Description="{l:T 'Große Dateien wie Filme, Archive und Abbilder, die lange nicht geändert wurden, kommen ans langsamere Ende der Platte und machen vorne Platz. Besteht ein Laufwerk fast nur aus solchen Dateien, sortiert Gimbo dort nichts um.', 'Large files such as videos, archives and images that have not changed for a long time go to the slower end of the disk and make room at the front. If a drive consists almost only of such files, Gimbo rearranges nothing there.'}" Header="{l:T 'Große, selten genutzte Dateien nach hinten', 'Large, rarely used files to the end'}" Icon="ArrowDown24" Tone="Ok">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.HddLargeToEnd}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Daten zusammenschieben, damit der freie Platz am Stück liegt und neue Dateien nicht zersplittert landen.', 'Pack data together so free space is in one piece and new files are not written in pieces.'}" Header="{l:T 'Lücken schließen', 'Close gaps'}" Icon="ArrowMinimizeVertical24" Tone="Ok">
+                <c:SettingCard Description="{l:T 'Gimbo schiebt die Daten zusammen, damit der freie Platz am Stück liegt. Neue Dateien werden dann nicht gleich zersplittert gespeichert.', 'Gimbo pushes the data together so the free space is in one piece. New files are then not stored split up right away.'}" Header="{l:T 'Lücken schließen', 'Close gaps'}" Icon="ArrowMinimizeVertical24" Tone="Ok">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.HddConsolidate}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Ein Ordner je Zeile, zum Beispiel D:\\Spiele\\Lieblingsspiel. Er kommt an den schnellen Anfang der Platte und nie nach hinten. Geht auch per Klick auf ein Kästchen der Karte.', 'One folder per line, for example D:\\Games\\Favourite. It goes to the fast start of the disk and never to the end. Also possible by clicking a block of the map.'}" Header="{l:T 'Schnelle Ordner', 'Fast folders'}" Icon="TopSpeed24" Tone="Ok" Wide="True">
+                <c:SettingCard Description="{l:T 'Diese Ordner kommen an den schnellen Anfang der Platte und gelten nie als selten genutzt, gut für Spiele. Ein Ordner je Zeile, zum Beispiel D:\\Spiele\\Lieblingsspiel. Geht auch per Klick auf ein Kästchen der Karte.', 'These folders go to the fast start of the disk and never count as rarely used, good for games. One folder per line, for example D:\\Games\\Favourite. Also possible by clicking a block on the map.'}" Header="{l:T 'Schnelle Ordner', 'Fast folders'}" Icon="TopSpeed24" Tone="Ok" Wide="True">
                     <TextBox MinHeight="56" AcceptsReturn="True" Text="{Binding FastFoldersText, UpdateSourceTrigger=LostFocus}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" />
                 </c:SettingCard>
-                <c:SettingCard Header="{l:T 'Große Dateien ab', 'Large files from'}" Icon="DocumentData24" Tone="Neutral">
+                <c:SettingCard Description="{l:T 'Ab dieser Größe gilt eine Datei als groß: für die Kartenfarbe und für „Große, selten genutzte Dateien nach hinten“.', 'From this size a file counts as large: for the map colour and for “Large, rarely used files to the end”.'}" Header="{l:T 'Große Dateien ab', 'Large files from'}" Icon="DocumentData24" Tone="Neutral">
                     <StackPanel Orientation="Horizontal">
                         <TextBox Style="{StaticResource Num}" Text="{Binding LargeFileMb, UpdateSourceTrigger=LostFocus}" />
                         <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="MB" />
                     </StackPanel>
                 </c:SettingCard>
-                <c:SettingCard Header="{l:T 'Selten genutzt nach', 'Rarely used after'}" Icon="Clock24" Tone="Neutral">
+                <c:SettingCard Description="{l:T 'Große Dateien, die so lange nicht geändert wurden, gelten als selten genutzt und kommen nach hinten.', 'Large files that have not changed for this long count as rarely used and go to the end.'}" Header="{l:T 'Selten genutzt nach', 'Rarely used after'}" Icon="Clock24" Tone="Neutral">
                     <StackPanel Orientation="Horizontal">
                         <TextBox Style="{StaticResource Num}" Text="{Binding Settings.ColdDays, UpdateSourceTrigger=LostFocus}" />
                         <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
@@ -189,13 +189,13 @@
 
                 <!-- SSD -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="SSD" />
-                <c:SettingCard Description="{l:T 'SSDs lesen verstreute Daten fast so schnell wie zusammenhängende. Gimbo fasst nur sehr zersplitterte Dateien an und schont so die SSD. Die eigentliche Pflege ist TRIM.', 'SSDs read scattered data almost as fast as contiguous data. Gimbo only touches heavily split files to spare the SSD. The real maintenance is TRIM.'}" Header="{l:T 'Defragmentieren erst ab so vielen Teilen', 'Defragment only from this many pieces'}" Icon="PuzzlePiece24" Tone="Info">
+                <c:SettingCard Description="{l:T 'Darunter lohnt sich Verschieben auf einer SSD nicht, es kostet nur Schreibzyklen: SSDs lesen verstreute Daten fast so schnell wie zusammenhängende. Die eigentliche Pflege einer SSD ist TRIM.', 'Below this, moving data on an SSD is not worth it and only costs write cycles: SSDs read scattered data almost as fast as contiguous data. The real maintenance for an SSD is TRIM.'}" Header="{l:T 'Nur Dateien aus mindestens so vielen Teilen zusammenfügen', 'Only join files with at least this many pieces'}" Icon="PuzzlePiece24" Tone="Info">
                     <TextBox Style="{StaticResource Num}" Text="{Binding Settings.SsdMinFragments, UpdateSourceTrigger=LostFocus}" />
                 </c:SettingCard>
 
                 <!-- Leistung -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Leistung', 'Performance'}" />
-                <c:SettingCard Description="{l:T 'Wie viel Rechenzeit Gimbo bekommt. Niedrig: der PC bleibt flott, Läufe dauern etwas länger.', 'How much CPU time Gimbo gets. Low: the PC stays responsive, runs take a little longer.'}" Header="{l:T 'Prozesspriorität', 'Process priority'}" Icon="TopSpeed24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Wie viel Rechenzeit Gimbo neben anderen Programmen bekommt. Niedrig hält den PC flott, Läufe dauern dafür etwas länger.', 'How much processor time Gimbo gets next to other programs. Low keeps the PC responsive, runs take a little longer.'}" Header="{l:T 'Prozesspriorität', 'Process priority'}" Icon="TopSpeed24" Tone="Accent">
                     <ComboBox Width="190" SelectedIndex="{Binding ProcessPriorityIndex}">
                         <ComboBoxItem Content="{l:T 'Niedrig', 'Low'}" />
                         <ComboBoxItem Content="{l:T 'Unter normal', 'Below normal'}" />
@@ -203,13 +203,13 @@
                         <ComboBoxItem Content="{l:T 'Höher als normal', 'Above normal'}" />
                     </ComboBox>
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Windows-Hintergrundmodus für Lesen und Schreiben auch bei Läufen, die du selbst startest (automatische Läufe stellst du unter Zeitplan ein).', 'Windows background mode for reading and writing also for runs you start yourself (automatic runs are set under Schedule).'}" Header="{l:T 'Manuelle Läufe schonend im Hintergrund', 'Gentle background priority for manual runs'}" Icon="LeafTwo24" Tone="Ok">
+                <c:SettingCard Description="{l:T 'Auch Läufe, die du selbst startest, lassen anderen Programmen beim Lesen und Schreiben den Vortritt. Der PC bleibt flott, der Lauf dauert länger. Für automatische Läufe steht die Einstellung unter Zeitplan.', 'Runs you start yourself also give other programs priority for reading and writing. The PC stays responsive, the run takes longer. For automatic runs the setting is under Schedule.'}" Header="{l:T 'Manuelle Läufe schonend im Hintergrund', 'Gentle background priority for manual runs'}" Icon="LeafTwo24" Tone="Ok">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.BackgroundPriorityManual}" />
                 </c:SettingCard>
 
                 <!-- Boot und MFT -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Boot-Optimierung und MFT', 'Boot optimization and MFT'}" />
-                <c:SettingCard Description="{l:T 'Vor der Boot-Optimierung lässt Gimbo Windows das Start-Layout neu erstellen (Prefetch). Das dauert einige Minuten, danach liegen genau die richtigen Dateien vorn.', 'Before boot optimization Gimbo lets Windows rebuild the boot layout (prefetch). This takes a few minutes; afterwards exactly the right files are at the front.'}" Header="{l:T 'Start-Layout vorher neu erstellen', 'Rebuild the boot layout first'}" Icon="Rocket24" Tone="Purple">
+                <c:SettingCard Description="{l:T 'Vor der Boot-Optimierung lässt Gimbo Windows neu ermitteln, welche Dateien es beim Hochfahren braucht (Prefetch). Das dauert einige Minuten, danach kommen genau die richtigen Dateien nach vorn.', 'Before boot optimization Gimbo has Windows work out again which files it needs at startup (prefetch). This takes a few minutes, then exactly the right files move to the front.'}" Header="{l:T 'Start-Layout vorher neu erstellen', 'Rebuild the boot layout first'}" Icon="Rocket24" Tone="Purple">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.RefreshBootLayout}" />
                 </c:SettingCard>
                 <c:SettingCard Description="{Binding MftZoneNote}" Header="{l:T 'MFT-Reserve (für alle Laufwerke)', 'MFT reserve (all drives)'}" Icon="Database24" Tone="Purple">
@@ -223,7 +223,10 @@
 
                 <!-- Andere Defragmentierer -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Andere Defragmentierer', 'Other defragmenters'}" />
-                <TextBlock Margin="2,0,0,8" Style="{StaticResource Muted}" Text="{l:T 'Laufen mehrere Programme nach eigenem Plan, arbeiten sie gegeneinander und schreiben unnötig viel. Was hier aus ist, startet nicht mehr von selbst.', 'If several programs run on their own schedules they work against each other and write needlessly. What is off here no longer starts by itself.'}" TextWrapping="Wrap" />
+                <TextBlock Margin="2,0,0,8" Style="{StaticResource Muted}" Text="{l:T 'Laufen mehrere Defragmentierer nach eigenem Plan, arbeiten sie gegeneinander und schreiben unnötig viel. Gimbo zeigt hier, was es gefunden hat. Schalter an: das Programm darf weiter von selbst starten. Aus: es startet nicht mehr von selbst, bleibt aber installiert und lässt sich von Hand nutzen.', 'If several defragmenters run on their own schedules they work against each other and write needlessly. Gimbo lists here what it found. Switch on: the program may keep starting by itself. Off: it no longer starts by itself, but stays installed and can still be used by hand.'}" TextWrapping="Wrap" />
+                <c:SettingCard Description="{l:T 'Den Schalter dafür findest du unter Zeitplan: Ob er an oder aus sein sollte, hängt davon ab, ob Gimbo selbst automatisch pflegt.', 'Its switch is under Schedule: whether it should be on or off depends on whether Gimbo maintains your drives automatically.'}" Header="{l:T 'Windows-Laufwerksoptimierung', 'Windows drive optimizer'}" Icon="Desktop24" Tone="Warn">
+                    <ui:Button Command="{Binding NavigateCommand}" CommandParameter="schedule" Content="{l:T 'Zum Zeitplan', 'Go to schedule'}" Icon="{ui:SymbolIcon CalendarClock24}" />
+                </c:SettingCard>
                 <c:UiInfoBar Margin="0,0,0,6" Symbol="Info24" Text="{Binding OthersStatus}" Tone="Info" />
                 <ItemsControl ItemsSource="{Binding Others}">
                     <ItemsControl.ItemTemplate>

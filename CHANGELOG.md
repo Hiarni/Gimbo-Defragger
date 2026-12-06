@@ -12,6 +12,28 @@
 
 </div>
 
+## 2.0.1
+
+- Der Schalter für die Windows-Laufwerksoptimierung steht nur noch unter Zeitplan, zeigt „läuft“ oder „abgeschaltet“ und erklärt passend zu Gimbos Automatik, wer gerade pflegt
+- Neue Warnung, wenn nach dem Abschalten von Windows kein Laufwerk mehr automatisch gepflegt wird oder SSDs kein regelmäßiges TRIM mehr bekommen
+- Alle Beschreibungen unter Einstellungen und Zeitplan neu geschrieben: zuerst, was die Option tut, in klaren Worten statt Fachbegriffen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-6.svg" alt="6 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Der Hinweis zur Windows-Laufwerksoptimierung versprach, dass Gimbo übernimmt, auch wenn Gimbos eigener Zeitplan und Leerlauf aus waren; dann pflegte niemand mehr |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Der Schalter für die Windows-Laufwerksoptimierung stand doppelt da, unter Zeitplan und unter Einstellungen, jeweils mit anderem Text |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Bei anderen Defragmentierern war unklar, ob der Schalter an „darf laufen“ oder „abschalten“ bedeutet |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Die Erklärung zur MFT-Reserve erschien erst, nachdem man den Wert geändert hatte |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | Einige Optionen hatten gar keine Beschreibung, etwa „Große Dateien ab“ und „Selten genutzt nach“ |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-0EA5E9?style=flat-square" alt="Einstellungen"></picture> | „Beim Start alle Laufwerke analysieren“ beschrieb nur, was passiert, wenn die Option aus ist |
+
+</details>
+
 ## 2.0.0
 
 - Neue, klarere Kartenfarben: „Optimiert“ hebt sich deutlich von „Große Dateien“ ab, dazu unter Einstellungen wahlweise eine farbenblind-freundliche Palette
