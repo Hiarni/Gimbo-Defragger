@@ -60,6 +60,40 @@ public static class ScheduleCheck
         return lastScheduledRun < last - Slack;
     }
 
+    /// <summary>Die eingetragene Aufgabe als XML (null, wenn es sie nicht gibt oder sie nicht lesbar ist, z. B. ohne Adminrechte).</summary>
+    public static string? ReadTask(string name = WindowsTasks.ScheduleName)
+    {
+        try
+        {
+            var (code, xml) = ConsoleTool.Run("schtasks.exe", $"/Query /TN \"{name}\" /XML", 15000);
+            return code == 0 && xml.Contains("<Task", StringComparison.Ordinal) ? xml[xml.IndexOf('<')..] : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Bringt die Windows-Aufgabe in Einklang mit den Einstellungen: fehlt sie, ist sie veraltet (andere Häufigkeit, Uhrzeit,
+    /// Tage oder Programmpfad) oder ist der Zeitplan aus und sie steht noch da, wird sie neu eingetragen bzw. entfernt.
+    /// Rückgabe: true, wenn etwas geändert wurde; Fehlertext in <paramref name="error"/>.
+    /// </summary>
+    public static bool Repair(AppSettings s, string exePath, out string? error)
+    {
+        error = null;
+        if (!s.ScheduleEnabled)
+        {
+            if (!WindowsTasks.Exists(WindowsTasks.ScheduleName)) return false;
+            error = WindowsTasks.SetSchedule(s, exePath);
+            return error == null;
+        }
+        var xml = ReadTask();
+        if (xml != null && Matches(xml, s, exePath)) return false;
+        error = WindowsTasks.SetSchedule(s, exePath);
+        return error == null;
+    }
+
     /// <summary>Passt die von Windows gelesene Aufgabe (XML) zu den Einstellungen? Häufigkeit, Uhrzeit, Tage und Programmpfad.</summary>
     public static bool Matches(string taskXml, AppSettings s, string exePath)
     {

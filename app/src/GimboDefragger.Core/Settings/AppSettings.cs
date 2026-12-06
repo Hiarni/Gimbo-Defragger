@@ -118,6 +118,9 @@ public sealed class AppSettings
 
     public DateTime LastAutoRun { get; set; }
 
+    /// <summary>Wann der letzte Lauf über den Zeitplan begann; schützt vor zu häufigen Starts einer veralteten Aufgabe.</summary>
+    public DateTime LastScheduledRun { get; set; }
+
     /// <summary>Priorität des Programms: 0 niedrig, 1 unter normal, 2 normal, 3 höher als normal.</summary>
     public int ProcessPriority { get; set; } = 1;
 
@@ -131,6 +134,12 @@ public sealed class AppSettings
 
     /// <summary>Vor dem Optimieren auf SMART-Warnungen prüfen und nachfragen.</summary>
     public bool CheckHealthFirst { get; set; } = true;
+
+    /// <summary>
+    /// Automatik (Zeitplan, Leerlauf) pflegt auch Laufwerke mit auffälligen Gesundheitswerten. Kritische Laufwerke bleiben
+    /// immer ausgenommen; von Hand fragt Gimbo weiterhin nach.
+    /// </summary>
+    public bool AutoDespiteHealthWarning { get; set; }
 
     // ---------------- Berichte ----------------
 
