@@ -103,7 +103,8 @@ public static class CommandLine
                 // ein schon laufendes Gimbo hat einen anderen und fände sonst kein Laufwerk.
                 try
                 {
-                    paths.Add(Path.GetFullPath(p));
+                    // reines „D:“ meint das ganze Laufwerk, nicht den aktuellen Ordner darauf (so löst Windows „D:“ auf)
+                    paths.Add(DriveOf(p) is { } dr && p.TrimEnd('\\', '/').Length == 2 ? dr + "\\" : Path.GetFullPath(p));
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
                 {

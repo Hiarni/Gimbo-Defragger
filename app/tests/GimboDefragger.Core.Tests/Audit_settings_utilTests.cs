@@ -212,6 +212,36 @@ public class Audit_settings_utilTests
     }
 
     [Fact]
+    public void Settings_locked_while_loading_are_copied_before_saving()
+    {
+        WithSettings("""{ "ReportRunDays": 9 }""", """{ "ReportRunDays": 7 }""", file =>
+        {
+            AppSettings s;
+            // beim Laden länger gesperrt (Virenscanner, Synchronisierung): weder lesbar noch wegzusichern
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+                s = AppSettings.Load();
+            Assert.True(s.RestoredFromBackup);
+            Assert.Null(s.BrokenCopy);
+            s.Save();
+            // die neuere Fassung liegt jetzt als Kopie daneben statt überschrieben zu sein
+            Assert.NotNull(s.BrokenCopy);
+            Assert.Contains("9", File.ReadAllText(s.BrokenCopy!));
+        });
+    }
+
+    [Fact]
+    public void Cli_files_with_bare_drive_means_the_whole_drive()
+    {
+        var c = CommandLine.Parse(["--files", "D:"]);
+        Assert.Null(c.Error);
+        Assert.Equal([@"D:\"], c.Paths);
+        Assert.Equal(["D:"], c.Drives);
+        Assert.Equal([@"E:\"], CommandLine.Parse(["--files", @"e:\"]).Paths);
+        // „D:datei“ bleibt ein Pfad (relativ zum aktuellen Ordner auf D:)
+        Assert.NotEqual(@"D:\", CommandLine.Parse(["--files", "D:datei"]).Paths.Single());
+    }
+
+    [Fact]
     public void Save_keeps_previous_version_as_backup()
     {
         WithSettings(null, null, file =>

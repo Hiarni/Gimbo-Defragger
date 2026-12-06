@@ -138,8 +138,7 @@
                 <c:SettingCard Description="{Binding UpdateStatus}" Header="{Binding VersionText}" Icon="Info24" Tone="Info">
                     <StackPanel Orientation="Horizontal">
                         <ui:Button Margin="0,0,8,0" Appearance="Primary" Command="{Binding InstallUpdateNowCommand}" Content="{l:T 'Jetzt aktualisieren', 'Update now'}" Icon="{ui:SymbolIcon ArrowDownload24}" Visibility="{Binding UpdateAvailable, Converter={StaticResource Vis}}" />
-                        <ui:Button Margin="0,0,8,0" Command="{Binding CheckUpdateNowCommand}" Content="{l:T 'Nach Updates suchen', 'Check for updates'}" Icon="{ui:SymbolIcon ArrowSync24}" />
-                        <ui:Button Command="{Binding OpenGitHubCommand}" Content="GitHub" Icon="{ui:SymbolIcon Open24}" />
+                        <ui:Button Command="{Binding CheckUpdateNowCommand}" Content="{l:T 'Nach Updates suchen', 'Check for updates'}" Icon="{ui:SymbolIcon ArrowSync24}" />
                     </StackPanel>
                 </c:SettingCard>
 

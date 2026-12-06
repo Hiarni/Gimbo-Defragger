@@ -35,7 +35,8 @@ public sealed record HistoryRow(HistoryEntry Entry)
         {
             var parts = new List<string>();
             // TRIM und Prüfen ändern die Fragmentierung nicht (ältere Einträge haben dort 0 % → 0 % stehen)
-            if (Entry.Job is not (JobKind.Retrim or JobKind.Check) && !Entry.Failed)
+            // ohne Messung vorher oder nachher (Windows-Optimierung) kein „x % → x %“
+            if (Entry.Job is not (JobKind.Retrim or JobKind.Check) && !Entry.Failed && Entry.FragMeasured)
                 parts.Add($"{Fmt.Percent(Entry.FragmentationBefore)} → {Fmt.Percent(Entry.FragmentationAfter)}");
             if (Entry.FilesMoved > 0)
             {
@@ -54,10 +55,10 @@ public sealed record HistoryRow(HistoryEntry Entry)
 
     /// <summary>
     /// Zählt der Eintrag für Auswertungen der Fragmentierung (vorher → nachher)? Nicht bei TRIM und Prüfen, nicht bei
-    /// abgebrochenen, fehlgeschlagenen und Probeläufen.
+    /// abgebrochenen, fehlgeschlagenen und Probeläufen und nicht ohne Messung vorher oder nachher.
     /// </summary>
     public static bool HasFragDelta(HistoryEntry e) =>
-        e.Job is not (JobKind.Retrim or JobKind.Check) && !e.Cancelled && !e.Failed && !e.DryRun;
+        e.Job is not (JobKind.Retrim or JobKind.Check) && !e.Cancelled && !e.Failed && !e.DryRun && e.FragMeasured;
 
     // Feste Wendungen, die ältere Einträge in der damals eingestellten Sprache gespeichert haben
     private static readonly (string De, string En) NoProblems = ("Keine Probleme im Dateisystem gefunden", "No problems found in the file system");
@@ -360,19 +361,11 @@ public sealed partial class MainViewModel
     /// <summary>Kennzeichen „groß“ in allen eingelesenen Modellen nach der neuen Grenze setzen (wie Classifier.Apply).</summary>
     private void ApplyLargeFiles()
     {
-        long large = Math.Max(1, Settings.LargeFileMb) * 1024L * 1024;
         foreach (var d in Drives)
         {
             if (d.Model is not { } m || d.IsWorking) continue;
-            lock (m.Sync)
-            {
-                foreach (var f in m.Files)
-                {
-                    if ((f.Flags & (FileFlags.Mft | FileFlags.Metafile)) != 0) continue;
-                    f.Flags &= ~FileFlags.Large;
-                    if (!f.IsDirectory && f.Size >= large) f.Flags |= FileFlags.Large;
-                }
-            }
+            // über das Modell (sperrt selbst), damit die Karte die Farbe nachzieht
+            Classifier.ApplyLarge(m, Settings.ForDrive(d.Letter));
         }
         if (Selected?.Model != null) RefreshSelected();
     }
@@ -804,7 +797,8 @@ public sealed partial class MainViewModel
     /// </summary>
     public async Task VerifyScheduleAsync()
     {
-        if (Demo) return;
+        // unlesbare Einstellungen: der Abgleich mit Standardwerten (Zeitplan aus) würde die Aufgabe des Nutzers löschen
+        if (Demo || Settings.LoadFailed) return;
         await _scheduleGate.WaitAsync();
         try
         {
@@ -915,6 +909,9 @@ public sealed partial class MainViewModel
     /// <summary>Text, wenn die Liste leer ist: noch nie gelaufen oder nur im gewählten Zeitraum nichts.</summary>
     [ObservableProperty] private string _historyEmptyText = "";
 
+    /// <summary>Neuester Lauf unabhängig vom gewählten Zeitraum des Verlaufs (für den Infobereich).</summary>
+    public HistoryRow? LastRun { get; private set; }
+
     public void LoadHistory()
     {
         RunHistory.Prune();
@@ -924,6 +921,7 @@ public sealed partial class MainViewModel
         History.Clear();
         // ohne Obergrenze: der Verlauf hat höchstens 500 Einträge und die Liste virtualisiert, so fehlt nichts stillschweigend
         foreach (var e in all.Where(e => e.Time >= since)) History.Add(new HistoryRow(e));
+        LastRun = all.Count > 0 ? new HistoryRow(all[0]) : null;
         HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet") : L.T("Keine Läufe in diesem Zeitraum", "No runs in this period");
     }
 

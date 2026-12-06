@@ -1,0 +1,57 @@
+using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Model;
+using GimboDefragger.Core.Settings;
+using GimboDefragger.Core.Volumes;
+
+namespace GimboDefragger.Core.Tests;
+
+/// <summary>Zweites Gegenlesen: Fortsetzen nur auf demselben Laufwerk, Meldungen beim Zusammenfügen der MFT.</summary>
+public class Audit_review2Tests
+{
+    [Fact]
+    public void Pending_run_belongs_only_to_a_drive_of_the_same_size()
+    {
+        var p = new PendingRun { Drive = "E:", Job = JobKind.Optimize, TotalBytes = 500_000_000_000 };
+        Assert.True(p.SameDisk(500_000_000_000));
+        // anderer USB-Stick unter demselben Buchstaben
+        Assert.False(p.SameDisk(32_000_000_000));
+        // alter Eintrag ohne Größe: nur der Buchstabe zählt
+        Assert.True((p with { TotalBytes = 0 }).SameDisk(32_000_000_000));
+    }
+
+    /// <summary>Aufgeteilte MFT (drei Teile) mit freiem Platz direkt dahinter.</summary>
+    private static (SimVolume Vol, ulong MftId, List<LcnRange> FreeRuns) SplitMft(bool allowMove)
+    {
+        var vol = EngineTests.Aged(seed: 29);
+        vol.AllowMftMove = allowMove;
+        var (m0, _) = EngineTests.Prepare(vol);
+        var mft = m0.Files.First(f => (f.Flags & FileFlags.Mft) != 0);
+        var e = mft.Extents.Single();
+        var runs = vol.ReadBitmap(CancellationToken.None).FreeRuns().Where(r => r.Length >= 32 && !vol.MftZone.Overlaps(r.Lcn, r.Length)).ToList();
+        vol.Relocate(mft.Id, [e, new Extent(e.Length, runs[^1].Lcn, 32), new Extent(e.Length + 32, runs[^2].Lcn, 32)]);
+        return (vol, mft.Id, runs);
+    }
+
+    [Fact]
+    public void Mft_changed_since_analysis_is_not_reported_as_refused()
+    {
+        var (vol, id, runs) = SplitMft(allowMove: true);
+        var (model, engine) = EngineTests.Prepare(vol);
+        // nach der Analyse legt Windows die MFT anders (z. B. gewachsen)
+        var e = vol.TruthOf(id)[0];
+        vol.Relocate(id, [e, new Extent(e.Length, runs.Take(runs.Count - 2).Last(r => r.Length >= 64).Lcn, 64)]);
+        var report = engine.Run(JobKind.MftOptimize, CancellationToken.None);
+        Assert.Contains(report.Notes, n => n.Contains("seit der Analyse") || n.Contains("since the analysis"));
+        Assert.DoesNotContain(report.Notes, n => n.Contains("erlaubt das Verschieben") || n.Contains("does not allow"));
+        Assert.Equal(0, (int)(model.Files.First(f => f.Id == id).Flags & FileFlags.Locked));
+    }
+
+    [Fact]
+    public void Mft_refused_by_windows_is_reported_as_such()
+    {
+        var (vol, _, _) = SplitMft(allowMove: false);
+        var (_, engine) = EngineTests.Prepare(vol);
+        var report = engine.Run(JobKind.MftOptimize, CancellationToken.None);
+        Assert.Contains(report.Notes, n => n.Contains("erlaubt das Verschieben") || n.Contains("does not allow"));
+    }
+}

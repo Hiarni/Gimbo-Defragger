@@ -389,12 +389,15 @@
                                 <TextBlock Style="{StaticResource Faint}" Text="{Binding Selected.CurrentFile}" />
                             </DockPanel>
                         </StackPanel>
-                        <!-- Stopp auch, solange das Laufwerk nur auf die Platte wartet (nimmt es aus der Warteschlange); Pause erst im Lauf -->
+                        <!-- Stopp auch, solange das Laufwerk nur auf die Platte wartet (nimmt es aus der Warteschlange) oder analysiert wird; Pause erst im Lauf -->
                         <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Analyzing}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Queued}">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>

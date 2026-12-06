@@ -79,6 +79,8 @@ public sealed record RunReport
     public long FragmentedAfter { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
+    /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
+    public bool FragMeasured { get; init; } = true;
     public long GapsBefore { get; init; }
     public long GapsAfter { get; init; }
     public TimeSpan Duration { get; init; }

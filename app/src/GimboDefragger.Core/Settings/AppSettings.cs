@@ -55,6 +55,9 @@ public sealed record PendingRun
 
     /// <summary>Größe des Laufwerks beim Start (0 = unbekannt, ältere Einträge): erkennt ein anderes Laufwerk mit demselben Buchstaben.</summary>
     public long TotalBytes { get; init; }
+
+    /// <summary>Gehört der Eintrag zu einem Laufwerk dieser Größe? Ohne bekannte Größe (alter Eintrag) zählt nur der Buchstabe.</summary>
+    public bool SameDisk(long totalBytes) => TotalBytes == 0 || TotalBytes == totalBytes;
 }
 
 public sealed class AppSettings
@@ -475,6 +478,12 @@ public sealed class AppSettings
             r.Exclusions ??= new();
             RemoveNulls(r.Exclusions);
         }
+        // Wochentage nur 0 (Sonntag) bis 6, jeder einmal; ohne gültigen Tag Sonntag
+        if (ScheduleDays.Any(d => d is < 0 or > 6) || ScheduleDays.Distinct().Count() != ScheduleDays.Count || ScheduleDays.Count == 0)
+        {
+            var days = ScheduleDays.Where(d => d is >= 0 and <= 6).Distinct().ToList();
+            ScheduleDays = days.Count > 0 ? days : new() { 0 };
+        }
         // Läufe mit unbekanntem Auftrag (neuere Version) nicht fortsetzen, statt sie als anderen Auftrag zu deuten
         if (Pending.Any(BadPending)) Pending.RemoveAll(BadPending);
     }
@@ -529,6 +538,8 @@ public sealed class AppSettings
                 {
                     // Zieldatei fehlt oder war unlesbar: die (gute) Sicherung nicht mit der kaputten Datei überschreiben.
                     // Danach ist die Zieldatei gut, und das Original liegt als .defekt-Kopie daneben.
+                    // War sie beim Laden nur länger gesperrt, fehlt die Kopie noch: jetzt nachholen, sonst geht sie verloren
+                    if (_targetUnreadable && BrokenCopy == null && File.Exists(Target)) BrokenCopy = SaveBrokenCopy(Target);
                     File.Move(tmp, Target, true);
                 }
                 LoadFailed = false;

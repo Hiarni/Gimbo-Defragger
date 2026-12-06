@@ -383,7 +383,11 @@ public partial class App
         {
             _exiting = false;
             _stopConfirmed = false;
-            if (_vm != null) _vm.ShuttingDown = false;
+            if (_vm != null)
+            {
+                _vm.ShuttingDown = false;
+                _vm.RequeueInterrupted(); // angehaltene Läufe gehen in dieser Sitzung weiter
+            }
             if (wasVisible) _win?.Show();
             Dialog.Info(ex.Message, DialogKind.Warning);
             return false;

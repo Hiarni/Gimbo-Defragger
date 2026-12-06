@@ -73,21 +73,6 @@ public sealed partial class DriveViewModel : ObservableObject
     /// </summary>
     public bool Gentle(AppSettings s, JobKind job) => s.ShadowCopyGentle && Shadows is not { Any: false } && !IsSsd && job == JobKind.Optimize;
 
-    /// <summary>
-    /// Wie stark die Wiederherstellungspunkte durch diesen Lauf etwa wachsen (null = keine Punkte, keine Analyse oder kein
-    /// Verschieben). Bound sagt, wie die Zahl zu lesen ist: etwa, mindestens oder bis zu (Lücken schließen, Startdateien);
-    /// AtLeast ist dasselbe wie Bound == AtLeast.
-    /// </summary>
-    public (long Bytes, bool AtLeast, GrowthBound Bound)? ShadowGrowth(AppSettings s, JobKind job)
-    {
-        if (Shadows is not { Any: true } || Model is not { } m || Blocked) return null;
-        if (job is not (JobKind.Defragment or JobKind.Optimize or JobKind.BootOptimize or JobKind.Consolidate)) return null;
-        // eine SSD wird auch beim Optimieren nur defragmentiert (sehr zersplitterte Dateien, nichts umsortiert): so schätzen
-        var like = job == JobKind.Optimize && m.Info.Media == MediaKind.Ssd ? JobKind.Defragment : job;
-        var (bytes, bound) = ShadowCopies.Estimate(m, s.ForDrive(Letter, Gentle(s, job)), like);
-        return (bytes, bound == GrowthBound.AtLeast, bound);
-    }
-
     /// <summary>Windows sperrt den Zugriff (z. B. Xbox-Spielefilter): Analyse und Optimierung über die Windows-Laufwerksoptimierung.</summary>
     [ObservableProperty] private bool _blocked;
 
@@ -214,9 +199,6 @@ public sealed partial class DriveViewModel : ObservableObject
         OnPropertyChanged(nameof(HealthLine));
     }
 
-    /// <summary>Was die Automatik bzw. "Pflegen" hier tun würde.</summary>
-    public JobKind? RecommendedJob(AppSettings s) => AutoPlan.Choose(Info, Stats, s, Effective(s));
-
     /// <summary>Für die Automatik wirksame Einstellungen dieses Laufwerks: Laufwerksregel und schonender Modus beim Optimieren.</summary>
     public AppSettings Effective(AppSettings s) => s.ForDrive(Letter, Gentle(s, JobKind.Optimize));
 
@@ -248,6 +230,9 @@ public sealed partial class DriveViewModel : ObservableObject
 
     // Abfrage der Wiederherstellungspunkte aus der letzten Analyse; ein Lauf wartet darauf, statt neu zu fragen
     private Task? _shadowTask;
+
+    // Hinweis einer abgebrochenen oder gescheiterten Analyse; verschwindet mit der nächsten gelungenen
+    private string? _analysisNote;
 
     public async Task AnalyzeAsync(AppSettings settings, CancellationToken outer = default)
     {
@@ -333,6 +318,7 @@ public sealed partial class DriveViewModel : ObservableObject
             State = DriveState.Failed;
             ResultTone = GimboDefragger.App.Controls.UiTone.Error;
             ResultText = L.T($"Analyse fehlgeschlagen: {ex.Message}", $"Analysis failed: {ex.Message}");
+            _analysisNote = ResultText;
         }
         finally
         {
@@ -344,6 +330,13 @@ public sealed partial class DriveViewModel : ObservableObject
 
         void Finish(bool busy)
         {
+            // gelungen: ein Hinweis der vorigen Analyse gilt nicht mehr (ein anderes Ergebnis bleibt stehen)
+            if (_analysisNote != null && ResultText == _analysisNote)
+            {
+                ResultText = "";
+                ResultTone = GimboDefragger.App.Controls.UiTone.Ok;
+            }
+            _analysisNote = null;
             State = DriveState.Idle;
             // Teil eines Laufs: gleich wieder „wartet“. Beides geschieht ohne await dazwischen, also sieht niemand den
             // Zwischenstand; der kurze Wechsel auf Idle lässt den Stand der Analyse wie bisher in Verlauf und „Stand“ eingehen.
@@ -355,6 +348,7 @@ public sealed partial class DriveViewModel : ObservableObject
             State = DriveState.Idle;
             ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
             ResultText = L.T("Analyse abgebrochen", "Analysis cancelled");
+            _analysisNote = ResultText;
         }
     }
 
@@ -481,6 +475,9 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Letzter Lauf über die Windows-Optimierung ist gelungen, die Fragmentierung danach aber unbekannt (Nachanalyse gestoppt oder gescheitert).</summary>
     public bool LastRunUnmeasured { get; private set; }
 
+    /// <summary>Letzter Lauf war hier nicht möglich (Windows sperrt das Laufwerk für diesen Auftrag), nichts wurde verändert.</summary>
+    public bool LastRunNotPossible { get; private set; }
+
     /// <summary>Endzustand eines Laufs setzen; wrote: der Lauf hat (vielleicht) etwas verschoben.</summary>
     private void EndRun(DriveState state, bool wrote)
     {
@@ -500,6 +497,7 @@ public sealed partial class DriveViewModel : ObservableObject
         ResetRunDisplay();
         Vanished = false;
         LastRunUnmeasured = false;
+        LastRunNotPossible = false;
         State = DriveState.Queued;
         Phase = L.T("Wartet auf die Platte …", "Waiting for the disk …");
         ResultText = "";
@@ -531,10 +529,21 @@ public sealed partial class DriveViewModel : ObservableObject
             }
             if (Blocked && job == JobKind.Files)
             {
+                LastRunNotPossible = true;
                 State = DriveState.Idle;
                 ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
                 ResultText = L.T("Windows sperrt hier den Zugriff auf einzelne Dateien; nur die Windows-Optimierung des ganzen Laufwerks ist möglich.",
                                  "Windows blocks access to single files here; only the Windows optimization of the whole drive is possible.");
+                return null;
+            }
+            if (Blocked && settings.DryRun)
+            {
+                // die Windows-Optimierung kennt keinen Probelauf: sie würde wirklich verschieben
+                LastRunNotPossible = true;
+                State = DriveState.Idle;
+                ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
+                ResultText = L.T("Probelauf ist über die Windows-Optimierung nicht möglich, nichts wurde verändert.",
+                                 "A dry run is not possible via the Windows optimizer, nothing was changed.");
                 return null;
             }
             if (Blocked) return await WindowsOptimizeAsync(job, automatic, ct);
@@ -839,6 +848,8 @@ public sealed partial class DriveViewModel : ObservableObject
         }
         // MovableFragmentedClusters gehört zu einer alten Analyse: zurücksetzen, sonst zählt dieser Wert statt des neuen
         if (after is { } a && Stats != null) Stats = Stats with { FileClusters = 1000, FragmentedClusters = (long)Math.Round(a * 1000), MovableFragmentedClusters = null };
+        // optimiert, aber nicht nachgemessen: der alte Wert stimmt nicht mehr, also „unbekannt“ (sonst wird er als Stand gemerkt)
+        else if (ok && Stats != null) Stats = Stats with { FileClusters = 0, FragmentedClusters = 0, MovableFragmentedClusters = null };
         // eine gelungene Optimierung gilt nicht als abgebrochen, auch wenn danach die Nachanalyse gestoppt wurde
         bool cancelled = !ok && ct.IsCancellationRequested;
         // vorher oder nachher unbekannt: kein Vorher/Nachher in Bericht und Verlauf (sonst „0 % → 4 %“ oder „x → x“ für
@@ -846,7 +857,7 @@ public sealed partial class DriveViewModel : ObservableObject
         bool measured = knownBefore && after != null;
         LastRunUnmeasured = ok && after == null;
         double fragBefore = measured ? before : after ?? 0, fragAfter = measured ? after!.Value : after ?? 0;
-        var report = new RunReport { Job = job, Cancelled = cancelled, Duration = sw.Elapsed, FragmentationBefore = fragBefore, FragmentationAfter = fragAfter };
+        var report = new RunReport { Job = job, Cancelled = cancelled, Duration = sw.Elapsed, FragmentationBefore = fragBefore, FragmentationAfter = fragAfter, FragMeasured = measured };
         string change = after is { } av
             ? knownBefore ? $": {Fmt.Percent(before, 0)} → {Fmt.Percent(av, 0)}" : L.T($": jetzt {Fmt.Percent(av, 0)} fragmentiert", $": now {Fmt.Percent(av, 0)} fragmented")
             : "";
@@ -861,6 +872,7 @@ public sealed partial class DriveViewModel : ObservableObject
         {
             Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Cancelled = cancelled,
             Failed = !ok && !cancelled, Duration = sw.Elapsed, FragmentationBefore = report.FragmentationBefore, FragmentationAfter = report.FragmentationAfter,
+            FragMeasured = measured,
             // bei einem Fehlschlag den Grund mitspeichern
             Text = L.T("über die Windows-Laufwerksoptimierung", "via the Windows drive optimizer")
                  + (!ok && !cancelled && LastLine(output) is { Length: > 0 } why ? " · " + why : ""),

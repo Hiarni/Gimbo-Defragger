@@ -625,8 +625,12 @@ public sealed class DefragEngine
                     foreach (var r in borrowed) _m.Free.Occupy(r.Lcn, r.Length);
         }
         int after = Extents.CountFragments(mft.Extents);
+        // nur eine wirklich verweigerte MFT gilt als gesperrt; sonst hatte sich die MFT oder das Ziel seit der Analyse geändert
+        bool refused = (mft.Flags & FileFlags.Locked) != 0;
         Note(!ok
-            ? L.T("Windows erlaubt das Verschieben der MFT hier nicht.", "Windows does not allow moving the MFT here.")
+            ? refused
+                ? L.T("Windows erlaubt das Verschieben der MFT hier nicht.", "Windows does not allow moving the MFT here.")
+                : L.T("Die MFT hat sich seit der Analyse geändert, bitte neu analysieren.", "The MFT has changed since the analysis, please analyze again.")
             : after <= 1
                 ? L.T($"MFT von {before} Teilen auf ein Stück zusammengefügt.", $"MFT joined from {before} pieces into one.")
                 : L.T($"MFT von {before} auf {after} Teile verringert.", $"MFT reduced from {before} to {after} pieces."));

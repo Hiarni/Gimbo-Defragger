@@ -43,6 +43,37 @@ public class ScheduleCheckTests
         Assert.False(ScheduleCheck.IsDue(With(d, c => c.ScheduleEnabled = false), new DateTime(2026, 12, 8, 20, 0, 0), default));
     }
 
+    [Fact]
+    public void Clock_set_back_does_not_block_the_schedule()
+    {
+        var d = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "20:00" };
+        // letzter Lauf mit vorgestellter Uhr (ein Jahr voraus): danach wieder normale Zeit, der Termin ist trotzdem fällig
+        Assert.True(ScheduleCheck.IsDue(d, new DateTime(2026, 12, 8, 20, 0, 0), new DateTime(2027, 12, 8, 20, 0, 0)));
+        // innerhalb des Spielraums gilt es noch als gerade gelaufen
+        Assert.False(ScheduleCheck.IsDue(d, new DateTime(2026, 12, 8, 20, 0, 0), new DateTime(2026, 12, 8, 20, 5, 0)));
+    }
+
+    [Fact]
+    public void Schedule_days_are_normalized()
+    {
+        var s = new AppSettings { ScheduleDays = [3, 9, -1, 3, 6] };
+        s.Normalize();
+        Assert.Equal([3, 6], s.ScheduleDays);
+        var e = new AppSettings { ScheduleDays = [7, 8] };
+        e.Normalize();
+        Assert.Equal([0], e.ScheduleDays);
+    }
+
+    [Fact]
+    public void Task_and_check_read_the_same_time()
+    {
+        const string exe = @"C:\Tools\Gimbo Defragger.exe";
+        // unlesbare Uhrzeit: Aufgabe und Prüfung nehmen beide 03:00
+        var s = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "kaputt" };
+        Assert.True(ScheduleCheck.Matches(WindowsTasks.ScheduleXml(s, exe), s, exe));
+        Assert.Contains("T03:00:00", WindowsTasks.ScheduleXml(s, exe));
+    }
+
     [Theory]
     [InlineData(ScheduleFrequency.Daily)]
     [InlineData(ScheduleFrequency.Weekly)]

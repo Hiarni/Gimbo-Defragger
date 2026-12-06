@@ -18,6 +18,8 @@ public sealed record HistoryEntry
     public bool Failed { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
+    /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
+    public bool FragMeasured { get; init; } = true;
     public long FilesMoved { get; init; }
     public long BytesMoved { get; init; }
     public TimeSpan Duration { get; init; }

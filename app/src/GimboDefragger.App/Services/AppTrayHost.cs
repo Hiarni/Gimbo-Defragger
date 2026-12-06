@@ -17,7 +17,8 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
         // Zählung des laufenden Durchgangs (nicht fertige Laufwerke früherer Durchgänge)
         int total = vm.BatchTotal > 0 ? Math.Max(vm.BatchTotal, running.Count) : running.Count;
         int done = vm.BatchTotal > 0 ? Math.Min(vm.BatchDone, total) : 0;
-        var last = vm.History.FirstOrDefault();
+        // ungefiltert: der Zeitraum im Verlauf soll den letzten Lauf nicht verstecken
+        var last = vm.LastRun;
         return new TrayState
         {
             Phase = phase,

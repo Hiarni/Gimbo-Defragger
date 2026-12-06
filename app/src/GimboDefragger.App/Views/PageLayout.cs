@@ -14,21 +14,25 @@ public static class PageLayout
     /// <summary>
     /// Textfelder mit „beim Verlassen übernehmen“ auch bei Enter und beim Verlust des Tastaturfokus übernehmen (Fenster in den
     /// Infobereich, anderes Programm). Sonst ging z. B. eine neu getippte Uhrzeit des Zeitplans verloren, wenn das Fenster
-    /// geschlossen wurde, ohne das Feld vorher zu verlassen.
+    /// geschlossen wurde, ohne das Feld vorher zu verlassen. Mehrzeilige Felder nur beim Fokusverlust (Enter ist dort eine
+    /// neue Zeile). <paramref name="committed"/>: nach dem Übernehmen (zum Speichern).
     /// </summary>
-    private static void CommitTextBoxes(FrameworkElement page)
+    private static void CommitTextBoxes(FrameworkElement page, Action<TextBox> committed)
     {
-        static void Commit(object source)
+        void Commit(object source, bool enter)
         {
-            if (source is TextBox { AcceptsReturn: false } tb
+            if (source is TextBox tb && !(enter && tb.AcceptsReturn)
                 && BindingOperations.GetBindingExpression(tb, TextBox.TextProperty) is { IsDirty: true } be)
+            {
                 be.UpdateSource();
+                committed(tb);
+            }
         }
         page.AddHandler(UIElement.PreviewKeyDownEvent, new System.Windows.Input.KeyEventHandler((_, e) =>
         {
-            if (e.Key == System.Windows.Input.Key.Enter) Commit(e.OriginalSource);
+            if (e.Key == System.Windows.Input.Key.Enter) Commit(e.OriginalSource, true);
         }));
-        page.AddHandler(UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler((_, e) => Commit(e.OriginalSource)));
+        page.AddHandler(UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler((_, e) => Commit(e.OriginalSource, false)));
     }
 
     /// <summary>Ab dieser Breite der Seite zwei Spalten (jede Spalte hat dann mindestens rund 560 px).</summary>
@@ -71,15 +75,17 @@ public static class PageLayout
     /// </summary>
     public static void AutoSave(FrameworkElement page)
     {
-        CommitTextBoxes(page);
         bool pending = false;
         // Textfelder, die direkt an die Einstellungen binden: Save() begrenzt die Werte (Normalize), das Feld erfährt davon
         // nichts (keine Änderungsmeldung). Nach dem Sichern neu einlesen, damit es den Wert zeigt, der wirklich gilt.
         var refresh = new List<TextBox>();
-        void Soon(object? sender, RoutedEventArgs e)
+        // per Enter oder Fensterwechsel übernommen: wie beim Verlassen des Felds speichern
+        CommitTextBoxes(page, tb => Queue(tb));
+        void Soon(object? sender, RoutedEventArgs e) => Queue(e.RoutedEvent == UIElement.LostFocusEvent ? e.OriginalSource as TextBox : null);
+        void Queue(TextBox? tb)
         {
             if (!page.IsLoaded) return;
-            if (e.RoutedEvent == UIElement.LostFocusEvent && e.OriginalSource is TextBox tb && !refresh.Contains(tb)
+            if (tb != null && !refresh.Contains(tb)
                 && BindingOperations.GetBinding(tb, TextBox.TextProperty)?.Path?.Path is { } path
                 && path.StartsWith("Settings.", StringComparison.Ordinal))
                 refresh.Add(tb);

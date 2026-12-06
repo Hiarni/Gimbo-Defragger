@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security;
 using System.Text;
 using GimboDefragger.Core.Settings;
@@ -119,8 +120,9 @@ public static class WindowsTasks
 
     internal static string ScheduleXml(AppSettings s, string exe)
     {
-        var time = TimeOnly.TryParse(s.ScheduleTime, out var t) ? t : new TimeOnly(3, 0);
-        var start = DateTime.Today.Add(time.ToTimeSpan()).ToString("yyyy-MM-ddTHH:mm:ss");
+        // dieselbe Uhrzeit wie die Prüfung, ob ein Termin fällig ist (unabhängig von der Sprache des Systems)
+        var time = ScheduleCheck.TimeOf(s);
+        var start = DateTime.Today.Add(time.ToTimeSpan()).ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         string trigger = s.ScheduleFrequency switch
         {
             ScheduleFrequency.Daily => "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>",

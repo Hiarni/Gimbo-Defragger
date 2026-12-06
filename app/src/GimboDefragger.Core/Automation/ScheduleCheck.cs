@@ -56,6 +56,8 @@ public static class ScheduleCheck
     public static bool IsDue(AppSettings s, DateTime now, DateTime lastScheduledRun)
     {
         if (!s.ScheduleEnabled) return false;
+        // letzter Lauf in der Zukunft: die Uhr ging vor und wurde zurückgestellt; sonst bliebe der Zeitplan bis dahin gesperrt
+        if (lastScheduledRun > now + Slack) return true;
         var last = LastOccurrence(s, now + Slack);
         return lastScheduledRun < last - Slack;
     }
