@@ -12,6 +12,166 @@
 
 </div>
 
+## 1.2.0
+
+- Schedule protected: Gimbo only maintains on schedule when a run is really due according to the settings, and re-registers an outdated Windows task (other frequency, time or program path) on its own
+- New option under Schedule: automation can also maintain drives with health warnings instead of skipping them every time; critical drives are always excluded
+- History with a choosable time range (7, 30, 90, 365 days or all runs) and optionally deleted automatically after a set number of days
+- Lighter in the background: in the tray Gimbo ticks only rarely, the map only redraws on changes, and memory is handed back to Windows
+- Thorough review of every part with many fixes, among them resuming interrupted runs, the afterwards action and optimizing SSDs
+- Under “About and legal” a new card leads straight to the project on GitHub
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-141.svg" alt="141 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Heavily split files are moved in a few large steps instead of piece by piece, which is much faster and writes less file system metadata |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | If a large file is only missing a small piece, just that piece is placed next to it instead of rewriting the whole file |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | If Windows writes into a free gap during a run, only the part really in use counts as taken, not the whole gap |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | If a file is meant to go into space that was just freed, Gimbo waits briefly instead of skipping it as locked for the whole run |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Files deleted during a run no longer count as locked, and their space is used again right away |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | A file that was only briefly in use is tried again on the next run and no longer skipped for good |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | A drive waiting for the disk can be taken out of the queue on its own with Stop, without cancelling all runs |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Single files on a locked drive are reported as “Not possible” instead of “Stopped” |
+| <picture><img src="https://img.shields.io/badge/Defragmentation-3B82F6?style=flat-square" alt="Defragmentation"></picture> | Network paths without a drive letter are clearly reported as “path without a drive” |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | On an SSD without TRIM (e.g. in a USB enclosure), “Optimize” asks first and only joins heavily split files instead of rearranging it like a hard disk |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | Large, rarely used files are written only once, straight to the end, instead of first to the front and then to the back |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | “Close gaps” works again with “Large files to the end”, also finds room further forward for files that make way, and the free space ends up in one piece |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | Closing gaps and moving to the front move less: no move for almost no gain, and among equal-sized files the rearmost one moves |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | On FAT/exFAT sticks, system files and boot loaders (e.g. ldlinux.sys from Rufus) stay in place, so boot sticks still start afterwards |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | When reading via folders, the contents of “System Volume Information” are no longer moved either (e.g. BitLocker To Go) |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | If Windows refuses to move the MFT, the MFT reserve stays protected and later runs put no files into it |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | When Optimize starts with an analysis, the drive stays busy throughout: no double start, and Stop always reaches the run |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | A dry run no longer changes the shown fragmentation, the remembered state or the history |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | TRIM starts right away without reading the whole SSD first, and a stopped TRIM shows “TRIM cancelled” instead of “not possible” |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | The progress of TRIM and the Windows optimization no longer jumps to wrong values and shows 100 % while Windows measures the result |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | The analysis after the Windows optimization can be stopped, a successful run no longer counts as an error, and failures show the reason in the history |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | A dry run on a drive locked by Windows no longer changes anything |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | After a Windows optimization without a new measurement the fragmentation shows as unknown instead of the old value |
+| <picture><img src="https://img.shields.io/badge/Optimization-8B5CF6?style=flat-square" alt="Optimization"></picture> | If the MFT changed since the analysis, it no longer wrongly says Windows forbids moving it |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Analysis and “Defragment with Gimbo” from Explorer are faster on large drives, and the window no longer freezes |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | An analysis can be cancelled with Stop and “Stop all”, even on large exFAT and USB drives |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Analysing large drives needs less memory, and the statistics during a run no longer slow down the interface and moving |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | “Check drive” recognises file system errors in German output and on FAT/exFAT sticks too, and the reason shows the finding instead of the sector statistics |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Files with many hard links show their long name instead of the DOS short name, so exclusions and boot files match again |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | If the MFT cannot be read due to a read error, a note explains the slower reading and suggests “Check drive” |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | Free space fragmentation no longer counts the MFT reserve, so it no longer triggers needless runs |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | The forecast right after optimizing uses the last cycle and no longer underestimates growth |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | An analysis can now also be stopped directly at the drive |
+| <picture><img src="https://img.shields.io/badge/Analysis-10B981?style=flat-square" alt="Analysis"></picture> | The “Analysis cancelled” note disappears after the next successful analysis |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The afterwards choice in the toolbar and tray applies to the current run, the setting to scheduled runs, and what it shows is what happens |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | After-run actions such as shutdown no longer fire after idle runs, resumed runs, single files, checks, TRIM or “Stop all” |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Sleep, hibernate or shutdown after a run is skipped while the PC is in use or a program runs full screen |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | If sleep, hibernate or shutdown fails, a notice gives the right reason |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Interrupted runs continue after a restart without asking again, even if the drive is still being analysed or missing at startup; skipped drives are reported |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Settings are written straight to disk, so an interrupted run reliably continues even after a power cut |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Runs that still finished normally while closing no longer run again after a restart |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The “Resume” task no longer stays in Task Scheduler after very short runs and is no longer left half-created when Gimbo closes |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | While a confirmation dialog is open, idle automation no longer starts in between, and resume data is no longer lost |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | “Stop all” and exiting also work during preparation (preliminary analysis, boot layout): no run starts and no further drive is scanned afterwards |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Excluded, locked or compressed files no longer trigger an automatic run at every scheduled time |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Automatic maintenance respects “spare restore points”, no longer scans SSDs needlessly and starts no pointless optimization because of scattered free space |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | “Resume” and “Resume all” lift an automatic pause (PC in use, battery) for good instead of pausing again after a second |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Turning off “pause on PC use” or “pause on battery” resumes paused runs immediately |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Paused runs no longer keep the PC awake, so on battery it can go to sleep again |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Explicitly ticked external and removable drives are maintained, even when all drives are ticked |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | If none of the selected drives is present, it says “No maintenance possible” instead of “All fine · 0 drives”, and deselecting all drives shows a hint |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The schedule page always shows the next and last automatic run up to date, and both Windows drive optimizer switches show the same state |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | A typed time is now applied on Enter or when the window is closed, not only when leaving the field |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Pause on battery or PC use now also applies to runs that are still preparing or start later |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Interrupted runs only resume on the same drive, not on another one with the same letter |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | A run waiting to resume is no longer lost when it could not start |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | With unreadable settings the scheduled Windows task is kept and still maintains |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | A scheduled run skipped only because a drive was too warm no longer counts as done |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The schedule is no longer blocked after the clock was set ahead and back again |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The scheduled task and its check read the time the same way, invalid weekdays are cleaned up |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | If a drive is unplugged during a run or analysis, it ends cleanly with an error instead of “done”, and no file is wrongly marked as locked |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | A disconnected drive no longer stays in the list as a ghost, and when plugged back in the interrupted run continues on its own without stale data |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | On Xbox game drives a file that cannot be moved no longer costs waiting time or free gaps; it is recognised as locked |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | Locked drives (e.g. Xbox) without a value from Windows show “fragmentation unknown” instead of 0 %, also in the history and the Windows optimization before/after |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | SUBST drives no longer show up as separate drives, and a drive with several letters is listed only once |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | After “Reload drives” or unplugging a ticked drive, “N selected”, the Maintain button and the header checkbox are correct again |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | SMART values are read fresh before every run; a temporarily warm drive no longer counts as damaged, and maintenance only waits while it is too warm |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | Temperature and wear come directly from the drive instead of being overridden by zero values from Windows |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | “Data written” is now correct for Intel and Samsung SSDs, and wear is shown for SandForce SSDs too |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | Crucial and Intel SSDs are no longer flagged because of attribute 183 (SATA downshifts) |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | An NVMe SSD's critical warning is explained in plain words, and a temperature-only warning no longer counts as critical |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | Rising defect counters are reported even after an incomplete reading; identical drives without a serial number no longer mix their history or give false warnings |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | The “All SMART values” button no longer lingers from the previous drive while SMART is still being read |
+| <picture><img src="https://img.shields.io/badge/Restore_points-0EA5E9?style=flat-square" alt="Restore points"></picture> | The growth estimate before “Close gaps”, “Boot files to the front” and when optimizing an SSD counts only what is really moved |
+| <picture><img src="https://img.shields.io/badge/Restore_points-0EA5E9?style=flat-square" alt="Restore points"></picture> | Restore points are also protected when the disk type is unknown (RAID, storage pools) or the points cannot be queried |
+| <picture><img src="https://img.shields.io/badge/Restore_points-0EA5E9?style=flat-square" alt="Restore points"></picture> | If Windows deleted older points because of the run, the result no longer says “barely grew” but that the storage is at its limit |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | An unknown value, e.g. after going back to an older version, no longer resets everything; exclusions, per-drive rules and the schedule are kept |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | An unreadable settings file is kept as a copy, the good backup is preserved, and Gimbo says whether settings were reset or restored from the backup |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | If another program briefly locks the settings file, Gimbo reads it again instead of resetting it |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Hand-edited settings with a trailing comma, comments or empty lists are read instead of causing an error at start |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Exclusions and fast folders are saved even during a run and apply to the next run, also after a cancelled analysis and without rescanning |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Exclusions and fast folders ending in “\” or “/” (e.g. “D:\VMs\”) are saved in a uniform form and apply to everything below them |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Changed drive rules also apply to runs already waiting, without rescanning the drive |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | “Large files from” takes effect immediately on the map, legend and next optimization |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | The MFT reserve is read correctly, including two-digit values, and shows the actual size (about 200 to 800 MB) instead of percentages |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | The schedule and settings pages no longer freeze when opened, when clicking weekdays or when changing the MFT reserve or Windows optimization |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | A disabled foreign defrag service gets its previous start type back when re-enabled, even after a restart |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | The Explorer menu switch turns off again if Windows refuses the entry |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Number fields show the value that actually applies after saving when an invalid value was limited |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | Text fields are applied and saved when switching to another window too, multi-line ones included |
+| <picture><img src="https://img.shields.io/badge/Settings-0EA5E9?style=flat-square" alt="Settings"></picture> | A settings file that was only locked at startup is backed up before being overwritten |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Time left is only estimated once the run is really progressing; long times are shown as days and hours, and a later end with the weekday or date |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Waiting drives no longer show speed and time left from the previous run and no longer count as 100 % |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The progress bar no longer jumps during Optimize, and it keeps moving while large files are being moved |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The result counts each file once, shows skipped files and what was done after stopping, and says “1 file” instead of “1 files”, also in the history |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | For chosen files, the note gives the real reason (NTFS-compressed, locked, excluded or system file) instead of a blanket “locked or excluded” |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Rating and recommendation are based on the fragmentation a run can fix and respect per-drive rules and gentle mode; the rest is shown separately |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The restore point note and the recommendation update immediately after settings change |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The threshold line in the fragmentation chart and the forecast follow the automatic threshold right away |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The map stays accurate after outside changes and no longer shows too little free space |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The block tooltip only searches once the mouse rests briefly, and empty blocks trigger no search; the interface no longer stutters and runs are not slowed down |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The map tooltip reliably follows the mouse and shows the right block |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The map click menu marks boot loader files as not movable |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The block map adapts when the window is moved to a screen with different scaling instead of being drawn too large or too small |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Changing block size or style rebuilds the map only once or not at all, so it is faster |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | With “Like Windows”, the map and legend follow a switch between light and dark |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | With several parallel runs the interface stutters less because unselected drives are recalculated less often |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Restarting after an update or language change keeps the current window position and size |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | On laptops with 125–175 % scaling the window fits the screen and the title bar stays reachable |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The bar with “Stop all” disappears right after a run ends |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The tooltip of “More …” lists exactly the actions in the menu |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | A changed large-file limit recolors the map right away |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | Pause/Resume in the menu shows and does the same as in the window and is disabled for TRIM, which cannot be paused |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | The card shows “Paused · on battery” and that it continues on mains power, instead of a stale “PC in use” |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | If the tray icon disappears (Explorer crashed), the window appears minimized in the taskbar so runs stay reachable |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | The tray icon tooltip shows progress in percent and the number of drives |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | The tray icon stays sharp after changing the display scaling |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | The menu item is now called “Maintain automatically now” and says that only the chosen drives are maintained |
+| <picture><img src="https://img.shields.io/badge/Tray-E5A00D?style=flat-square" alt="Tray"></picture> | The tray shows the last run regardless of the period chosen in the history |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | An update can no longer be started twice and no longer wrongly reports “Update failed” |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | If the restart after an update is declined, the running version stays intact and the update is offered again later |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | The update check no longer hangs for minutes, and errors while checking or downloading (request limit, no connection, no response) show a clear message |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A still locked old version no longer blocks further updates |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Automatic updates no longer restart Gimbo while a scheduled run is starting |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Startup no longer waits for Task Scheduler; autostart and the Explorer menu are set up in the background |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Exiting or restarting during an analysis asks first, and the window disappears at once instead of hanging for up to 10 s |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | --files and tasks with relative paths such as “spiel.bin” or “.\Folder” hit the right place, even when Gimbo is already running |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Command-line errors and messages appear in the chosen language instead of the Windows language |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Hanging Windows tools (Task Scheduler, fsutil, sc) are stopped after a time limit, and the message about it is shown in English too |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Messages from Windows tools and the Windows drive optimizer show the right characters on Windows in other languages too |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | If the restart for an update fails, paused runs continue right away |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Command line: “--files D:” means the whole drive |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | Run, fragmentation and SMART history survive power failures: there is a backup copy, and damaged files are set aside instead of overwritten |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | Entries from a newer version are no longer lost after a downgrade |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | “Clear history” also removes damaged copies that were set aside |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | Drive checks no longer distort the fragmentation figures in the run report and history, and the notification no longer shows “0 % → 0 %” |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | The per-drive fragmentation column in the report only counts runs with a known starting value |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | Reports show the last known state or “not analysed” for drives not analysed yet instead of a false all-clear |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | “All runs” can be selected in the run report again and no longer jumps back to “Today” |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | Check results and fixed notes in the history appear in the chosen language |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | History and notification no longer show “x % → x %” for a Windows optimization without a measurement |
+
+</details>
+
 ## 1.1.4
 
 - Spare restore points is stricter: optimizing there now only joins fragmented files and rearranges nothing, not even boot files or fast folders to the front

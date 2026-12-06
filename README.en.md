@@ -45,11 +45,11 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Single files** | Drop files and folders onto the window or defragment them by right-clicking in Explorer (switch in the settings) |
 | **Fast folders** | On hard disks, chosen folders (e.g. games) go to the fast start and never count as "rarely used" |
 | **History and forecast** | Fragmentation chart per hard disk with all optimizations and an estimate of when the next optimization pays off |
-| **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up. Plus maintenance when idle, pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
+| **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up; at startup Gimbo checks the task against the settings and only maintains when a run is really due. Plus maintenance when idle, pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
 | **Other defragmenters** | Windows' scheduled drive optimization and tasks or services of other defragmenters can be turned off so several programs do not work against each other |
 | **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML to view, print or share, saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
 | **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on click, double-click opens the window, menu with pause, stop and "afterwards" |
-| **More** | Windows notifications with the result, history of all runs, updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
+| **More** | Windows notifications with the result, history of all runs (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
 | **Analysis** | NTFS is read directly from the MFT: hundreds of thousands of files in a few seconds. FAT32 and exFAT through the folders. Detects HDD, SSD, connection (NVMe, SATA, USB) and TRIM by itself. Drives on which Windows blocks third-party tools (e.g. Xbox game drives) are maintained through the Windows drive optimizer |
 
 ## What you can rely on
@@ -58,7 +58,8 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **Check first, then move.** Before every step Gimbo reads the real location of the file and whether the target is really free. If another program changed something, it re-plans instead of carrying on blindly.
 - **System files stay where they are.** Page file, hibernation file, NTFS metadata, shadow copies and locked files are never touched. The MFT is only joined when you explicitly ask for it.
 - **Restore points stay.** If a drive has restore points, Gimbo only joins fragmented files there and rearranges nothing: every move fills their storage, and Windows then deletes old points. Before the run Gimbo shows about how much they will grow, afterwards how much they actually grew.
-- **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation, data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with bad SMART values.
+- **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation, data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with critical SMART values, and to drives with warnings only if you allow it under Schedule.
+- **Light in the background.** While Gimbo waits in the tray it ticks only rarely and hands its memory back to Windows.
 
 ## Map colours
 

@@ -46,11 +46,11 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Einzelne Dateien** | Dateien und Ordner ins Fenster ziehen oder im Explorer per Rechtsklick zusammenfügen (Schalter in den Einstellungen) |
 | **Schnelle Ordner** | Auf Festplatten kommen gewählte Ordner (z. B. Spiele) an den schnellen Anfang und gelten nie als „selten genutzt“ |
 | **Verlauf und Prognose** | Diagramm der Fragmentierung je Festplatte mit allen Optimierungen und der Schätzung, wann sich das nächste Optimieren lohnt |
-| **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt. Dazu Pflege im Leerlauf, Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
+| **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt; Gimbo gleicht die Aufgabe beim Start mit den Einstellungen ab und pflegt nur, wenn wirklich ein Termin fällig ist. Dazu Pflege im Leerlauf, Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
 | **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows und gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
 | **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML zum Ansehen, Drucken oder Weitergeben, auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
 | **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp und „Danach“ |
-| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe, Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
+| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe (Zeitraum wählbar, auf Wunsch nach X Tagen automatisch gelöscht), Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
 | **Analyse** | NTFS wird direkt aus der MFT gelesen: Hunderttausende Dateien in wenigen Sekunden. FAT32 und exFAT über die Ordner. Erkennt HDD, SSD, Anschluss (NVMe, SATA, USB) und TRIM selbst. Laufwerke, auf denen Windows Fremdprogramme sperrt (z. B. Xbox-Spielelaufwerke), pflegt Gimbo über die Windows-Laufwerksoptimierung |
 
 ## Darauf ist Verlass
@@ -59,7 +59,8 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Erst prüfen, dann bewegen.** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel wirklich frei ist. Hat ein anderes Programm etwas geändert, wird umgeplant statt blind weitergemacht.
 - **Systemdateien bleiben, wo sie sind.** Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien werden nicht angefasst. Die MFT wird nur auf ausdrücklichen Wunsch zusammengefügt.
 - **Wiederherstellungspunkte bleiben.** Hat ein Laufwerk Wiederherstellungspunkte, fügt Gimbo dort nur zersplitterte Dateien zusammen und sortiert nichts um: Jedes Verschieben füllt den Speicher dafür, und Windows löscht dann alte Punkte. Vor dem Lauf zeigt Gimbo, um wie viel sie etwa wachsen, danach, um wie viel sie tatsächlich gewachsen sind.
-- **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung, Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit auffälligen SMART-Werten fasst die Automatik nicht schreibend an.
+- **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung, Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit kritischen SMART-Werten fasst die Automatik nie schreibend an, auffällige nur, wenn du es unter Zeitplan erlaubst.
+- **Sparsam im Hintergrund.** Wartet Gimbo im Infobereich, tickt es nur noch selten und gibt seinen Arbeitsspeicher an Windows zurück.
 
 ## Die Farben der Karte
 
