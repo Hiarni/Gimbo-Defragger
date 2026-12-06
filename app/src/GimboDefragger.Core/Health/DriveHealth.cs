@@ -1,4 +1,5 @@
 using System.Management;
+using System.Text.RegularExpressions;
 using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Health;
@@ -70,8 +71,20 @@ public sealed record DriveHealth
         _ => L.T("Keine SMART-Werte", "No SMART data"),
     };
 
-    /// <summary>Vor dem Defragmentieren warnen: viel Schreiben auf einem angeschlagenen Laufwerk ist riskant.</summary>
-    public bool WarnBeforeWriting => State is HealthState.Warning or HealthState.Bad;
+    /// <summary>
+    /// Vor dem Defragmentieren warnen: viel Schreiben auf einem angeschlagenen Laufwerk ist riskant. Reine Hitze zählt nicht
+    /// (vorübergehend, kein Defekt; siehe <see cref="HeatOnly"/>), sonst sperrte eine einzige warme Messung die Automatik.
+    /// </summary>
+    public bool WarnBeforeWriting => State is HealthState.Warning or HealthState.Bad && !HeatOnly;
+
+    /// <summary>Bei der Messung über der Temperaturgrenze (HDD/SATA 60 °C, NVMe 70 °C oder Temperaturwarnung der NVMe-SSD).</summary>
+    public bool Hot { get; init; }
+
+    /// <summary>
+    /// Auffällig nur wegen der Temperatur, ohne Defekt: vorübergehend. Die Automatik kann den Lauf dann verschieben
+    /// statt das Laufwerk als angeschlagen zu behandeln.
+    /// </summary>
+    public bool HeatOnly { get; init; }
 }
 
 /// <summary>Liest den Zustand über die Speicherverwaltung von Windows (MSFT_PhysicalDisk, Zuverlässigkeitszähler, SMART-Vorhersage).</summary>
@@ -85,7 +98,8 @@ public static class HealthProbe
         int? temp = null, tempMax = null, wear = null, rpm = null;
         long? hours = null, readErr = null, readUnc = null, writeUnc = null, cycles = null;
         bool predict = false;
-        string serial = "";
+        string serial = "", model = "";
+        long size = 0;
         try
         {
             var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
@@ -105,6 +119,9 @@ public static class HealthProbe
                     };
                     if (disk["SpindleSpeed"] is uint s && s is > 0 and < 100000) rpm = (int)s;
                     try { serial = (disk["SerialNumber"] as string ?? "").Trim(); } catch { }
+                    // Modell und Größe: manche SMART-Werte zählen je Hersteller anders
+                    try { model = (disk["Model"] as string ?? disk["FriendlyName"] as string ?? "").Trim(); } catch { }
+                    try { if (disk["Size"] is ulong sz && sz < long.MaxValue) size = (long)sz; } catch { }
                     try
                     {
                         foreach (ManagementObject rc in disk.GetRelated("MSFT_StorageReliabilityCounter"))
@@ -133,6 +150,11 @@ public static class HealthProbe
         {
             // Speicherverwaltung nicht verfügbar (z. B. USB-Gehäuse ohne Durchreichung)
         }
+        // Viele Treiber liefern für nicht unterstützte Zähler 0 statt nichts: 0 °C und 0 % Verschleiß gelten als unbekannt,
+        // damit die genaueren Werte direkt von der Platte (unten) zum Zug kommen
+        if (temp is <= 0 or >= 150) temp = null;
+        if (tempMax is <= 0 or >= 150) tempMax = null;
+        if (wear is 0) wear = null;
 
         try
         {
@@ -159,6 +181,7 @@ public static class HealthProbe
         var nvme = new List<SmartValue>();
         long? written = null, cyclesPower = null, realloc = null, pending = null, unsafeShut = null, uncorrectable = null;
         long? media = null, warnMin = null, critMin = null;
+        bool nvmeTempWarn = false;
         try
         {
             var log = SmartReader.ReadNvmeLog(diskNumber);
@@ -166,18 +189,21 @@ public static class HealthProbe
             {
                 (media, warnMin, critMin) = SmartReader.NvmeCounters(log);
                 nvme = SmartReader.ParseNvme(log, out var nt, out var nh, out var nu, out var ns);
-                temp ??= nt;
+                // direkt von der SSD ist genauer als die Windows-Zähler
+                if (nt is > 0 and < 150) temp = nt;
+                if (nu != null) wear = nu;
                 hours ??= nh;
-                wear ??= nu;
                 state = Worse(state, ns);
                 if (state == HealthState.Unknown) state = ns;
+                // Bit 1 der kritischen Warnung: Temperatur außerhalb der Grenze der SSD, vorübergehend (wie Hitze bewertet)
+                nvmeTempWarn = (log[0] & 0x02) != 0;
                 written = SmartReader.NvmeWritten(log);
                 cyclesPower = ParseNum(nvme, L.T("Einschaltvorgänge", "Power cycles"));
                 unsafeShut = ParseNum(nvme, L.T("Unsichere Abschaltungen", "Unsafe shutdowns"));
             }
             else
             {
-                attrs = SmartReader.ReadAta(diskNumber);
+                attrs = SmartReader.ReadAta(diskNumber, model);
             }
         }
         catch
@@ -187,7 +213,10 @@ public static class HealthProbe
         if (attrs.Count > 0)
         {
             long? Raw(int id) => attrs.FirstOrDefault(a => a.Id == id)?.Raw;
-            temp ??= Raw(194) is { } t194 ? (int)(t194 & 0xFF) : Raw(190) is { } t190 ? (int)(t190 & 0xFF) : null;
+            // Temperatur direkt von der Platte, wenn sie plausibel ist (auch wenn Windows schon einen Wert hatte)
+            int? ataTemp = Raw(194) is { } t194 && (t194 & 0xFF) is > 0 and < 150 ? (int)(t194 & 0xFF)
+                : Raw(190) is { } t190 && (t190 & 0xFF) is > 0 and < 150 ? (int)(t190 & 0xFF) : null;
+            if (ataTemp != null) temp = ataTemp;
             hours ??= Raw(9) is { } h9 ? h9 & 0xFFFFFFFF : null;
             cyclesPower = Raw(12);
             realloc = Raw(5);
@@ -195,9 +224,12 @@ public static class HealthProbe
             uncorrectable = Raw(198) is { } u198 ? u198 & 0xFFFFFFFF : null;
             if (realloc is { } r5) realloc = r5 & 0xFFFFFFFF;
             if (pending is { } p197) pending = p197 & 0xFFFFFFFF;
-            // 241: viele Hersteller zählen Sektoren, SanDisk/WD/Kingston-SSDs dagegen GiB (kleiner Rohwert)
-            if (Raw(241) is { } lba && lba > 0) written = lba < 50_000_000 ? lba * (1L << 30) : lba * 512;
-            if (attrs.FirstOrDefault(a => a.Id is 231 or 202 or 233 or 177) is { } life && wear == null && life.Current is > 0 and <= 100) wear = 100 - life.Current;
+            // 241 zählt je Hersteller in anderen Einheiten; 246 (Crucial/Micron) zählt Sektoren
+            if (Raw(241) is { } lba && lba > 0) written = Written241(lba, model, size);
+            else if (Raw(246) is { } s246 && s246 > 0) written = Plausible(Mul(s246, 512), size);
+            // Lebensdauer: in fester Reihenfolge, der erste gültige Wert zählt (177 ist bei SandForce keine Lebensdauer)
+            foreach (int id in LifeIds)
+                if (attrs.FirstOrDefault(a => a.Id == id) is { Current: > 0 and <= 100 } life) { wear = 100 - life.Current; break; }
             if (attrs.Any(a => a.Status == SmartStatus.Bad))
             {
                 state = HealthState.Bad;
@@ -216,18 +248,32 @@ public static class HealthProbe
             state = Worse(state, HealthState.Warning);
             notes.Add(L.T($"Verschleiß {wear} %.", $"Wear {wear} %."));
         }
-        if (temp is >= 60)
+        // Hitze ist vorübergehend und kein Defekt: getrennt merken (HeatOnly), damit sich Aufrufer anders entscheiden können.
+        // NVMe-SSDs vertragen mehr, dieselbe Grenze wie in ihrer Werteliste
+        var defects = state;
+        int hotLimit = nvme.Count > 0 ? 70 : 60;
+        bool hot = temp is { } tc && tc >= hotLimit;
+        if (hot)
         {
             state = Worse(state, HealthState.Warning);
             notes.Add(L.T($"Sehr warm: {temp} °C.", $"Very warm: {temp} °C."));
         }
+        else if (nvmeTempWarn)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T("Die SSD meldet eine Temperatur außerhalb ihrer Grenze.", "The SSD reports a temperature outside its threshold."));
+        }
+        hot |= nvmeTempWarn;
         if (state == HealthState.Unknown && (temp != null || hours != null)) state = HealthState.Good;
+        bool heatOnly = hot && state == HealthState.Warning && defects is not (HealthState.Warning or HealthState.Bad);
 
         return new DriveHealth
         {
             State = state,
             Temperature = temp is > 0 and < 150 ? temp : null,
             TemperatureMax = tempMax is > 0 and < 150 ? tempMax : null,
+            Hot = hot,
+            HeatOnly = heatOnly,
             PowerOnHours = hours,
             Wear = wear,
             ReadErrors = readErr,
@@ -261,6 +307,35 @@ public static class HealthProbe
         return long.TryParse(digits, out long n) ? n : null;
     }
 
+
+    private static readonly int[] LifeIds = [231, 202, 233, 177];
+
+    private static long? Mul(long raw, long unit) => raw > 0 && raw <= long.MaxValue / unit ? raw * unit : null;
+
+    // mehr als 2000-mal die Kapazität geschrieben kann nicht stimmen: falsche Einheit
+    private static bool TooMuch(long bytes, long size) => size > 0 && bytes / size > 2000;
+
+    private static long? Plausible(long? bytes, long size) => bytes is { } b && !TooMuch(b, size) ? b : null;
+
+    /// <summary>
+    /// Geschrieben laut Attribut 241 in Bytes. Die Einheit hängt vom Hersteller ab: Intel 32 MiB, Samsung und Seagate
+    /// Sektoren, SanDisk/WD/Kingston GiB. Unbekannt: kleiner Rohwert GiB, sonst Sektoren, dazu eine Plausibilitätsprüfung
+    /// gegen die Kapazität (size, 0 = unbekannt). null, wenn kein Wert passt.
+    /// </summary>
+    internal static long? Written241(long raw, string model, long size)
+    {
+        if (raw <= 0) return null;
+        string m = model.Trim();
+        bool Starts(string p) => m.StartsWith(p, StringComparison.OrdinalIgnoreCase);
+        bool Has(string p) => m.Contains(p, StringComparison.OrdinalIgnoreCase);
+        long? guess = Starts("INTEL") || Has("SSDSC") ? Mul(raw, 32L << 20)
+            : Has("Samsung") || Regex.IsMatch(m, @"^ST\d") ? Mul(raw, 512)
+            : Has("SanDisk") || Starts("WD") || Has("Kingston") ? Mul(raw, 1L << 30)
+            : raw < 50_000_000 ? Mul(raw, 1L << 30) : Mul(raw, 512);
+        if (guess is { } g && !TooMuch(g, size)) return g;
+        // unplausibel: ersatzweise Sektoren (die häufigste Einheit), sonst lieber nichts anzeigen
+        return Plausible(Mul(raw, 512), size);
+    }
 
     private static HealthState Worse(HealthState a, HealthState b) => (HealthState)Math.Max((int)a, (int)b);
 

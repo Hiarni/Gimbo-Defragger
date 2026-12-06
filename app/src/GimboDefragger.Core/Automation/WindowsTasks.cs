@@ -79,37 +79,10 @@ public static class WindowsTasks
 
     private static int Run(string args, out string output)
     {
-        try
-        {
-            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                // schtasks schreibt in der Konsolen-Codepage (sonst kaputte Umlaute, „Nächste Laufzeit“ wird nicht erkannt)
-                StandardOutputEncoding = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
-                StandardErrorEncoding = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
-            };
-            using var p = Process.Start(psi)!;
-            // beide Ausgaben gleichzeitig lesen und die Zeitgrenze wirklich einhalten (hängt schtasks, nicht ewig warten)
-            var stdout = p.StandardOutput.ReadToEndAsync();
-            var stderr = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(15000))
-            {
-                try { p.Kill(); } catch { }
-                output = "schtasks: Zeitüberschreitung";
-                return -1;
-            }
-            output = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
-            return p.ExitCode;
-        }
-        catch (Exception ex)
-        {
-            output = ex.Message;
-            return -1;
-        }
+        // schtasks schreibt in der OEM-Codepage des Systems (sonst kaputte Umlaute, „Nächste Laufzeit“ wird nicht erkannt);
+        // beide Ausgaben gleichzeitig lesen und die Zeitgrenze wirklich einhalten (hängt schtasks, nicht ewig warten)
+        (int code, output) = ConsoleTool.Run("schtasks.exe", args, 15000);
+        return code;
     }
 
     private static string User => SecurityElement.Escape(Environment.UserDomainName + "\\" + Environment.UserName);

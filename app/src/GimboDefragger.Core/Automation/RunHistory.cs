@@ -39,20 +39,32 @@ public static class RunHistory
 
     private static string FilePath => OverridePath ?? Path.Combine(AppSettings.Folder, "history.json");
 
+    /// <summary>
+    /// Einträge roh laden: Einträge, die diese Version nicht lesen kann (z. B. eine Laufart einer neueren Version), bleiben so
+    /// erhalten und gehen beim nächsten Speichern nicht verloren. damaged: die Datei war nicht lesbar.
+    /// </summary>
+    private static List<JsonElement> LoadRaw(out bool damaged) =>
+        SafeFile.Load(FilePath, t => JsonSerializer.Deserialize<List<JsonElement>>(t), out damaged) ?? new();
+
+    private static HistoryEntry? Parse(JsonElement e)
+    {
+        try { return e.ValueKind == JsonValueKind.Object ? e.Deserialize<HistoryEntry>(Json) : null; }
+        catch { return null; }
+    }
+
+    /// <summary>Zeitpunkt eines Eintrags; Einträge ohne lesbare Zeit verfallen nie.</summary>
+    private static DateTime TimeOf(JsonElement e) =>
+        Parse(e)?.Time ?? (e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nameof(HistoryEntry.Time), out var t) && t.TryGetDateTime(out var d) ? d : DateTime.MaxValue);
+
+    /// <summary>Einträge aus dem Text der Datei; einzelne unlesbare Einträge werden übersprungen.</summary>
+    internal static List<HistoryEntry> ParseAll(string json) =>
+        (JsonSerializer.Deserialize<List<JsonElement>>(json) ?? new()).Select(Parse).OfType<HistoryEntry>().ToList();
+
     public static List<HistoryEntry> Load()
     {
         lock (Lock)
         {
-            try
-            {
-                if (File.Exists(FilePath))
-                    return JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(FilePath), Json) ?? new();
-            }
-            catch
-            {
-                // beschädigt: neu beginnen
-            }
-            return new();
+            return LoadRaw(out _).Select(Parse).OfType<HistoryEntry>().ToList();
         }
     }
 
@@ -60,11 +72,13 @@ public static class RunHistory
     {
         lock (Lock)
         {
-            var list = Load();
-            list.Insert(0, e);
+            var list = LoadRaw(out bool damaged);
+            // eine unlesbare Datei nicht still überschreiben, sondern beiseitelegen
+            if (damaged) SafeFile.KeepDamaged(FilePath);
+            list.Insert(0, JsonSerializer.SerializeToElement(e, Json));
             if (list.Count > 500) list.RemoveRange(500, list.Count - 500);
             int days = KeepDays?.Invoke() ?? 0;
-            list.RemoveAll(x => Expired(x.Time, days));
+            list.RemoveAll(x => Expired(TimeOf(x), days));
             Write(list);
         }
     }
@@ -77,20 +91,19 @@ public static class RunHistory
         lock (Lock)
         {
             if (!File.Exists(FilePath)) return 0;
-            var list = Load();
-            int removed = list.RemoveAll(x => Expired(x.Time, days));
+            var list = LoadRaw(out bool damaged);
+            if (damaged) return 0; // nichts Lesbares: nichts anfassen
+            int removed = list.RemoveAll(x => Expired(TimeOf(x), days));
             if (removed > 0) Write(list);
             return removed;
         }
     }
 
-    private static void Write(List<HistoryEntry> list)
+    private static void Write(List<JsonElement> list)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(list, Json));
-            File.Move(FilePath + ".tmp", FilePath, true);
+            SafeFile.Write(FilePath, JsonSerializer.Serialize(list, Json));
         }
         catch
         {
@@ -102,7 +115,7 @@ public static class RunHistory
     {
         lock (Lock)
         {
-            try { File.Delete(FilePath); } catch { }
+            SafeFile.Delete(FilePath);
         }
     }
 }

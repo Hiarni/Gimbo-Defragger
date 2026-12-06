@@ -46,7 +46,8 @@ public static class FragHistory
         lock (Lock)
         {
             if (!File.Exists(FilePath)) return;
-            var all = LoadAll();
+            var all = LoadAll(out bool damaged);
+            if (damaged) return; // nichts Lesbares: nichts anfassen
             if (Trim(all, days)) Write(all);
         }
     }
@@ -55,9 +56,7 @@ public static class FragHistory
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(all, Json));
-            File.Move(FilePath + ".tmp", FilePath, true);
+            SafeFile.Write(FilePath, JsonSerializer.Serialize(all, Json));
         }
         catch
         {
@@ -69,54 +68,61 @@ public static class FragHistory
 
     public static string KeyOf(string letter, long totalBytes) => $"{letter.TrimEnd('\\').ToUpperInvariant()}|{totalBytes}";
 
-    private static Dictionary<string, List<FragPoint>> LoadAll()
-    {
-        try
-        {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Dictionary<string, List<FragPoint>>>(File.ReadAllText(FilePath), Json) ?? new();
-        }
-        catch
-        {
-            // beschädigt: neu beginnen
-        }
-        return new();
-    }
+    /// <summary>Alle Verläufe; damaged: die Datei (samt Sicherung) war nicht lesbar.</summary>
+    private static Dictionary<string, List<FragPoint>> LoadAll(out bool damaged) =>
+        SafeFile.Load(FilePath, t => JsonSerializer.Deserialize<Dictionary<string, List<FragPoint>>>(t, Json), out damaged) ?? new();
 
     public static List<FragPoint> Load(string key)
     {
-        lock (Lock) return LoadAll().TryGetValue(key, out var l) ? l : new();
+        lock (Lock) return LoadAll(out _).TryGetValue(key, out var l) ? l : new();
     }
 
     /// <summary>
-    /// Punkt anhängen. Innerhalb einer Stunde ersetzt ein neuer Punkt den vorigen (außer der vorige stammt von einem Lauf
-    /// und der neue nicht: dann bleibt der Wert nach dem Lauf stehen).
+    /// Punkt anhängen. Innerhalb einer Stunde ersetzt ein neuer Punkt den vorigen derselben Art. Ein Punkt nach einem Lauf
+    /// ersetzt nie den Messwert davor: dieser Höchststand gehört zum Verlauf und zur Prognose.
     /// </summary>
     public static void Add(string key, FragPoint p)
     {
         lock (Lock)
         {
-            var all = LoadAll();
+            var all = LoadAll(out bool damaged);
+            // eine unlesbare Datei nicht still überschreiben, sondern beiseitelegen
+            if (damaged) SafeFile.KeepDamaged(FilePath);
             if (!all.TryGetValue(key, out var list)) all[key] = list = new();
-            if (list.Count > 0 && p.Time - list[^1].Time < TimeSpan.FromHours(1) && (p.AfterRun || !list[^1].AfterRun)) list[^1] = p;
-            else list.Add(p);
-            if (list.Count > 400) list.RemoveRange(0, list.Count - 400);
+            Append(list, p);
             Trim(all, KeepDays?.Invoke() ?? 0);
             Write(all);
         }
     }
 
+    internal static void Append(List<FragPoint> list, FragPoint p)
+    {
+        if (list.Count > 0 && p.Time - list[^1].Time < TimeSpan.FromHours(1) && p.AfterRun == list[^1].AfterRun) list[^1] = p;
+        else list.Add(p);
+        if (list.Count > 400) list.RemoveRange(0, list.Count - 400);
+    }
+
     /// <summary>
     /// Zuwachs seit der letzten Optimierung (pro Woche) und wann die Schwelle der Automatik erreicht wäre.
-    /// null, wenn es noch zu wenig Punkte gibt (mindestens zwei, mindestens zwei Tage auseinander).
+    /// Liegt der letzte Punkt direkt nach einem Lauf, zählt der letzte vollständige Zyklus davor (vom vorigen Lauf bis zum
+    /// Messwert vor dem letzten Lauf). null, wenn es noch zu wenig Punkte gibt (mindestens zwei, mindestens zwei Tage auseinander).
     /// </summary>
     public static FragForecast? Forecast(List<FragPoint> points, double thresholdPercent)
     {
         if (points.Count < 2) return null;
-        int start = points.FindLastIndex(p => p.AfterRun);
-        if (start < 0 || start == points.Count - 1) start = 0;
-        var seg = points.Skip(start).ToList();
-        if (seg.Count < 2) return null;
+        int last = points.FindLastIndex(p => p.AfterRun);
+        int start, end = points.Count - 1;
+        if (last < 0) start = 0;
+        else if (last < end) start = last;
+        else
+        {
+            // letzter Punkt ist ein Lauf: alte Anstiege und Abstürze nicht mischen, nur den letzten vollständigen Zyklus nehmen
+            end = last - 1;
+            int prev = last > 0 ? points.FindLastIndex(last - 1, p => p.AfterRun) : -1;
+            start = prev < 0 ? 0 : prev;
+        }
+        if (end - start + 1 < 2) return null;
+        var seg = points.Skip(start).Take(end - start + 1).ToList();
         double days = (seg[^1].Time - seg[0].Time).TotalDays;
         if (days < 2) return null;
         // Steigung nach kleinsten Quadraten (robuster als nur erster und letzter Punkt)
@@ -127,7 +133,8 @@ public static class FragHistory
         double sxx = xs.Sum(x => (x - mx) * (x - mx));
         double perDay = sxx > 0 ? xs.Zip(ys).Sum(t => (t.First - mx) * (t.Second - my)) / sxx : 0;
         double perWeek = perDay * 7;
-        double now = seg[^1].Fragmentation * 100;
+        // Ausgangspunkt für „Tage bis zur Schwelle“ ist immer der neueste Wert (nach einem Lauf also der Wert danach)
+        double now = points[^1].Fragmentation * 100;
         double? until = null;
         if (perDay > 0.0005)
             until = now >= thresholdPercent ? 0 : (thresholdPercent - now) / perDay;

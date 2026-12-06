@@ -56,8 +56,11 @@ public static unsafe class SmartReader
 
     // ---------------- ATA ----------------
 
-    /// <summary>SMART-Attribute einer SATA/ATA-Platte, leer wenn nicht verfügbar (z. B. NVMe, viele USB-Gehäuse).</summary>
-    public static List<SmartAttribute> ReadAta(int disk)
+    /// <summary>
+    /// SMART-Attribute einer SATA/ATA-Platte, leer wenn nicht verfügbar (z. B. NVMe, viele USB-Gehäuse).
+    /// model: Modellname, für die wenigen Attribute, die je Hersteller etwas anderes bedeuten.
+    /// </summary>
+    public static List<SmartAttribute> ReadAta(int disk, string model = "")
     {
         var list = new List<SmartAttribute>();
         using var h = Open(disk);
@@ -77,7 +80,7 @@ public static unsafe class SmartReader
             if (thresholds != null)
                 for (int t = 0; t < 30; t++)
                     if (thresholds[2 + t * 12] == id) { thr = thresholds[2 + t * 12 + 1]; break; }
-            list.Add(Describe(id, cur, worst, thr, raw));
+            list.Add(Describe(id, cur, worst, thr, raw, model));
         }
         return list;
     }
@@ -100,9 +103,31 @@ public static unsafe class SmartReader
         return new ReadOnlySpan<byte>(outBuf + 16, 512).ToArray();
     }
 
-    private static SmartAttribute Describe(int id, int cur, int worst, int thr, long raw)
+    /// <summary>
+    /// Bedeutet das Attribut bei diesem Modell etwas Harmloses? Laut smartmontools zählt 183 bei Intel- und Crucial/Micron-SSDs
+    /// das Herabschalten der SATA-Verbindung, 181 bei Crucial C300/m4 nicht 4K-ausgerichtete Zugriffe. Kein Defekt.
+    /// </summary>
+    internal static string? VendorName(int id, string model)
+    {
+        string m = model.Trim();
+        bool Starts(string p) => m.StartsWith(p, StringComparison.OrdinalIgnoreCase);
+        if (id == 183 && (Starts("INTEL SSD") || Starts("Crucial") || Starts("Micron") || Starts("MTFD")
+                          || (Starts("CT") && m.Contains("MX", StringComparison.OrdinalIgnoreCase))))
+            return L.T("SATA-Herabschaltungen", "SATA downshifts");
+        if (id == 181 && (Starts("C300") || Starts("M4-CT")))
+            return L.T("Nicht 4K-ausgerichtete Zugriffe", "Non-4K-aligned accesses");
+        return null;
+    }
+
+    internal static SmartAttribute Describe(int id, int cur, int worst, int thr, long raw, string model = "")
     {
         var (name, critical) = Name(id);
+        string? vendor = VendorName(id, model);
+        if (vendor != null)
+        {
+            name = vendor;
+            critical = false;
+        }
         long rawLow = raw & 0xFFFFFFFF;
         string rawText = id switch
         {
@@ -124,6 +149,11 @@ public static unsafe class SmartReader
             hint = id == 199
                 ? L.T("Übertragungsfehler: meist Kabel oder Anschluss", "Transfer errors: usually cable or port")
                 : L.T("Sollte 0 sein", "Should be 0");
+        }
+        else if (vendor != null && rawLow > 0)
+        {
+            status = SmartStatus.Info;
+            hint = L.T("Bei diesem Modell kein Defekt", "Not a defect on this model");
         }
         return new SmartAttribute(id, name, cur, worst, thr, raw, rawText, status, hint);
     }
@@ -227,6 +257,26 @@ public static unsafe class SmartReader
     /// <summary>Geschriebene Bytes laut NVMe-Protokoll (Dateneinheiten zu 512 000 Byte).</summary>
     public static long NvmeWritten(byte[] log) => (long)Math.Min((decimal)BitConverter.ToUInt64(log, 48) * 512000m, long.MaxValue);
 
+    /// <summary>
+    /// Kritische Warnung des NVMe-Protokolls (Byte 0) deuten. Bit 0 Reserve unter der Grenze, 2 Zuverlässigkeit verschlechtert,
+    /// 3 nur noch lesbar, 4 Sicherungskondensator ausgefallen, 5 Persistent Memory Region nur lesbar: ernst (Bad).
+    /// Bit 1 Temperatur außerhalb der Grenze: vorübergehend (Warn); unbekannte Bits 6–7 vorsichtshalber auch Warn.
+    /// </summary>
+    internal static (SmartStatus Status, string Text) NvmeWarning(int warn)
+    {
+        if (warn == 0) return (SmartStatus.Ok, L.T("keine", "none"));
+        var parts = new List<string>();
+        if ((warn & 0x01) != 0) parts.Add(L.T("Reserve unter der Grenze", "Spare below threshold"));
+        if ((warn & 0x02) != 0) parts.Add(L.T("Temperatur über/unter der Grenze", "Temperature outside threshold"));
+        if ((warn & 0x04) != 0) parts.Add(L.T("Zuverlässigkeit verschlechtert", "Reliability degraded"));
+        if ((warn & 0x08) != 0) parts.Add(L.T("nur noch lesbar", "read-only"));
+        if ((warn & 0x10) != 0) parts.Add(L.T("Sicherungskondensator ausgefallen", "Volatile memory backup failed"));
+        if ((warn & 0x20) != 0) parts.Add(L.T("Persistenter Speicherbereich nur lesbar", "Persistent memory region read-only"));
+        if ((warn & 0xC0) != 0) parts.Add(L.T("unbekannte Warnung", "unknown warning"));
+        var status = (warn & 0x3D) != 0 ? SmartStatus.Bad : SmartStatus.Warn;
+        return (status, $"{string.Join(", ", parts)} (0x{warn:X2})");
+    }
+
     /// <summary>Werte aus dem NVMe-Health-Protokoll.</summary>
     public static List<SmartValue> ParseNvme(byte[] log, out int? temperature, out long? hours, out int? used, out HealthState state)
     {
@@ -247,10 +297,15 @@ public static unsafe class SmartReader
         decimal cycles = U128(log, 112), unsafeShut = U128(log, 144), media = U128(log, 160), errLog = U128(log, 176);
         int warnTime = BitConverter.ToInt32(log, 192), critTime = BitConverter.ToInt32(log, 196);
 
-        var warnStatus = warn == 0 ? SmartStatus.Ok : SmartStatus.Bad;
-        if (warn != 0) state = HealthState.Bad;
-        list.Add(new SmartValue(L.T("Kritische Warnung", "Critical warning"), warn == 0 ? L.T("keine", "none") : $"0x{warn:X2}", warnStatus,
-            warn == 0 ? "" : L.T("Die SSD meldet einen kritischen Zustand", "The SSD reports a critical state"), SmartExplain.Nvme("warning")));
+        // Bits einzeln: Bit 1 (Temperatur über/unter der Grenze) ist vorübergehend und kein Defekt, die übrigen sind ernst.
+        // Bit 1 allein hebt den Zustand hier nicht an: HealthProbe bewertet es wie Hitze (nur Hinweis, kein Defekt)
+        var (warnStatus, warnText) = NvmeWarning(warn);
+        if (warnStatus == SmartStatus.Bad) state = HealthState.Bad;
+        else if (warnStatus == SmartStatus.Warn && (warn & ~0x02) != 0 && state == HealthState.Good) state = HealthState.Warning;
+        list.Add(new SmartValue(L.T("Kritische Warnung", "Critical warning"), warnText, warnStatus,
+            warnStatus == SmartStatus.Bad ? L.T("Die SSD meldet einen kritischen Zustand", "The SSD reports a critical state")
+            : warnStatus == SmartStatus.Warn ? L.T("Die SSD meldet eine Warnung", "The SSD reports a warning") : "",
+            SmartExplain.Nvme("warning")));
         if (temperature is { } t) list.Add(new SmartValue(L.T("Temperatur", "Temperature"), $"{t} °C", t >= 70 ? SmartStatus.Warn : SmartStatus.Ok, "", SmartExplain.Nvme("temp")));
         var spareStatus = spare <= spareThr ? SmartStatus.Bad : spare < 50 ? SmartStatus.Warn : SmartStatus.Ok;
         if (spareStatus == SmartStatus.Bad) state = HealthState.Bad;
