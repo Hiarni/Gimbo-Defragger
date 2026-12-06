@@ -382,10 +382,20 @@ public sealed class ClusterMapView : FrameworkElement
             HideTip();
             return;
         }
-        // Inhalt erst nach einer kurzen Pause auf dem Kästchen suchen, nicht für jedes überquerte Kästchen;
-        // ist der Tooltip schon offen, zieht er schneller nach
+        // Inhalt erst nach einer kurzen Pause auf dem Kästchen suchen, nicht für jedes überquerte Kästchen.
+        // Ist der Tooltip schon offen, zieht er in festen Abständen nach (höchstens 10 Suchen je Sekunde): den laufenden
+        // Timer nicht neu starten, sonst feuert er bei zügiger Mausbewegung nie und zeigt weiter das erste Kästchen
+        if (_tip.IsOpen)
+        {
+            if (!_tipDelay.IsEnabled)
+            {
+                _tipDelay.Interval = TimeSpan.FromMilliseconds(100);
+                _tipDelay.Start();
+            }
+            return;
+        }
         _tipDelay.Stop();
-        _tipDelay.Interval = TimeSpan.FromMilliseconds(_tip.IsOpen ? 100 : 250);
+        _tipDelay.Interval = TimeSpan.FromMilliseconds(250);
         _tipDelay.Start();
     }
 

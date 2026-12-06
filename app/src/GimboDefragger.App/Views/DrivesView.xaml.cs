@@ -92,7 +92,8 @@ public partial class DrivesView : UserControl
         var model = d?.Model;
         if (vm == null || d == null || model == null) return;
         long start = map.CellStart(cell), len = map.CellLength(cell);
-        var files = model.FilesIn(start, len, 40);
+        // nur frei oder MFT-Reserve: keine Dateisuche über das ganze Modell
+        var files = Occupied(map, cell, len) ? model.FilesIn(start, len, 40) : [];
         var menu = new ContextMenu { PlacementTarget = Map, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint, MinWidth = 320, MaxWidth = 560 };
         menu.Items.Add(new MenuItem
         {
@@ -132,6 +133,8 @@ public partial class DrivesView : UserControl
             if (!f.IsDirectory)
                 item.Items.Add(Sub(L.T("Diese Datei zusammenfügen", "Join this file"), Wpf.Ui.Controls.SymbolRegular.PuzzlePiece24,
                     () => _ = vm.DefragFilesAsync([path]), f.Fragments > 1 && f.Movable && !busy));
+            if ((f.Flags & FileFlags.Unmovable) != 0)
+                item.Items.Add(new MenuItem { Header = L.T("Systemdatei (Bootlader), wird nicht verschoben", "System file (boot loader), not moved"), IsEnabled = false });
             string? folder = f.IsDirectory ? path : System.IO.Path.GetDirectoryName(path);
             if (d.IsHdd && folder != null && folder.Length > 3)
                 item.Items.Add(Sub(L.T($"Ordner nach vorn holen (schnell): {System.IO.Path.GetFileName(folder.TrimEnd('\\'))}", $"Move folder to the front (fast): {System.IO.Path.GetFileName(folder.TrimEnd('\\'))}"),
@@ -157,6 +160,12 @@ public partial class DrivesView : UserControl
         }
     }
 
+    /// <summary>Liegt im Kästchen laut Karte überhaupt etwas außer freiem Platz und MFT-Reserve?</summary>
+    private static bool Occupied(ClusterMap map, int cell, long len)
+    {
+        lock (map.Sync) return len - map.Count(cell, ClusterKind.Free) - map.Count(cell, ClusterKind.MftZone) > 0;
+    }
+
     /// <summary>Inhalt beim Darüberfahren über ein Kästchen: Bereich, Anteile, Dateien darin.</summary>
     private object? DescribeCell(ClusterMap map, int cell)
     {
@@ -174,8 +183,10 @@ public partial class DrivesView : UserControl
             Opacity = 0.8,
             Margin = new Thickness(0, 0, 0, 6),
         });
+        bool occupied;
         lock (map.Sync)
         {
+            occupied = Occupied(map, cell, len);
             foreach (var k in Palette.Legend)
             {
                 long c = map.Count(cell, k);
@@ -186,7 +197,8 @@ public partial class DrivesView : UserControl
                 panel.Children.Add(row);
             }
         }
-        var files = model.FilesIn(start, len, 7);
+        // leeres Kästchen (frei, MFT-Reserve): die Suche durch alle Dateien sparen
+        var files = occupied ? model.FilesIn(start, len, 7) : [];
         if (files.Count > 0)
         {
             panel.Children.Add(new TextBlock { Text = L.T("Dateien darin", "Files in it"), FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 8, 0, 2) });
