@@ -120,6 +120,13 @@
                     <TextBox MinHeight="70" AcceptsReturn="True" Text="{Binding ExclusionsText, UpdateSourceTrigger=LostFocus}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" />
                 </c:SettingCard>
 
+                <c:SettingCard Description="{l:T 'Ältere Einträge im Verlauf und im Fragmentierungsverlauf verschwinden von selbst. 0 = nie löschen.', 'Older entries in the history and the fragmentation history disappear by themselves. 0 = never delete.'}" Header="{l:T 'Verlauf automatisch löschen nach', 'Delete history automatically after'}" Icon="History24" Tone="Purple">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox Style="{StaticResource Num}" Text="{Binding Settings.HistoryKeepDays, UpdateSourceTrigger=LostFocus}" />
+                        <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
+                    </StackPanel>
+                </c:SettingCard>
+
                 <!-- Updates -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Updates', 'Updates'}" />
                 <c:SettingCard Description="{l:T 'Einmal am Tag auf GitHub nach einer neuen Version sehen.', 'Look for a new version on GitHub once a day.'}" Header="{l:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Icon="ArrowSync24" Tone="Accent">
@@ -138,6 +145,9 @@
 
                 <!-- Über und Rechtliches -->
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Über und Rechtliches', 'About and legal'}" />
+                <c:SettingCard Description="{l:T 'Quellcode, alle Änderungen, Fehler melden und Wünsche äußern.', 'Source code, all changes, report bugs and request features.'}" Header="{l:T 'Gimbo Defragger auf GitHub', 'Gimbo Defragger on GitHub'}" Icon="Code24" Tone="Accent">
+                    <ui:Button Command="{Binding OpenGitHubCommand}" Content="{l:T 'GitHub öffnen', 'Open GitHub'}" Icon="{ui:SymbolIcon Open24}" />
+                </c:SettingCard>
                 <c:SettingCard Description="{Binding LegalText}" Header="{l:T 'Lizenz und Hinweise', 'License and notices'}" Icon="Certificate24" Tone="Neutral">
                     <ui:Button Command="{Binding ShowLicensesCommand}" Content="{l:T 'Lizenzen anzeigen', 'Show licenses'}" Icon="{ui:SymbolIcon DocumentBulletList24}" />
                 </c:SettingCard>

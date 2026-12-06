@@ -419,5 +419,12 @@ public sealed unsafe class WindowsVolume : IVolume
             throw Native.LastError($"Lesen bei {offset}");
     }
 
+    /// <summary>Fragt das Dateisystem, ob das Laufwerk noch eingehängt ist; schlägt das fehl (abgezogen, nicht bereit), ist es weg.</summary>
+    public bool IsAlive()
+    {
+        if (_volume.IsInvalid || _volume.IsClosed) return false;
+        return Native.DeviceIoControl(_volume, Native.FSCTL_IS_VOLUME_MOUNTED, null, 0, null, 0, out _, IntPtr.Zero);
+    }
+
     public void Dispose() => _volume.Dispose();
 }

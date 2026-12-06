@@ -23,6 +23,11 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
+  <!-- Speicher: große Blöcke (Bitmap, Dateilisten) eher zusammenschieben als den Heap wachsen lassen -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
   <!-- Windows-Benachrichtigungen brauchen die Windows-SDK-Projektion; selten genutzt, daher nicht vorkompilieren -->
   <ItemGroup>
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />

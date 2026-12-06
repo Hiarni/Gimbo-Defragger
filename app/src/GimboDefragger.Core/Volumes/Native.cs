@@ -21,6 +21,7 @@ internal static unsafe class Native
     public const uint FSCTL_GET_VOLUME_BITMAP = 0x0009006F;
     public const uint FSCTL_GET_RETRIEVAL_POINTERS = 0x00090073;
     public const uint FSCTL_MOVE_FILE = 0x00090074;
+    public const uint FSCTL_IS_VOLUME_MOUNTED = 0x00090028;
     public const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
     public const uint IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x00560000;
 

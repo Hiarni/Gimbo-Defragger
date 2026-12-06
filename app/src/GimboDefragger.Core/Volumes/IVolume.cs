@@ -36,6 +36,9 @@ public interface IVolume : IDisposable
     /// <summary>Verschiebt count Cluster der Datei ab vcn nach lcn (dateisystem-sicher, die Daten bleiben jederzeit gültig).</summary>
     MoveResult Move(FileItem file, long vcn, long lcn, long count);
 
+    /// <summary>Ist das Laufwerk noch erreichbar (nicht abgezogen, nicht ausgehängt)? Nach Fehlern beim Öffnen oder Verschieben prüfen.</summary>
+    bool IsAlive() => true;
+
     /// <summary>Pfad für Anzeige und Ausschlüsse.</summary>
     string PathOf(VolumeModel model, FileItem file) => model.PathOf(file);
 }

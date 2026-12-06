@@ -137,6 +137,9 @@ public partial class App
         MainViewModel.ApplyProcessPriority(_settings);
 
         _vm = new MainViewModel(_settings, demo) { ExePath = ExePath };
+        // Verlauf nach der eingestellten Zahl Tage von selbst löschen
+        RunHistory.KeepDays = FragHistory.KeepDays = () => _settings.HistoryKeepDays;
+        _ = Task.Run(() => { RunHistory.Prune(); FragHistory.Prune(); });
         // Screenshots: die Analyse beim Start ist angelaufen; die Einstellungsseite soll den echten Standard (aus) zeigen
         if (ScreenshotFolder != null) _settings.AnalyzeOnStart = false;
         _win = new MainWindow(_vm)

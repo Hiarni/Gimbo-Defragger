@@ -507,10 +507,25 @@ public sealed partial class MainViewModel
 
     // ---------------- Verlauf ----------------
 
+    /// <summary>Gezeigter Zeitraum im Verlauf: alle, 7, 30, 90 oder 365 Tage.</summary>
+    [ObservableProperty] private int _historyRangeIndex;
+
+    partial void OnHistoryRangeIndexChanged(int value) => LoadHistory();
+
+    private static readonly int[] HistoryRanges = [0, 7, 30, 90, 365];
+
+    /// <summary>Text, wenn die Liste leer ist: noch nie gelaufen oder nur im gewählten Zeitraum nichts.</summary>
+    [ObservableProperty] private string _historyEmptyText = "";
+
     public void LoadHistory()
     {
+        RunHistory.Prune();
+        var all = RunHistory.Load();
+        int days = HistoryRanges[Math.Clamp(HistoryRangeIndex, 0, HistoryRanges.Length - 1)];
+        var since = days > 0 ? DateTime.Now.AddDays(-days) : DateTime.MinValue;
         History.Clear();
-        foreach (var e in RunHistory.Load().Take(200)) History.Add(new HistoryRow(e));
+        foreach (var e in all.Where(e => e.Time >= since).Take(200)) History.Add(new HistoryRow(e));
+        HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet") : L.T("Keine Läufe in diesem Zeitraum", "No runs in this period");
     }
 
     [RelayCommand]

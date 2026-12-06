@@ -59,6 +59,7 @@ public sealed class ClusterMapView : FrameworkElement
     private readonly DispatcherTimer _resize;
     private int _hoverCell = -1;
     private int _pulse;
+    private long _seenVersion = -1;
 
     public ClusterMapView()
     {
@@ -149,6 +150,10 @@ public sealed class ClusterMapView : FrameworkElement
         bool busy = _map.Busy.Length > 0;
         if (busy) _pulse = (_pulse + 1) % 12;
         if (_map.Version != _drawnVersion || busy) Redraw(full: false);
+        // ohne Lauf ändert sich die Karte selten: seltener nachsehen, spart Rechenzeit
+        var want = TimeSpan.FromMilliseconds(busy || _map.Version != _seenVersion ? 80 : 400);
+        _seenVersion = _map.Version;
+        if (_timer.Interval != want) _timer.Interval = want;
     }
 
     private static uint Bgra(Color c, byte a = 255) => (uint)(a << 24 | c.R << 16 | c.G << 8 | c.B);

@@ -88,4 +88,42 @@ public class AutomationTests
             File.Delete(file);
         }
     }
+
+    [Fact]
+    public void History_is_deleted_after_the_set_days()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"gimbo-hist-{Guid.NewGuid():N}.json");
+        var frag = Path.Combine(Path.GetTempPath(), $"gimbo-frag-{Guid.NewGuid():N}.json");
+        RunHistory.OverridePath = file;
+        FragHistory.OverridePath = frag;
+        try
+        {
+            RunHistory.Add(new HistoryEntry { Drive = "D:", Time = DateTime.Now.AddDays(-40) });
+            RunHistory.Add(new HistoryEntry { Drive = "E:", Time = DateTime.Now.AddDays(-5) });
+            Assert.Equal(0, RunHistory.Prune(0)); // 0 = nie löschen
+            Assert.Equal(1, RunHistory.Prune(30));
+            Assert.Equal("E:", Assert.Single(RunHistory.Load()).Drive);
+
+            // beim Hinzufügen räumt der Verlauf selbst auf
+            RunHistory.KeepDays = () => 3;
+            RunHistory.Add(new HistoryEntry { Drive = "F:", Time = DateTime.Now });
+            Assert.Equal("F:", Assert.Single(RunHistory.Load()).Drive);
+
+            string key = FragHistory.KeyOf("D:", 1000);
+            FragHistory.Add(key, new FragPoint(DateTime.Now.AddDays(-100), 0.3));
+            FragHistory.Add(key, new FragPoint(DateTime.Now.AddDays(-2), 0.1));
+            FragHistory.Prune(30);
+            Assert.Equal(0.1, Assert.Single(FragHistory.Load(key)).Fragmentation);
+            FragHistory.Prune(1);
+            Assert.Empty(FragHistory.Load(key));
+        }
+        finally
+        {
+            RunHistory.KeepDays = null;
+            RunHistory.OverridePath = null;
+            FragHistory.OverridePath = null;
+            File.Delete(file);
+            File.Delete(frag);
+        }
+    }
 }

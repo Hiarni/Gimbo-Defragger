@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
@@ -40,7 +41,6 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DispatcherTimer _tick;
     private readonly Dictionary<int, SemaphoreSlim> _diskGates = new();
     private int _cells = 4000;
-    private int _tickCount;
     // Durchgang: offene Läufe werden gezählt; erst bei 0 ist er fertig (auch wenn ein Laufwerk zwischendurch neu einliest)
     private int _outstanding;
     private int _preparing;
@@ -708,17 +708,39 @@ public sealed partial class MainViewModel : ObservableObject
     // ================= Takt =================
 
     /// <summary>Hauptfenster sichtbar; versteckt wird weniger oft neu gerechnet.</summary>
-    public bool WindowVisible { get; set; } = true;
+    public bool WindowVisible
+    {
+        get => _windowVisible;
+        set
+        {
+            if (_windowVisible == value) return;
+            _windowVisible = value;
+            _hiddenSince = value ? -1 : _clock.ElapsedMilliseconds;
+            _trimmed = false;
+        }
+    }
+
+    private bool _windowVisible = true;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private long _lastSecond, _lastStats, _lastIdleCheck, _hiddenSince = -1;
+    private bool _trimmed;
 
     private void Tick()
     {
-        _tickCount++;
-        foreach (var d in Drives) if (d.IsRunning) d.Poll();
-        if (_tickCount % 4 == 0)
+        long now = _clock.ElapsedMilliseconds;
+        bool busy = false;
+        foreach (var d in Drives)
         {
+            if (d.IsRunning) d.Poll();
+            busy |= d.IsWorking;
+        }
+        if (now - _lastSecond >= 950)
+        {
+            _lastSecond = now;
             // Fenster versteckt (Infobereich): Statistik nur alle 10 s statt jede Sekunde neu rechnen
-            if (WindowVisible || _tickCount % 40 == 0)
+            if (WindowVisible || now - _lastStats >= 10_000)
             {
+                _lastStats = now;
                 if (Selected?.IsRunning == true) RefreshStats(full: false);
                 foreach (var d in Drives) if (d.IsRunning && d != Selected) d.RefreshStats();
             }
@@ -727,7 +749,25 @@ public sealed partial class MainViewModel : ObservableObject
             CheckBattery();
             CheckUserPresence();
         }
-        if (_tickCount % 120 == 0) CheckIdleAutomation();
+        if (now - _lastIdleCheck >= 30_000)
+        {
+            _lastIdleCheck = now;
+            CheckIdleAutomation();
+        }
+        // nur im Infobereich und nichts zu tun: einmal Speicher an Windows zurückgeben (nach jedem Lauf im Hintergrund erneut)
+        if (busy && _hiddenSince >= 0)
+        {
+            _hiddenSince = now;
+            _trimmed = false;
+        }
+        else if (!_trimmed && _hiddenSince >= 0 && now - _hiddenSince >= 5_000)
+        {
+            _trimmed = true;
+            MemoryTrim.Now();
+        }
+        // Takt: während eines Laufs viermal pro Sekunde, sonst einmal (spart Rechenzeit im Leerlauf)
+        var want = TimeSpan.FromMilliseconds(busy ? 250 : 1000);
+        if (_tick.Interval != want) _tick.Interval = want;
     }
 
     /// <summary>Fortschritt über alle laufenden Laufwerke (0…1).</summary>

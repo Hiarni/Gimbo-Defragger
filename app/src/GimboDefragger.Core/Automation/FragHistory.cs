@@ -21,6 +21,50 @@ public static class FragHistory
 
     public static string? OverridePath { get; set; }
 
+    /// <summary>Wie viele Tage Punkte bleiben (0 = unbegrenzt); setzt die App aus den Einstellungen.</summary>
+    public static Func<int>? KeepDays { get; set; }
+
+    /// <summary>Zu alte Punkte entfernen; true, wenn sich etwas geändert hat.</summary>
+    private static bool Trim(Dictionary<string, List<FragPoint>> all, int days)
+    {
+        if (days <= 0) return false;
+        var limit = DateTime.Now.AddDays(-days);
+        bool changed = false;
+        foreach (var key in all.Keys.ToList())
+        {
+            if (all[key].RemoveAll(p => p.Time < limit) > 0) changed = true;
+            if (all[key].Count == 0) all.Remove(key);
+        }
+        return changed;
+    }
+
+    /// <summary>Punkte löschen, die älter als die eingestellte Zahl Tage sind.</summary>
+    public static void Prune(int? keepDays = null)
+    {
+        int days = keepDays ?? KeepDays?.Invoke() ?? 0;
+        if (days <= 0) return;
+        lock (Lock)
+        {
+            if (!File.Exists(FilePath)) return;
+            var all = LoadAll();
+            if (Trim(all, days)) Write(all);
+        }
+    }
+
+    private static void Write(Dictionary<string, List<FragPoint>> all)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(all, Json));
+            File.Move(FilePath + ".tmp", FilePath, true);
+        }
+        catch
+        {
+            // Verlauf ist nicht kritisch
+        }
+    }
+
     private static string FilePath => OverridePath ?? Path.Combine(AppSettings.Folder, "frag-history.json");
 
     public static string KeyOf(string letter, long totalBytes) => $"{letter.TrimEnd('\\').ToUpperInvariant()}|{totalBytes}";
@@ -57,16 +101,8 @@ public static class FragHistory
             if (list.Count > 0 && p.Time - list[^1].Time < TimeSpan.FromHours(1) && (p.AfterRun || !list[^1].AfterRun)) list[^1] = p;
             else list.Add(p);
             if (list.Count > 400) list.RemoveRange(0, list.Count - 400);
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(all, Json));
-                File.Move(FilePath + ".tmp", FilePath, true);
-            }
-            catch
-            {
-                // Verlauf ist nicht kritisch
-            }
+            Trim(all, KeepDays?.Invoke() ?? 0);
+            Write(all);
         }
     }
 

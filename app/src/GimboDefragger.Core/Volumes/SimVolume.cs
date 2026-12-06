@@ -38,6 +38,11 @@ public sealed class SimVolume : IVolume
 
     public long MoveCalls { get; private set; }
 
+    /// <summary>Tests: das Laufwerk ist „abgezogen“; Öffnen und Verschieben schlagen dann fehl.</summary>
+    public bool Gone { get; set; }
+
+    public bool IsAlive() => !Gone;
+
     /// <summary>Erlaubt das Verschieben der MFT (wie NTFS ab Windows 7, außer dem ersten Stück); sonst verweigert.</summary>
     public bool AllowMftMove { get; set; }
 

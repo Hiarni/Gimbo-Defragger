@@ -146,6 +146,9 @@ public sealed class AppSettings
     /// <summary>Zeitraum des Laufberichts in Tagen (0 = alle).</summary>
     public int ReportRunDays { get; set; } = 30;
 
+    /// <summary>Verlauf der Läufe und der Fragmentierung nach so vielen Tagen von selbst löschen (0 = nie).</summary>
+    public int HistoryKeepDays { get; set; }
+
     // ---------------- Update ----------------
 
     public bool UpdateCheck { get; set; } = true;
@@ -323,6 +326,7 @@ public sealed class AppSettings
         ConsolidateMoveMaxMb = Math.Clamp(ConsolidateMoveMaxMb, 1, 1024 * 1024);
         IdleMinutes = Math.Clamp(IdleMinutes, 1, 24 * 60);
         ReportRunDays = Math.Clamp(ReportRunDays, 1, 3650);
+        HistoryKeepDays = Math.Clamp(HistoryKeepDays, 0, 3650);
         ScheduleMonthDay = Math.Clamp(ScheduleMonthDay, 1, 28);
         BlockSize = Math.Clamp(BlockSize, 4, 32);
         if (double.IsNaN(AutoMinFragmentation) || AutoMinFragmentation < 0) AutoMinFragmentation = 0;
