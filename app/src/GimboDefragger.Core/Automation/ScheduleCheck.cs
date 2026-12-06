@@ -1,0 +1,102 @@
+using System.Globalization;
+using System.Xml.Linq;
+using GimboDefragger.Core.Settings;
+
+namespace GimboDefragger.Core.Automation;
+
+/// <summary>
+/// Prüft unabhängig von der Windows-Aufgabe, ob ein Zeitplan-Lauf wirklich fällig ist, und ob die eingetragene Aufgabe zu den
+/// Einstellungen passt. Schützt davor, dass eine veraltete Aufgabe (z. B. noch täglich und zur ersten Uhrzeit) jeden Tag pflegt,
+/// obwohl „monatlich“ eingestellt ist.
+/// </summary>
+public static class ScheduleCheck
+{
+    /// <summary>Windows startet eine Aufgabe auch etwas früher oder später; so viel Spielraum gilt noch als Termin.</summary>
+    public static readonly TimeSpan Slack = TimeSpan.FromMinutes(10);
+
+    public static TimeOnly TimeOf(AppSettings s) =>
+        TimeOnly.TryParseExact(s.ScheduleTime, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
+            ? t
+            : TimeOnly.TryParse(s.ScheduleTime, CultureInfo.InvariantCulture, out t) ? t : new TimeOnly(3, 0);
+
+    /// <summary>Letzter planmäßiger Termin bis einschließlich <paramref name="now"/>.</summary>
+    public static DateTime LastOccurrence(AppSettings s, DateTime now)
+    {
+        var time = TimeOf(s).ToTimeSpan();
+        switch (s.ScheduleFrequency)
+        {
+            case ScheduleFrequency.Daily:
+            {
+                var d = now.Date + time;
+                return d <= now ? d : d.AddDays(-1);
+            }
+            case ScheduleFrequency.Monthly:
+            {
+                int day = Math.Clamp(s.ScheduleMonthDay, 1, 28);
+                var d = new DateTime(now.Year, now.Month, day) + time;
+                return d <= now ? d : d.AddMonths(-1);
+            }
+            default:
+            {
+                var days = s.ScheduleDays.Count > 0 ? s.ScheduleDays : [0];
+                for (int i = 0; i <= 7; i++)
+                {
+                    var d = now.Date.AddDays(-i) + time;
+                    if (d <= now && days.Contains((int)d.DayOfWeek)) return d;
+                }
+                return now.Date.AddDays(-7) + time;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ist ein Zeitplan-Lauf jetzt fällig? Ja, wenn seit dem letzten planmäßigen Termin noch keiner lief. Ein verpasster Termin
+    /// (PC war aus) wird so nachgeholt, ein zu häufiger Start der Aufgabe aber nicht.
+    /// </summary>
+    public static bool IsDue(AppSettings s, DateTime now, DateTime lastScheduledRun)
+    {
+        if (!s.ScheduleEnabled) return false;
+        var last = LastOccurrence(s, now + Slack);
+        return lastScheduledRun < last - Slack;
+    }
+
+    /// <summary>Passt die von Windows gelesene Aufgabe (XML) zu den Einstellungen? Häufigkeit, Uhrzeit, Tage und Programmpfad.</summary>
+    public static bool Matches(string taskXml, AppSettings s, string exePath)
+    {
+        try
+        {
+            var doc = XDocument.Parse(taskXml);
+            XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
+            var trigger = doc.Descendants(ns + "CalendarTrigger").SingleOrDefault();
+            if (trigger == null) return false;
+            string start = trigger.Element(ns + "StartBoundary")?.Value ?? "";
+            if (!DateTime.TryParse(start, CultureInfo.InvariantCulture, DateTimeStyles.None, out var st) || TimeOnly.FromDateTime(st) != TimeOf(s))
+                return false;
+            switch (s.ScheduleFrequency)
+            {
+                case ScheduleFrequency.Daily:
+                    if (trigger.Element(ns + "ScheduleByDay") == null) return false;
+                    break;
+                case ScheduleFrequency.Monthly:
+                    var day = trigger.Descendants(ns + "Day").Select(e => e.Value).ToList();
+                    if (trigger.Element(ns + "ScheduleByMonth") == null || day.Count != 1 || day[0] != Math.Clamp(s.ScheduleMonthDay, 1, 28).ToString(CultureInfo.InvariantCulture))
+                        return false;
+                    break;
+                default:
+                    var week = trigger.Element(ns + "ScheduleByWeek")?.Element(ns + "DaysOfWeek");
+                    if (week == null) return false;
+                    string[] names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+                    var want = (s.ScheduleDays.Count > 0 ? s.ScheduleDays : [0]).Distinct().Select(d => names[Math.Clamp(d, 0, 6)]).Order().ToList();
+                    var have = week.Elements().Select(e => e.Name.LocalName).Order().ToList();
+                    if (!want.SequenceEqual(have)) return false;
+                    break;
+            }
+            string cmd = doc.Descendants(ns + "Command").FirstOrDefault()?.Value.Trim('"') ?? "";
+            return string.Equals(cmd, exePath, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}

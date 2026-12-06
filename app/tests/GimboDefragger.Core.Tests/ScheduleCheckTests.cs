@@ -1,0 +1,61 @@
+using GimboDefragger.Core.Automation;
+using GimboDefragger.Core.Settings;
+
+namespace GimboDefragger.Core.Tests;
+
+public class ScheduleCheckTests
+{
+    private static AppSettings With(AppSettings s, Action<AppSettings> change)
+    {
+        var c = s.ForDrive("Z:");
+        change(c);
+        return c;
+    }
+
+    private static AppSettings Monthly(int day, string time) =>
+        new() { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Monthly, ScheduleMonthDay = day, ScheduleTime = time };
+
+    [Fact]
+    public void Monthly_runs_only_once_a_month()
+    {
+        var s = Monthly(5, "21:15");
+        var ran = new DateTime(2026, 12, 5, 21, 15, 30);
+        // eine veraltete tägliche Aufgabe startet Gimbo jeden Tag zur alten Uhrzeit: nicht fällig
+        for (int d = 6; d <= 31; d++)
+            Assert.False(ScheduleCheck.IsDue(s, new DateTime(2026, 12, d, 3, 0, 0), ran));
+        Assert.True(ScheduleCheck.IsDue(s, new DateTime(2027, 1, 5, 21, 15, 2), ran));
+        // etwas zu früh gestartet zählt noch
+        Assert.True(ScheduleCheck.IsDue(s, new DateTime(2027, 1, 5, 21, 10, 0), ran));
+        // verpasster Termin (PC war aus) wird nachgeholt
+        Assert.True(ScheduleCheck.IsDue(s, new DateTime(2027, 1, 9, 8, 0, 0), ran));
+        Assert.False(ScheduleCheck.IsDue(s, new DateTime(2027, 1, 9, 8, 0, 0), new DateTime(2027, 1, 9, 8, 0, 0)));
+    }
+
+    [Fact]
+    public void Weekly_and_daily_occurrences()
+    {
+        var w = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Weekly, ScheduleDays = [1], ScheduleTime = "03:00" };
+        // Mo 7.12.2026 03:00
+        Assert.Equal(new DateTime(2026, 12, 7, 3, 0, 0), ScheduleCheck.LastOccurrence(w, new DateTime(2026, 12, 10, 12, 0, 0)));
+        Assert.False(ScheduleCheck.IsDue(w, new DateTime(2026, 12, 10, 3, 0, 0), new DateTime(2026, 12, 7, 3, 0, 5)));
+        var d = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "20:00" };
+        Assert.True(ScheduleCheck.IsDue(d, new DateTime(2026, 12, 8, 20, 0, 0), new DateTime(2026, 12, 7, 20, 0, 0)));
+        Assert.False(ScheduleCheck.IsDue(With(d, c => c.ScheduleEnabled = false), new DateTime(2026, 12, 8, 20, 0, 0), default));
+    }
+
+    [Theory]
+    [InlineData(ScheduleFrequency.Daily)]
+    [InlineData(ScheduleFrequency.Weekly)]
+    [InlineData(ScheduleFrequency.Monthly)]
+    public void Registered_task_matches_the_settings(ScheduleFrequency f)
+    {
+        const string exe = @"C:\Tools\Gimbo Defragger.exe";
+        var s = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = f, ScheduleDays = [1, 4], ScheduleMonthDay = 15, ScheduleTime = "02:30" };
+        string xml = WindowsTasks.ScheduleXml(s, exe);
+        Assert.True(ScheduleCheck.Matches(xml, s, exe));
+        Assert.False(ScheduleCheck.Matches(xml, With(s, c => c.ScheduleTime = "04:00"), exe));
+        Assert.False(ScheduleCheck.Matches(xml, With(s, c => c.ScheduleFrequency = f == ScheduleFrequency.Monthly ? ScheduleFrequency.Daily : ScheduleFrequency.Monthly), exe));
+        Assert.False(ScheduleCheck.Matches(xml, s, @"D:\anders\Gimbo Defragger.exe"));
+        Assert.False(ScheduleCheck.Matches("kaputt", s, exe));
+    }
+}
