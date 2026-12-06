@@ -33,8 +33,14 @@ public sealed record FragmentedRow(string Name, string Folder, int Fragments, st
 
 public sealed record HealthRow(string Label, string Value, UiTone Tone = UiTone.Neutral, string Tip = "");
 
-/// <summary>Ergebnis eines Durchgangs: automatisch gestartet (Zeitplan/Leerlauf) und wie viele Läufe wirklich fertig wurden.</summary>
-public sealed record BatchOutcome(bool Automatic, int Completed);
+/// <summary>
+/// Ergebnis eines Durchgangs: automatisch gestartet (Zeitplan/Leerlauf) und wie viele Läufe wirklich fertig wurden.
+/// Completed ist 0, wenn keine Danach-Aktion folgen darf (nichts erledigt, vom Nutzer gestoppt oder nur Leerlauf-Automatik).
+/// Stopped: vom Nutzer gestoppt; IdleOnly: nur Läufe der Leerlauf-Automatik; LightOnly: nur einzelne Dateien, Prüfen oder TRIM;
+/// Started: Beginn des Durchgangs; AfterThisRun: nur für diesen Durchgang gewählte Danach-Aktion.
+/// </summary>
+public sealed record BatchOutcome(bool Automatic, int Completed, bool Stopped = false, bool IdleOnly = false, bool LightOnly = false,
+    DateTime Started = default, AfterRunAction? AfterThisRun = null);
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -47,7 +53,19 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _batchAutomatic;
     private bool _batchActive => _outstanding > 0;
     private int _batchTotal, _batchDone;
-    private readonly List<(DriveViewModel Drive, RunReport? Report)> _batchResults = new();
+    // Art des Durchgangs (für die Danach-Aktion): nur Leerlauf-Automatik bzw. nur leichte Aufträge, Beginn, vom Nutzer gestoppt
+    private bool _batchIdleOnly, _batchLightOnly, _userStopped;
+    private DateTime _batchStarted;
+    private readonly List<(DriveViewModel Drive, JobKind Job, RunReport? Report)> _batchResults = new();
+    /// <summary>Vorbereitungen (Analyse vor der Pflege, Start-Layout, Rückfragen), die „Stoppen“ abbrechen kann; Drive = null gilt für alle.</summary>
+    private readonly List<(CancellationTokenSource Cts, DriveViewModel? Drive)> _preps = new();
+    /// <summary>Wird bei jedem „Alle stoppen“ erhöht.</summary>
+    private int _stopGeneration;
+    /// <summary>Regeln geändert, während das Laufwerk arbeitete: nach dem Lauf bzw. vor dem nächsten Lauf neu einlesen.</summary>
+    private readonly HashSet<DriveViewModel> _reclassify = new();
+    /// <summary>Laufwerk fehlte beim Abgleich, wurde aber übersprungen, weil es arbeitete: danach erneut abgleichen.</summary>
+    private bool _resyncPending;
+    private readonly HashSet<string> _vanished = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Laufwerke, die gerade automatisch (Zeitplan/Leerlauf) gepflegt werden.</summary>
     private readonly HashSet<DriveViewModel> _autoJobs = new();
     /// <summary>Von der Automatik pausiert (PC in Benutzung bzw. Akku); nur diese werden wieder fortgesetzt.</summary>
@@ -61,6 +79,19 @@ public sealed partial class MainViewModel : ObservableObject
         _tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
+        // jede Änderung der Laufwerksliste (neu einlesen, eingesteckt, abgezogen): Anzahl und Auswahl neu melden
+        Drives.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(DrivesCountText));
+            RaiseChecked();
+        };
+        // Schwelle der Automatik geändert: Linie im Diagramm und Prognose nachziehen
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(AutoMinFragmentation)) return;
+            OnPropertyChanged(nameof(FragThreshold));
+            UpdateForecast();
+        };
         LoadDrives();
         LoadHistory();
     }
@@ -157,6 +188,15 @@ public sealed partial class MainViewModel : ObservableObject
     public string CheckedText => CheckedCount == 0
         ? L.T("Laufwerke ankreuzen, um mehrere auf einmal zu pflegen", "Tick drives to maintain several at once")
         : L.T($"{CheckedCount} ausgewählt", $"{CheckedCount} selected");
+
+    /// <summary>Alles melden, was an den angekreuzten Laufwerken hängt (Zähler, „Pflegen“, Kopf-Kästchen).</summary>
+    private void RaiseChecked()
+    {
+        OnPropertyChanged(nameof(CheckedCount));
+        OnPropertyChanged(nameof(HasChecked));
+        OnPropertyChanged(nameof(CheckedText));
+        OnPropertyChanged(nameof(AllChecked));
+    }
 
     public string RunningText
     {
@@ -263,7 +303,6 @@ public sealed partial class MainViewModel : ObservableObject
                 Drives.Add(new DriveViewModel(i, () => new WindowsVolume(i), false));
             }
         }
-        OnPropertyChanged(nameof(DrivesCountText));
         foreach (var d in Drives)
         {
             d.PropertyChanged += OnDriveChanged;
@@ -317,6 +356,14 @@ public sealed partial class MainViewModel : ObservableObject
         var pts = Demo ? DemoFragPoints(d) : FragHistory.Load(FragHistory.KeyOf(d.Letter, d.Info.TotalBytes));
         FragPoints = pts;
         HasFragHistory = pts.Count > 0;
+        UpdateForecast();
+    }
+
+    /// <summary>Prognose aus den vorhandenen Messpunkten mit der aktuellen Schwelle (ohne den Verlauf neu zu laden).</summary>
+    private void UpdateForecast()
+    {
+        if (Selected is not { Supported: true }) { ForecastText = ""; return; }
+        var pts = FragPoints as List<FragPoint> ?? FragPoints.ToList();
         var f = FragHistory.Forecast(pts, Settings.AutoMinFragmentation);
         ForecastText = pts.Count == 0
             ? L.T("Entsteht mit jeder Analyse und jedem Lauf.", "Builds up with every analysis and run.")
@@ -383,10 +430,7 @@ public sealed partial class MainViewModel : ObservableObject
         switch (e.PropertyName)
         {
             case nameof(DriveViewModel.IsChecked):
-                OnPropertyChanged(nameof(CheckedCount));
-                OnPropertyChanged(nameof(HasChecked));
-                OnPropertyChanged(nameof(CheckedText));
-                OnPropertyChanged(nameof(AllChecked));
+                RaiseChecked();
                 break;
             case nameof(DriveViewModel.State):
                 OnPropertyChanged(nameof(RunningCount));
@@ -402,6 +446,12 @@ public sealed partial class MainViewModel : ObservableObject
                     if (d.Model == null) RefreshStats(full: true);
                 }
                 RememberStats(d);
+                // ein Laufwerk fehlte beim letzten Abgleich, wurde aber wegen der Arbeit übersprungen: jetzt nachholen
+                if (_resyncPending && !d.IsWorking)
+                {
+                    _resyncPending = false;
+                    Later(SyncDrives);
+                }
                 break;
             case nameof(DriveViewModel.CanPause):
                 RaisePauseAll();
@@ -431,6 +481,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _shadowNote = "";
 
     public static string ShadowWhy => ShadowInfo.Why;
+
+    /// <summary>Einstellungen wurden geändert (Schalter, Regeln je Laufwerk): Hinweise, die davon abhängen, neu berechnen.</summary>
+    public void SettingsChanged() => UpdateShadowNote();
 
     private void UpdateShadowNote()
     {
@@ -665,6 +718,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshHealth()
     {
         HealthRows.Clear();
+        HasSmartDetails = false; // erst wieder an, wenn dieses Laufwerk Details liefert (nicht vom vorigen stehen lassen)
         var h = Selected?.Health;
         if (h == null)
         {
@@ -717,13 +771,17 @@ public sealed partial class MainViewModel : ObservableObject
             _windowVisible = value;
             _hiddenSince = value ? -1 : _clock.ElapsedMilliseconds;
             _trimmed = false;
+            _modelsReleased = false;
+            if (value) RestoreReleased();
         }
     }
 
     private bool _windowVisible = true;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private long _lastSecond, _lastStats, _lastIdleCheck, _hiddenSince = -1;
-    private bool _trimmed;
+    private long _lastSecond, _lastStats, _lastOtherStats, _lastIdleCheck, _hiddenSince = -1;
+    private bool _trimmed, _modelsReleased, _keepAwake;
+    /// <summary>Laufwerke, deren Karte im Infobereich freigegeben wurde (beim Öffnen des Fensters wieder einlesen).</summary>
+    private readonly HashSet<string> _released = new(StringComparer.OrdinalIgnoreCase);
 
     private void Tick()
     {
@@ -742,16 +800,30 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 _lastStats = now;
                 if (Selected?.IsRunning == true) RefreshStats(full: false);
-                foreach (var d in Drives) if (d.IsRunning && d != Selected) d.RefreshStats();
+            }
+            // andere Laufwerke brauchen in der Liste nur Fragmentierung und Belegung: seltener rechnen (hält die Sperre des Modells
+            // kürzer, an der auch der Lauf hängt); pausierte ändern sich nicht
+            if (now - _lastOtherStats >= (WindowVisible ? 5_000 : 10_000))
+            {
+                _lastOtherStats = now;
+                foreach (var d in Drives) if (d.State == DriveState.Running && d != Selected) d.RefreshStats();
             }
             OnPropertyChanged(nameof(RunningText));
             OnPropertyChanged(nameof(OverallProgress));
             CheckBattery();
             CheckUserPresence();
+            // Windows nur wach halten, solange wirklich gearbeitet wird (nicht während einer Pause, z. B. im Akkubetrieb)
+            bool awake = Drives.Any(d => d.State is DriveState.Running or DriveState.Analyzing);
+            if (awake != _keepAwake)
+            {
+                _keepAwake = awake;
+                Power.KeepAwake(awake);
+            }
         }
         if (now - _lastIdleCheck >= 30_000)
         {
             _lastIdleCheck = now;
+            ResumeLeftovers();
             CheckIdleAutomation();
         }
         // nur im Infobereich und nichts zu tun: einmal Speicher an Windows zurückgeben (nach jedem Lauf im Hintergrund erneut)
@@ -759,15 +831,52 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _hiddenSince = now;
             _trimmed = false;
+            _modelsReleased = false;
         }
-        else if (!_trimmed && _hiddenSince >= 0 && now - _hiddenSince >= 5_000)
+        else if (_hiddenSince >= 0)
         {
-            _trimmed = true;
-            MemoryTrim.Now();
+            // länger im Infobereich: auch die eingelesenen Karten freigeben, sonst bleiben sie dauerhaft im Speicher
+            if (!_modelsReleased && now - _hiddenSince >= 5 * 60_000 && ReleaseModels())
+            {
+                _modelsReleased = true;
+                _trimmed = false;
+            }
+            if (!_trimmed && now - _hiddenSince >= 5_000)
+            {
+                _trimmed = true;
+                MemoryTrim.Now();
+            }
         }
         // Takt: während eines Laufs viermal pro Sekunde, sonst einmal (spart Rechenzeit im Leerlauf)
         var want = TimeSpan.FromMilliseconds(busy ? 250 : 1000);
         if (_tick.Interval != want) _tick.Interval = want;
+    }
+
+    /// <summary>
+    /// Im Infobereich und nichts zu tun: eingelesene Modelle freigeben (der letzte Stand bleibt für die Liste erhalten).
+    /// Rückgabe false, wenn es gerade nicht geht (Fenster nur minimiert, Durchgang offen); dann später erneut.
+    /// </summary>
+    private bool ReleaseModels()
+    {
+        if (Demo || _batchActive || _preparing > 0 || Application.Current?.MainWindow is { IsVisible: true }) return false;
+        foreach (var d in Drives)
+        {
+            if (d.Model == null || d.IsWorking) continue;
+            RememberStats(d);
+            _released.Add(d.Letter);
+            d.Model = null;
+        }
+        return true;
+    }
+
+    /// <summary>Fenster wieder offen: die Karte des gewählten Laufwerks neu einlesen, wenn sie im Infobereich freigegeben wurde.</summary>
+    private void RestoreReleased()
+    {
+        if (_released.Count == 0) return;
+        var d = Selected;
+        bool again = d != null && _released.Contains(d.Letter);
+        _released.Clear();
+        if (again && d is { Model: null, Supported: true, IsWorking: false, Blocked: false } && CanWork) _ = d.AnalyzeAsync(Settings);
     }
 
     /// <summary>Fortschritt über alle laufenden Laufwerke (0…1).</summary>
@@ -837,13 +946,22 @@ public sealed partial class MainViewModel : ObservableObject
         var w = new Views.DriveRulesWindow(Settings, d) { Owner = Application.Current.MainWindow };
         if (w.ShowDialog() != true) return;
         Settings.Save();
+        UpdateShadowNote();
         var after = string.Join("|", Settings.DriveRules.GetValueOrDefault(d.Letter)?.Exclusions ?? []);
-        if (before != after && d.Model != null && !d.IsWorking)
+        if (before == after) return;
+        if (d.IsWorking) ReclassifyLater(d); // läuft gerade: nach dem Lauf neu einlesen, damit die Ausschlüsse gelten
+        else if (d.Model != null)
         {
             d.Model = null;
             _ = d.AnalyzeAsync(Settings);
         }
     }
+
+    /// <summary>
+    /// Ausschlüsse oder schnelle Ordner geändert, während das Laufwerk arbeitet: das Modell kennt die neuen Regeln nicht.
+    /// Es wird nach dem Lauf verworfen und neu eingelesen, spätestens vor dem nächsten Lauf.
+    /// </summary>
+    private void ReclassifyLater(DriveViewModel d) => _reclassify.Add(d);
 
     /// <summary>
     /// Bestimmte Dateien und Ordner zusammenfügen (Explorer, Drag-and-drop, Karte, Befehlszeile). Je Laufwerk ein Lauf.
@@ -862,6 +980,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (d == null) { problems.Add(L.T($"{g.Key} ist kein lokales Laufwerk", $"{g.Key} is not a local drive")); continue; }
             if (!d.Supported) { problems.Add(L.T($"{d.Name}: {d.Info.FileSystem} wird nicht unterstützt", $"{d.Name}: {d.Info.FileSystem} is not supported")); continue; }
             if (d.IsWorking) { problems.Add(L.T($"{d.Name} ist gerade beschäftigt", $"{d.Name} is busy right now")); continue; }
+            if (d.Blocked) { problems.Add(L.T($"{d.Name}: Windows sperrt hier den Zugriff auf einzelne Dateien", $"{d.Name}: Windows blocks access to single files here")); continue; }
             jobs.Add((d, JobKind.Files));
             map[d] = g.ToList();
         }
@@ -893,7 +1012,7 @@ public sealed partial class MainViewModel : ObservableObject
                 await Task.WhenAll(list.Select(d => d.AnalyzeAsync(Settings)));
                 break;
             case CliAction.Maintain:
-                if (cmd.Drives.Count == 0 && !cmd.AllDrives) list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.Info.Removable).ToList();
+                if (cmd.Drives.Count == 0 && !cmd.AllDrives) list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && AutoRemovableOk(d)).ToList();
                 await MaintainAsync(list.Where(d => !d.IsWorking).ToList(), automatic: false, force: false);
                 break;
             case CliAction.Run when cmd.Job == JobKind.Files:
@@ -902,7 +1021,12 @@ public sealed partial class MainViewModel : ObservableObject
                 break;
             case CliAction.Run when cmd.Job == JobKind.BootOptimize:
                 if (list.Count == 0 && Drives.FirstOrDefault(d => d.Info.IsSystem) is { } sys) list = [sys];
-                foreach (var d in list) await BootOptimizeDriveAsync(d);
+                foreach (var d in list)
+                {
+                    int gen = _stopGeneration;
+                    await BootOptimizeDriveAsync(d);
+                    if (gen != _stopGeneration) break; // „Alle stoppen“: keine weiteren Laufwerke
+                }
                 break;
             case CliAction.Run:
                 if (list.Count > 0) Selected = list[0];
@@ -925,16 +1049,29 @@ public sealed partial class MainViewModel : ObservableObject
         if (Settings.RefreshBootLayout && !Demo)
         {
             StatusLine = L.T("Windows erstellt das Start-Layout neu …", "Windows is rebuilding the boot layout …");
-            // solange als „wartet“ markieren, damit kein anderer Lauf auf C: dazwischen startet
-            _preparing++;
+            // solange als „wartet“ markieren, damit kein anderer Lauf auf C: dazwischen startet; „Stoppen“ bricht ab
+            var prep = BeginPrep(d);
             d.State = DriveState.Queued;
             d.Phase = StatusLine;
-            try { await SystemTools.RefreshBootLayoutAsync(CancellationToken.None); }
+            bool stopped;
+            try
+            {
+                try { await SystemTools.RefreshBootLayoutAsync(prep.Token); }
+                catch (OperationCanceledException) { }
+            }
             finally
             {
+                stopped = prep.IsCancellationRequested;
                 d.State = DriveState.Idle;
                 d.Phase = "";
-                _preparing--;
+                EndPrep(prep);
+            }
+            if (stopped)
+            {
+                d.ResultTone = UiTone.Warn;
+                d.ResultText = L.T("Abgebrochen", "Cancelled");
+                StatusLine = L.T("Gestoppt", "Stopped");
+                return;
             }
             d.Model = null; // neu einlesen, damit die Startdateien stimmen
         }
@@ -979,8 +1116,8 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.Save();
         try
         {
-            var list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && !d.Info.Removable).ToList();
-            await MaintainAsync(list, automatic: unattended, force: false);
+            var list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && AutoRemovableOk(d)).ToList();
+            await MaintainAsync(list, automatic: unattended, force: false, idle: reason == "idle");
         }
         finally
         {
@@ -988,20 +1125,48 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private async Task MaintainAsync(List<DriveViewModel> list, bool automatic, bool force)
+    /// <summary>Wechseldatenträger pflegt die Automatik nur, wenn sie in der Auswahl ausdrücklich angehakt sind (nicht bei „alle“).</summary>
+    private bool AutoRemovableOk(DriveViewModel d) => !d.Info.Removable || Settings.AutoDrives.Count > 0;
+
+    private async Task MaintainAsync(List<DriveViewModel> list, bool automatic, bool force, bool idle = false)
     {
-        _preparing++;
+        if (list.Count == 0)
+        {
+            // keine stille Erfolgsmeldung, wenn gar nichts gepflegt werden konnte
+            Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Keine Pflege möglich", "No maintenance possible"),
+                L.T("Keines der gewählten Laufwerke ist verfügbar (nicht angeschlossen oder beschäftigt).",
+                    "None of the selected drives is available (not connected or busy).")));
+            BatchFinished?.Invoke(new BatchOutcome(automatic, 0, IdleOnly: idle));
+            return;
+        }
+        // Analyse vorab; „Stoppen“ wirkt hier spätestens nach dem laufenden Laufwerk, danach startet nichts mehr
+        var prep = BeginPrep(null);
+        bool stopped;
         try
         {
-            foreach (var d in list.Where(d => d.Model == null && !d.Blocked)) await d.AnalyzeAsync(Settings);
+            foreach (var d in list.Where(d => d.Model == null && !d.Blocked))
+            {
+                if (prep.IsCancellationRequested) break;
+                await d.AnalyzeAsync(Settings);
+            }
         }
         finally
         {
-            _preparing--;
+            stopped = prep.IsCancellationRequested;
+            EndPrep(prep);
+        }
+        if (stopped)
+        {
+            StatusLine = L.T("Gestoppt", "Stopped");
+            BatchFinished?.Invoke(new BatchOutcome(automatic, 0, Stopped: true, IdleOnly: idle));
+            return;
         }
         var jobs = new List<(DriveViewModel, JobKind)>();
+        var unread = new List<DriveViewModel>();
         foreach (var d in list)
         {
+            // Analyse fehlgeschlagen oder abgebrochen: nicht blind loslegen (der Grund steht schon am Laufwerk)
+            if (d.Model == null && !d.Blocked) { unread.Add(d); continue; }
             var job = AutoPlan.Choose(d.Info, d.Stats, Settings);
             if (job == null && force) job = d.CanTrim ? JobKind.Retrim : d.IsSsd ? null : JobKind.Optimize;
             if (job is { } j) jobs.Add((d, j));
@@ -1009,66 +1174,46 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (jobs.Count == 0)
         {
-            Notify?.Invoke(new Notice(NoticeKind.Done, L.T("Alles in Ordnung", "All fine"),
-                L.T($"{list.Count} {(list.Count == 1 ? "Laufwerk" : "Laufwerke")} geprüft, keine Pflege nötig.", $"{list.Count} {(list.Count == 1 ? "drive" : "drives")} checked, no maintenance needed.")));
-            BatchFinished?.Invoke(new BatchOutcome(automatic, 0));
+            Notify?.Invoke(unread.Count > 0
+                ? new Notice(NoticeKind.Warning, L.T("Pflege nicht möglich", "Maintenance not possible"),
+                    string.Join("\n", unread.Select(d => $"{d.Name}: {(d.ResultText.Length > 0 ? d.ResultText : L.T("nicht eingelesen", "not read"))}")))
+                : new Notice(NoticeKind.Done, L.T("Alles in Ordnung", "All fine"),
+                    L.T($"{list.Count} {(list.Count == 1 ? "Laufwerk" : "Laufwerke")} geprüft, keine Pflege nötig.", $"{list.Count} {(list.Count == 1 ? "drive" : "drives")} checked, no maintenance needed.")));
+            BatchFinished?.Invoke(new BatchOutcome(automatic, 0, IdleOnly: idle));
             return;
         }
-        if (!await StartBatchAsync(jobs, automatic)) BatchFinished?.Invoke(new BatchOutcome(automatic, 0));
+        if (!await StartBatchAsync(jobs, automatic, idle: idle)) BatchFinished?.Invoke(new BatchOutcome(automatic, 0, IdleOnly: idle));
     }
 
-    /// <summary>Startet Läufe; verschiedene Platten gleichzeitig, dieselbe Platte nacheinander.</summary>
-    private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, Dictionary<DriveViewModel, List<string>>? paths = null)
+    /// <summary>
+    /// Startet Läufe; verschiedene Platten gleichzeitig, dieselbe Platte nacheinander. resumed: Fortsetzen nach Neustart,
+    /// die Rückfragen hat der Nutzer schon beim ursprünglichen Start beantwortet (kein Dialog, niemand sitzt evtl. davor).
+    /// idle: von der Leerlauf-Automatik gestartet.
+    /// </summary>
+    private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, Dictionary<DriveViewModel, List<string>>? paths = null,
+        bool resumed = false, bool idle = false)
     {
         jobs = jobs.Where(j => j.Drive.Supported && !j.Drive.IsWorking).ToList();
         if (jobs.Count == 0 || !CanWork) return false;
 
-        // Wiederherstellungspunkte: Lücken schließen verschiebt viel und kann ältere Punkte verdrängen
-        if (!automatic)
+        // Rückfragen: solange ein Dialog offen ist, gilt der Durchgang als „in Vorbereitung“, damit weder Leerlauf noch
+        // Zeitplan dazwischen auf denselben Laufwerken starten; „Alle stoppen“ (Infobereich) verwirft ihn
+        bool ask = !automatic && !resumed;
+        var prep = ask ? BeginPrep(null) : null;
+        try
         {
-            foreach (var (d, job) in jobs.ToList())
+            AskBeforeStart(jobs, automatic, resumed);
+        }
+        finally
+        {
+            if (prep != null)
             {
-                if (d.Shadows is not { Any: true } sh) continue;
-                var g = d.ShadowGrowth(Settings, job);
-                string grow = g is { Bytes: > 0 } e
-                    ? L.T($"Der Lauf lässt sie um {(e.AtLeast ? "mindestens" : "etwa")} {Fmt.Bytes(e.Bytes)} wachsen", $"This run grows them by {(e.AtLeast ? "at least" : "about")} {Fmt.Bytes(e.Bytes)}")
-                    : "";
-                if (job != JobKind.Consolidate || !Settings.ShadowCopyGentle)
-                {
-                    // mehr, als der Speicher der Wiederherstellungspunkte noch fassen kann: Windows löscht dann ältere
-                    if (g is { } est && sh.Room is { } room && est.Bytes > room
-                        && !Dialog.Ask(L.T($"{d.Name} hat {sh.Text}. {grow}, es ist aber nur noch {Fmt.Bytes(room)} Platz dafür frei.\n\nWindows löscht dann ältere Wiederherstellungspunkte. Trotzdem starten?",
-                                           $"{d.Name} has {sh.Text}. {grow}, but only {Fmt.Bytes(room)} room is left for them.\n\nWindows will then delete older restore points. Start anyway?"), DialogKind.Warning, defaultNo: true))
-                        jobs.RemoveAll(j => j.Drive == d);
-                    continue;
-                }
-                string extra = grow.Length > 0 ? "\n\n" + grow + "." : "";
-                if (!Dialog.Ask(L.T($"{d.Name} hat {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nTrotzdem Lücken schließen?", $"{d.Name} has {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nClose gaps anyway?"), DialogKind.Question, defaultNo: true))
-                    jobs.RemoveAll(j => j.Drive == d);
+                if (prep.IsCancellationRequested) jobs.Clear();
+                EndPrep(prep);
             }
         }
-
-        // SMART-Schutz: viel Schreiben auf einem angeschlagenen Laufwerk ist riskant
-        if (Settings.CheckHealthFirst && !automatic)
-        {
-            foreach (var (d, job) in jobs.ToList())
-            {
-                if (job is JobKind.Retrim or JobKind.Check || d.Health is not { WarnBeforeWriting: true } h) continue;
-                string text = L.T($"{d.Name}: Die Gesundheitswerte sind auffällig ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimieren schreibt viele Daten um. Bitte vorher wichtige Daten sichern. Trotzdem fortfahren?",
-                                  $"{d.Name}: the health values look bad ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimizing rewrites a lot of data. Please back up important data first. Continue anyway?");
-                if (!Dialog.Ask(text, DialogKind.Warning, defaultNo: true)) jobs.RemoveAll(j => j.Drive == d);
-            }
-        }
-        else if (automatic)
-        {
-            // Automatik schreibt nie auf Laufwerke mit Warnung
-            foreach (var (d, job) in jobs.ToList())
-                if (job is not (JobKind.Retrim or JobKind.Check) && d.Health is { WarnBeforeWriting: true })
-                {
-                    jobs.RemoveAll(j => j.Drive == d);
-                    d.ResultText = L.T("Automatik übersprungen: Gesundheitswerte auffällig", "Automatic run skipped: health values look bad");
-                }
-        }
+        // während der Rückfragen kann ein Laufwerk anders in Arbeit gegangen sein (Analyse, Fortsetzen, zweiter Klick)
+        jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
         if (jobs.Count == 0) return false;
 
         if (_outstanding == 0)
@@ -1077,15 +1222,25 @@ public sealed partial class MainViewModel : ObservableObject
             _batchDone = 0;
             lock (_batchResults) _batchResults.Clear();
             _batchAutomatic = automatic;
+            _batchIdleOnly = idle;
+            _batchLightOnly = true;
+            _batchStarted = DateTime.Now;
+            _userStopped = false;
+            _keepAwake = true;
             Power.KeepAwake(true); // Windows soll während der Läufe nicht einschlafen
         }
         else
         {
             _batchAutomatic &= automatic;
+            _batchIdleOnly &= idle;
         }
+        _batchLightOnly &= jobs.All(j => j.Job is JobKind.Files or JobKind.Check or JobKind.Retrim);
         _outstanding += jobs.Count;
         _batchTotal += jobs.Count;
         if (automatic) foreach (var (d, _) in jobs) _autoJobs.Add(d);
+        // Regeln wurden während eines früheren Laufs geändert: das alte Modell kennt sie nicht, der Lauf liest neu ein
+        foreach (var (d, job) in jobs)
+            if (job != JobKind.Check && _reclassify.Remove(d)) d.Model = null;
         var pending = new Dictionary<DriveViewModel, PendingRun>();
         foreach (var (d, job) in jobs)
         {
@@ -1126,22 +1281,87 @@ public sealed partial class MainViewModel : ObservableObject
             }
             finally
             {
-                // endet das Programm mittendrin (Herunterfahren, Beenden), bleibt der Lauf zum Fortsetzen stehen
-                if (pending.TryGetValue(j.Drive, out var p) && !ShuttingDown)
+                // endet das Programm mittendrin (Herunterfahren, Beenden), bleibt der Lauf zum Fortsetzen stehen;
+                // was trotzdem noch regulär fertig wurde oder scheiterte, nicht
+                bool interrupted = ShuttingDown && (report is null || report.Cancelled) && j.Drive.State != DriveState.Failed;
+                if (pending.TryGetValue(j.Drive, out var p) && !interrupted)
                 {
                     Settings.Pending.Remove(p);
                     Settings.Save();
                 }
                 _batchDone++;
-                lock (_batchResults) _batchResults.Add((j.Drive, report));
+                lock (_batchResults) _batchResults.Add((j.Drive, j.Job, report));
                 _autoJobs.Remove(j.Drive);
                 if (j.Drive == Selected) RefreshSelected();
                 if (--_outstanding == 0) FinishBatch();
+                RaiseRunState();
             }
         }).ToList();
-        OnPropertyChanged(nameof(AnyRunning));
+        RaiseRunState();
         await Task.WhenAll(tasks);
         return true;
+    }
+
+    /// <summary>Nach dem aktuellen Ereignis auf dem Oberflächen-Thread ausführen (nicht verschachtelt).</summary>
+    private static void Later(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
+
+    /// <summary>Rückfragen vor dem Start (Wiederherstellungspunkte, SMART); nimmt abgelehnte Laufwerke aus der Liste.</summary>
+    private void AskBeforeStart(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, bool resumed)
+    {
+        // Wiederherstellungspunkte: Lücken schließen verschiebt viel und kann ältere Punkte verdrängen
+        if (!automatic && !resumed)
+        {
+            foreach (var (d, job) in jobs.ToList())
+            {
+                if (d.Shadows is not { Any: true } sh) continue;
+                var g = d.ShadowGrowth(Settings, job);
+                string grow = g is { Bytes: > 0 } e
+                    ? L.T($"Der Lauf lässt sie um {(e.AtLeast ? "mindestens" : "etwa")} {Fmt.Bytes(e.Bytes)} wachsen", $"This run grows them by {(e.AtLeast ? "at least" : "about")} {Fmt.Bytes(e.Bytes)}")
+                    : "";
+                if (job != JobKind.Consolidate || !Settings.ShadowCopyGentle)
+                {
+                    // mehr, als der Speicher der Wiederherstellungspunkte noch fassen kann: Windows löscht dann ältere
+                    if (g is { } est && sh.Room is { } room && est.Bytes > room
+                        && !Dialog.Ask(L.T($"{d.Name} hat {sh.Text}. {grow}, es ist aber nur noch {Fmt.Bytes(room)} Platz dafür frei.\n\nWindows löscht dann ältere Wiederherstellungspunkte. Trotzdem starten?",
+                                           $"{d.Name} has {sh.Text}. {grow}, but only {Fmt.Bytes(room)} room is left for them.\n\nWindows will then delete older restore points. Start anyway?"), DialogKind.Warning, defaultNo: true))
+                        jobs.RemoveAll(j => j.Drive == d);
+                    continue;
+                }
+                string extra = grow.Length > 0 ? "\n\n" + grow + "." : "";
+                if (!Dialog.Ask(L.T($"{d.Name} hat {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nTrotzdem Lücken schließen?", $"{d.Name} has {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nClose gaps anyway?"), DialogKind.Question, defaultNo: true))
+                    jobs.RemoveAll(j => j.Drive == d);
+            }
+        }
+
+        // SMART-Schutz: viel Schreiben auf einem angeschlagenen Laufwerk ist riskant
+        if (Settings.CheckHealthFirst && !automatic && !resumed)
+        {
+            foreach (var (d, job) in jobs.ToList())
+            {
+                if (job is JobKind.Retrim or JobKind.Check || d.Health is not { WarnBeforeWriting: true } h) continue;
+                string text = L.T($"{d.Name}: Die Gesundheitswerte sind auffällig ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimieren schreibt viele Daten um. Bitte vorher wichtige Daten sichern. Trotzdem fortfahren?",
+                                  $"{d.Name}: the health values look bad ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimizing rewrites a lot of data. Please back up important data first. Continue anyway?");
+                if (!Dialog.Ask(text, DialogKind.Warning, defaultNo: true)) jobs.RemoveAll(j => j.Drive == d);
+            }
+        }
+        else if (automatic || (resumed && Settings.CheckHealthFirst))
+        {
+            // Automatik und Fortsetzen nach Neustart schreiben nie ungefragt auf Laufwerke mit Warnung (kein Dialog: evtl. sitzt niemand davor)
+            var skipped = new List<string>();
+            foreach (var (d, job) in jobs.ToList())
+                if (job is not (JobKind.Retrim or JobKind.Check) && d.Health is { WarnBeforeWriting: true })
+                {
+                    jobs.RemoveAll(j => j.Drive == d);
+                    d.ResultText = automatic
+                        ? L.T("Automatik übersprungen: Gesundheitswerte auffällig", "Automatic run skipped: health values look bad")
+                        : L.T("Fortsetzen übersprungen: Gesundheitswerte auffällig", "Resume skipped: health values look bad");
+                    skipped.Add(d.Name);
+                }
+            if (resumed && !automatic && skipped.Count > 0)
+                Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Fortsetzen übersprungen", "Resume skipped"),
+                    L.T($"{string.Join(", ", skipped)}: Die Gesundheitswerte sind auffällig. Bitte wichtige Daten sichern und den Lauf bei Bedarf selbst neu starten.",
+                        $"{string.Join(", ", skipped)}: the health values look bad. Please back up important data and restart the run yourself if needed.")));
+        }
     }
 
     // ================= Fortsetzen nach Neustart =================
@@ -1151,6 +1371,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool _resumeTask;
 
+    /// <summary>Aufrufe der Aufgabenplanung der Reihe nach (sonst kann das Löschen vor dem Anlegen fertig sein).</summary>
+    private Task _resumeChain = Task.CompletedTask;
+
+    /// <summary>Noch laufendes Anlegen oder Löschen der Aufgabe „Fortsetzen“ (vor dem Beenden abwarten).</summary>
+    public Task ResumeTaskPending => _resumeChain;
+
     /// <summary>Aufgabe „Fortsetzen“ nur, solange ein Lauf aktiv ist und Gimbo nicht ohnehin mit Windows startet.</summary>
     private void SetResumeTask(bool on)
     {
@@ -1158,68 +1384,158 @@ public sealed partial class MainViewModel : ObservableObject
         on &= Settings.ResumeAfterRestart && !Settings.StartWithWindows;
         if (on == _resumeTask) return;
         _resumeTask = on;
-        string exe = ExePath;
-        _ = Task.Run(() => WindowsTasks.SetResume(on, exe));
+        QueueResumeTask(on);
     }
+
+    private void QueueResumeTask(bool on)
+    {
+        string exe = ExePath;
+        _resumeChain = _resumeChain.ContinueWith(_ => WindowsTasks.SetResume(on, exe), TaskScheduler.Default);
+    }
+
+    private void RemoveResumeTask()
+    {
+        if (Demo || ExePath.Length == 0) return;
+        _resumeTask = false;
+        QueueResumeTask(false);
+    }
+
+    /// <summary>Unterbrochene Läufe, deren Laufwerk beim Start fehlte oder beschäftigt war: werden später erneut versucht.</summary>
+    private readonly List<PendingRun> _leftovers = new();
+
+    private DriveViewModel? DriveOf(PendingRun p) => Drives.FirstOrDefault(d => d.Letter.Equals(p.Drive, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Beim Start: Läufe fortsetzen, die beim letzten Mal mittendrin endeten (höchstens drei Tage alt).</summary>
     public async Task<bool> ResumePendingAsync()
     {
-        var list = Settings.Pending.Where(p => DateTime.Now - p.Started < TimeSpan.FromDays(3)).ToList();
-        if (Settings.Pending.Count > 0)
+        _leftovers.Clear();
+        if (!Settings.ResumeAfterRestart || !CanWork)
         {
-            Settings.Pending.Clear();
-            Settings.Save();
-        }
-        var jobs = list.Select(p => (Run: p, Drive: Drives.FirstOrDefault(d => d.Letter.Equals(p.Drive, StringComparison.OrdinalIgnoreCase))))
-            .Where(x => x.Drive is { Supported: true, IsWorking: false }).ToList();
-        if (!Settings.ResumeAfterRestart || jobs.Count == 0 || !CanWork)
-        {
-            // nichts fortzusetzen: eine übrig gebliebene Aufgabe „Fortsetzen“ entfernen
-            if (!Demo && ExePath.Length > 0)
+            if (Settings.Pending.Count > 0)
             {
-                string exe = ExePath;
-                _ = Task.Run(() => WindowsTasks.SetResume(false, exe));
+                Settings.Pending.Clear();
+                Settings.Save();
             }
+            RemoveResumeTask();
+            return false;
+        }
+        // abgelaufene Einträge und Laufwerke, die nicht mehr unterstützt werden, verwerfen; beschäftigte oder (noch)
+        // fehlende Laufwerke bleiben stehen und werden später erneut versucht (z. B. nach der Analyse beim Start)
+        int before = Settings.Pending.Count;
+        Settings.Pending.RemoveAll(p => DateTime.Now - p.Started >= TimeSpan.FromDays(3) || DriveOf(p) is { Supported: false });
+        if (Settings.Pending.Count != before) Settings.Save();
+        var jobs = Settings.Pending.Select(p => (Run: p, Drive: DriveOf(p))).Where(x => x.Drive is { IsWorking: false }).ToList();
+        _leftovers.AddRange(Settings.Pending.Where(p => jobs.All(j => !ReferenceEquals(j.Run, p))));
+        if (jobs.Count == 0)
+        {
+            // nichts fortzusetzen: eine übrig gebliebene Aufgabe „Fortsetzen“ entfernen, aber nur, wenn auch nichts mehr wartet
+            if (Settings.Pending.Count == 0) RemoveResumeTask();
+            else _resumeTask = true;
             return false;
         }
         _resumeTask = true; // die Aufgabe gibt es noch; sie wird nach getaner Arbeit entfernt
-        Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Unterbrochene Läufe gehen weiter", "Interrupted runs continue"),
-            string.Join("\n", jobs.Select(j => $"{j.Drive!.Name}: {new HistoryRow(new HistoryEntry { Job = j.Run.Job }).Job}"))
-            + L.T("\nSchon Erledigtes bleibt erledigt, nur der Rest wird gemacht.", "\nWhat is done stays done, only the rest is handled.")));
-        var tasks = jobs.GroupBy(j => j.Run.Automatic).Select(g => StartBatchAsync(
-            g.Select(j => (j.Drive!, j.Run.Job)).ToList(), g.Key,
-            g.Where(j => j.Run.Paths != null).ToDictionary(j => j.Drive!, j => j.Run.Paths!)));
-        await Task.WhenAll(tasks);
+        await StartResumedAsync(jobs.Select(j => (j.Run, j.Drive!)).ToList());
         return true;
     }
+
+    /// <summary>Im Takt: übrig gebliebene unterbrochene Läufe starten, sobald ihr Laufwerk da und frei ist.</summary>
+    private void ResumeLeftovers()
+    {
+        if (_leftovers.Count == 0 || ShuttingDown || Demo) return;
+        // abgelaufen, nicht mehr unterstützt oder inzwischen anders erledigt (neuer Lauf auf dem Laufwerk): vergessen
+        var expired = _leftovers.Where(p => DateTime.Now - p.Started >= TimeSpan.FromDays(3) || DriveOf(p) is { Supported: false }).ToList();
+        if (expired.Count > 0)
+        {
+            Settings.Pending.RemoveAll(p => expired.Any(e => ReferenceEquals(e, p)));
+            Settings.Save();
+        }
+        _leftovers.RemoveAll(p => expired.Any(e => ReferenceEquals(e, p)) || !Settings.Pending.Any(x => ReferenceEquals(x, p)));
+        if (_leftovers.Count == 0)
+        {
+            if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
+            return;
+        }
+        if (!Settings.ResumeAfterRestart || !CanWork || AnyRunning) return;
+        var ready = _leftovers.Select(p => (Run: p, Drive: DriveOf(p))).Where(x => x.Drive is { Supported: true, IsWorking: false }).ToList();
+        if (ready.Count == 0) return;
+        _ = StartResumedAsync(ready.Select(x => (x.Run, x.Drive!)).ToList());
+    }
+
+    /// <summary>Unterbrochene Läufe starten; StartBatchAsync legt für sie neue Einträge an.</summary>
+    private async Task StartResumedAsync(List<(PendingRun Run, DriveViewModel Drive)> jobs)
+    {
+        foreach (var (run, _) in jobs)
+        {
+            _leftovers.Remove(run);
+            Settings.Pending.Remove(run);
+        }
+        Settings.Save();
+        Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Unterbrochene Läufe gehen weiter", "Interrupted runs continue"),
+            string.Join("\n", jobs.Select(j => $"{j.Drive.Name}: {new HistoryRow(new HistoryEntry { Job = j.Run.Job }).Job}"))
+            + L.T("\nSchon Erledigtes bleibt erledigt, nur der Rest wird gemacht.", "\nWhat is done stays done, only the rest is handled.")));
+        // die Rückfragen hat der Nutzer beim ursprünglichen Start schon beantwortet (evtl. sitzt jetzt niemand davor)
+        var tasks = jobs.GroupBy(j => j.Run.Automatic).Select(g => StartBatchAsync(
+            g.Select(j => (j.Drive, j.Run.Job)).ToList(), g.Key,
+            g.Where(j => j.Run.Paths != null).ToDictionary(j => j.Drive, j => j.Run.Paths!), resumed: true));
+        await Task.WhenAll(tasks);
+        if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
+    }
+
+    /// <summary>
+    /// Danach-Aktion nur für den laufenden Durchgang (Leiste „Danach:“ bzw. Infobereich); null: keine eigene Wahl.
+    /// Wird mit dem Ende des Durchgangs vergessen.
+    /// </summary>
+    public AfterRunAction? AfterThisRun { get; set; }
 
     private void FinishBatch()
     {
         bool automatic = _batchAutomatic;
+        _keepAwake = false;
         Power.KeepAwake(false);
         if (!ShuttingDown && Settings.Pending.Count == 0) SetResumeTask(false);
         ClearAutoPause();
-        List<(DriveViewModel Drive, RunReport? Report)> results;
+        List<(DriveViewModel Drive, JobKind Job, RunReport? Report)> results;
         lock (_batchResults) results = _batchResults.ToList();
         var done = results.Where(r => r.Report is { Cancelled: false } && r.Drive.State != DriveState.Failed).ToList();
         int failed = results.Count(r => r.Drive.State == DriveState.Failed);
+        // einzelne Dateien auf einem Laufwerk, auf dem Windows das nicht erlaubt (erst im Lauf erkannt): nicht „gestoppt“
+        static bool NotPossible((DriveViewModel Drive, JobKind Job, RunReport? Report) r) =>
+            r.Report is null && r.Job == JobKind.Files && r.Drive.Blocked && r.Drive.State != DriveState.Failed;
+        int notPossible = results.Count(NotPossible);
         // ohne Bericht und nicht fehlgeschlagen: in der Warteschlange gestoppt
-        int cancelled = results.Count(r => r.Drive.State != DriveState.Failed && r.Report is null or { Cancelled: true });
-        long moved = done.Sum(r => r.Report!.FilesMoved);
+        int cancelled = results.Count(r => r.Drive.State != DriveState.Failed && r.Report is null or { Cancelled: true } && !NotPossible(r));
         int fine = done.Count(r => r.Report!.Job != JobKind.Retrim && r.Report.FilesMoved == 0);
         string frag = done.Where(r => r.Report!.Job != JobKind.Retrim).Select(r => $"{r.Drive.Letter} {Fmt.Percent(r.Report!.FragmentationBefore, 0)} → {Fmt.Percent(r.Report.FragmentationAfter, 0)}").FirstOrDefault() ?? "";
-        var kind = failed > 0 ? NoticeKind.Warning : NoticeKind.Done;
-        string title = cancelled > 0 && done.Count == 0 ? L.T("Gestoppt", "Stopped") : failed > 0 ? L.T("Fertig mit Problemen", "Done with problems") : L.T("Pflege fertig", "Maintenance done");
+        var kind = failed + notPossible > 0 ? NoticeKind.Warning : NoticeKind.Done;
+        string title = notPossible > 0 && done.Count == 0 && cancelled == 0 && failed == 0 ? L.T("Nicht möglich", "Not possible")
+            : cancelled > 0 && done.Count == 0 ? L.T("Gestoppt", "Stopped")
+            : failed + notPossible > 0 ? L.T("Fertig mit Problemen", "Done with problems")
+            : L.T("Pflege fertig", "Maintenance done");
         string text = string.Join("\n", results.Select(r => $"{r.Drive.Name}: {r.Drive.ResultText}"));
         Notify?.Invoke(new Notice(kind, title, text)
         {
-            Counts = new RunCounts(done.Count - fine, fine, cancelled, failed, frag),
+            Counts = new RunCounts(done.Count - fine, fine, cancelled, failed + notPossible, frag),
         });
         StatusLine = title;
         LoadHistory();
         AutoSaveReports(done.Select(r => r.Drive).Distinct());
-        BatchFinished?.Invoke(new BatchOutcome(automatic, done.Count));
+        // Regeln während des Durchgangs geändert: erst jetzt (nach den Berichten) verwerfen, damit Karte und nächster Lauf sie kennen
+        foreach (var d in _reclassify.Where(d => !d.IsWorking).ToList())
+        {
+            _reclassify.Remove(d);
+            d.Model = null;
+            if (d == Selected && !ShuttingDown)
+                Later(() => { if (d.Model == null && !d.IsWorking && !ShuttingDown && CanWork) _ = d.AnalyzeAsync(Settings); });
+        }
+        // keine Danach-Aktion (Herunterfahren usw.), wenn der Nutzer gestoppt hat oder etwas abgebrochen wurde, wenn nur die
+        // Leerlauf-Automatik lief (der Nutzer sitzt evtl. noch davor) oder nur einzelne Dateien (Explorer, Ziehen) dran waren
+        bool stopped = _userStopped || cancelled > 0;
+        bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
+        int completed = stopped || _batchIdleOnly || filesOnly ? 0 : done.Count;
+        var after = AfterThisRun;
+        AfterThisRun = null;
+        _userStopped = false;
+        BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, _batchStarted, after));
     }
 
     /// <summary>Pausen der Automatik vergessen (Durchgang zu Ende oder vom Nutzer gestoppt).</summary>
@@ -1231,11 +1547,45 @@ public sealed partial class MainViewModel : ObservableObject
         _batteryPausedDrives.Clear();
     }
 
+    /// <summary>Alles melden, was davon abhängt, ob ein Durchgang läuft oder vorbereitet wird (Leiste, „Alle pausieren“).</summary>
+    private void RaiseRunState()
+    {
+        OnPropertyChanged(nameof(AnyRunning));
+        OnPropertyChanged(nameof(RunningText));
+        RaisePauseAll();
+    }
+
+    /// <summary>Vorbereitung beginnen (Analyse vor der Pflege, Start-Layout, Rückfragen): zählt als „läuft“, „Stoppen“ bricht sie ab.</summary>
+    private CancellationTokenSource BeginPrep(DriveViewModel? d)
+    {
+        var cts = new CancellationTokenSource();
+        _preps.Add((cts, d));
+        _preparing++;
+        RaiseRunState();
+        return cts;
+    }
+
+    private void EndPrep(CancellationTokenSource cts)
+    {
+        _preps.RemoveAll(p => p.Cts == cts);
+        cts.Dispose();
+        _preparing--;
+        RaiseRunState();
+    }
+
     [RelayCommand]
     private void PauseSelected() => Selected?.PauseResume();
 
     [RelayCommand]
-    private void StopSelected() => Selected?.Stop();
+    private void StopSelected()
+    {
+        if (Selected is not { } d) return;
+        // gehört das Laufwerk zum laufenden Durchgang, folgt keine Danach-Aktion (Herunterfahren usw.)
+        if (_outstanding > 0 && d.IsWorking) _userStopped = true;
+        foreach (var (cts, drive) in _preps.ToList())
+            if (drive == d) cts.Cancel();
+        d.Stop();
+    }
 
     /// <summary>Läuft noch etwas, das sich anhalten lässt? Dann pausiert der Knopf, sonst setzt er fort.</summary>
     private bool AnyPausableRunning => Drives.Any(d => d.State == DriveState.Running && d.CanPause);
@@ -1261,12 +1611,23 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (anyActive) d.Pause(); else d.Resume();
         }
-        ClearAutoPause();
+        if (anyActive) ClearAutoPause();
+        else
+        {
+            // Fortsetzen: der Nutzer übernimmt. _autoPaused/_batteryPaused bleiben gesetzt, sonst pausiert die Automatik im
+            // nächsten Takt gleich wieder; sie fallen zurück, sobald der PC frei bzw. wieder am Netz ist
+            _autoPausedDrives.Clear();
+            _batteryPausedDrives.Clear();
+        }
     }
 
     [RelayCommand]
     public void StopAll()
     {
+        _stopGeneration++;
+        if (_outstanding > 0 || _preparing > 0) _userStopped = true;
+        // Vorbereitungen abbrechen: nach der laufenden Analyse bzw. dem Start-Layout startet nichts mehr
+        foreach (var (cts, _) in _preps.ToList()) cts.Cancel();
         foreach (var d in Drives.Where(d => d.IsWorking)) d.Stop();
         ClearAutoPause();
     }
@@ -1285,7 +1646,31 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var d in Drives.ToList())
         {
             var info = now.FirstOrDefault(i => i.Letter.Equals(d.Letter, StringComparison.OrdinalIgnoreCase));
-            if (d.IsWorking || (info != null && info.TotalBytes == d.Info.TotalBytes)) continue;
+            // derselbe Datenträger: gleiche Größe, gleiches Dateisystem und (wenn bekannt) dieselbe Platte
+            bool same = info != null && info.TotalBytes == d.Info.TotalBytes && info.FileSystem == d.Info.FileSystem
+                        && (info.DiskNumber == d.Info.DiskNumber || info.DiskNumber < 0 || d.Info.DiskNumber < 0);
+            if (d.IsWorking)
+            {
+                // arbeitet: bleibt stehen, aber nach dem Lauf erneut abgleichen (sonst bleibt es als Geist in der Liste)
+                if (!same)
+                {
+                    _resyncPending = true;
+                    if (info == null) _vanished.Add(d.Letter);
+                }
+                continue;
+            }
+            if (same)
+            {
+                if (_vanished.Remove(d.Letter))
+                {
+                    // fehlte während eines Laufs und ist wieder da: alte Karte und Fehlerzustand nicht weiterverwenden
+                    d.Model = null;
+                    if (d.State == DriveState.Failed) d.State = DriveState.Idle;
+                }
+                if (info != d.Info) d.RefreshInfo(info!);
+                continue;
+            }
+            _vanished.Remove(d.Letter);
             d.PropertyChanged -= OnDriveChanged;
             Drives.Remove(d);
             changed = true;
@@ -1303,7 +1688,6 @@ public sealed partial class MainViewModel : ObservableObject
             changed = true;
         }
         if (!changed) return;
-        OnPropertyChanged(nameof(DrivesCountText));
         if (Selected == null || !Drives.Contains(Selected))
             Selected = Drives.FirstOrDefault(d => d.IsHdd && d.Supported) ?? Drives.FirstOrDefault(d => d.Supported) ?? Drives.FirstOrDefault();
         ApplyKnown();
