@@ -59,7 +59,8 @@ public partial class DriveRulesWindow
             BootFilesFront = Read(BootBox),
             LargeToEnd = Read(LargeBox),
             Consolidate = Read(GapsBox),
-            Exclusions = ExclusionsBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+            // einheitliche Form wie in den Einstellungen (ohne abschließenden „\“, „\“ statt „/“)
+            Exclusions = MainViewModel.NormalizePaths(ExclusionsBox.Text),
         };
         if (r.IsEmpty) _s.DriveRules.Remove(_letter);
         else _s.DriveRules[_letter] = r;

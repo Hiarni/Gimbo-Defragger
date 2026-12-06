@@ -171,7 +171,7 @@
                 </c:SettingCard>
                 <c:SettingCard Header="{l:T 'Große Dateien ab', 'Large files from'}" Icon="DocumentData24" Tone="Neutral">
                     <StackPanel Orientation="Horizontal">
-                        <TextBox Style="{StaticResource Num}" Text="{Binding Settings.LargeFileMb, UpdateSourceTrigger=LostFocus}" />
+                        <TextBox Style="{StaticResource Num}" Text="{Binding LargeFileMb, UpdateSourceTrigger=LostFocus}" />
                         <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="MB" />
                     </StackPanel>
                 </c:SettingCard>
@@ -208,11 +208,11 @@
                     <ui:ToggleSwitch IsChecked="{Binding Settings.RefreshBootLayout}" />
                 </c:SettingCard>
                 <c:SettingCard Description="{Binding MftZoneNote}" Header="{l:T 'MFT-Reserve (für alle Laufwerke)', 'MFT reserve (all drives)'}" Icon="Database24" Tone="Purple">
-                    <ComboBox Width="190" SelectedIndex="{Binding MftZoneUi}" ToolTip="{l:T 'Platz, den NTFS für das Wachsen der MFT freihält. Mehr Reserve hält die MFT bei sehr vielen Dateien in einem Stück.', 'Space NTFS keeps free for the MFT to grow. More reserve keeps the MFT in one piece with very many files.'}">
-                        <ComboBoxItem Content="{l:T '12,5 % (Standard)', '12.5 % (default)'}" />
-                        <ComboBoxItem Content="25 %" />
-                        <ComboBoxItem Content="{l:T '37,5 %', '37.5 %'}" />
-                        <ComboBoxItem Content="50 %" />
+                    <ComboBox Width="190" SelectedIndex="{Binding MftZoneUi}" ToolTip="{l:T 'Platz, den NTFS für das Wachsen der MFT freihält. Mehr Reserve hält die MFT bei sehr vielen Dateien in einem Stück. Ungefähre Startgröße von MFT plus Reserve, gilt je Laufwerk beim Einbinden.', 'Space NTFS keeps free for the MFT to grow. More reserve keeps the MFT in one piece with very many files. Approximate initial size of MFT plus reserve, applies per drive when mounted.'}">
+                        <ComboBoxItem Content="{l:T 'etwa 200 MB (Standard)', 'about 200 MB (default)'}" />
+                        <ComboBoxItem Content="{l:T 'etwa 400 MB', 'about 400 MB'}" />
+                        <ComboBoxItem Content="{l:T 'etwa 600 MB', 'about 600 MB'}" />
+                        <ComboBoxItem Content="{l:T 'etwa 800 MB', 'about 800 MB'}" />
                     </ComboBox>
                 </c:SettingCard>
 

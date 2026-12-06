@@ -67,7 +67,12 @@ public static class PageLayout
             page.Dispatcher.BeginInvoke(() =>
             {
                 pending = false;
-                (page.DataContext as ViewModels.MainViewModel)?.Settings.Save();
+                if (page.DataContext is ViewModels.MainViewModel vm)
+                {
+                    vm.Settings.Save();
+                    // Hinweise, die von den Schaltern abhängen (Wiederherstellungspunkte, Empfehlung), neu berechnen
+                    vm.SettingsChanged();
+                }
                 foreach (var t in refresh)
                     BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.UpdateTarget();
                 refresh.Clear();

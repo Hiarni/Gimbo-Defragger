@@ -50,6 +50,7 @@ public partial class MainWindow
         SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
         var nav = page switch { "schedule" => NavSchedule, "history" => NavHistory, "reports" => NavReports, "settings" => NavSettings, _ => NavDrives };
         if (nav.IsChecked != true) nav.IsChecked = true;
+        if (page == "drives") Vm.SettingsChanged(); // Einstellungen evtl. geändert: Hinweise auf der Laufwerksseite auffrischen
         if (page == "schedule") Vm.LoadAutoDrives();
         if (page == "history") Vm.LoadHistory();
         if (page == "reports") Vm.LoadReports();
