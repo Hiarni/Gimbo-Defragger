@@ -434,24 +434,15 @@ public sealed class DefragEngine
         long n = f.Clusters;
         if (n <= 0 || f.Fragments < 4) return false;
         int maxPieces = f.Fragments / 2;
-        List<LcnRange> gaps;
+        List<LcnRange> largest;
         lock (_m.Sync)
         {
             if (_m.Free.TotalFree < n) return false;
-            // selbst die größten erlaubten Lücken reichen nicht: abbrechen, ohne alle Lücken zu kopieren
+            // selbst die größten erlaubten Lücken reichen nicht: abbrechen, ohne die Lücken zu durchsuchen
             if (_m.Free.Largest * (long)maxPieces < n) return false;
-            gaps = _m.Free.ToList();
+            // nur die maxPieces größten Lücken gebraucht (größte zuerst), ohne alle Lücken zu kopieren
+            largest = _m.Free.LargestGaps(maxPieces);
         }
-        // nur die maxPieces größten Lücken gebraucht: kleiner Heap statt alle Lücken sortieren
-        var heap = new PriorityQueue<LcnRange, long>(maxPieces + 1);
-        foreach (var g in gaps)
-        {
-            heap.Enqueue(g, g.Length);
-            if (heap.Count > maxPieces) heap.Dequeue();
-        }
-        var largest = new List<LcnRange>(heap.Count);
-        while (heap.TryDequeue(out var g, out _)) largest.Add(g);
-        largest.Reverse(); // größte zuerst
         var chosen = new List<LcnRange>();
         long sum = 0;
         foreach (var g in largest)
@@ -826,16 +817,9 @@ public sealed class DefragEngine
     /// <summary>
     /// Hinterste Stelle ab <paramref name="minLcn"/>, an der <paramref name="need"/> Cluster frei sind und die bis
     /// <paramref name="maxEnd"/> endet; -1 wenn keine. Nach „Große Dateien nach hinten“ reicht die hinterste Lücke fast immer
-    /// über die Grenze hinaus; dann zählt ihr Teil vor der Grenze (Aufrufer hält die Modell-Sperre).
+    /// über die Grenze hinaus; dann zählt ihr Teil vor der Grenze, sonst die nächste passende Lücke davor (Aufrufer hält die Modell-Sperre).
     /// </summary>
-    private long LastFitBelow(long need, long minLcn, long maxEnd)
-    {
-        long t = _m.Free.LastFit(need, minLcn);
-        if (t >= 0 && t + need <= maxEnd) return t;
-        long s = maxEnd - need;
-        if (s >= minLcn && _m.Free.IsFree(s, need)) return s;
-        return -1;
-    }
+    private long LastFitBelow(long need, long minLcn, long maxEnd) => _m.Free.LastFit(need, minLcn, maxEnd);
 
     // ================= Verschieben einer Datei =================
 
@@ -874,7 +858,12 @@ public sealed class DefragEngine
             }
             if (!Extents.SameLayout(fresh, f.Extents))
             {
-                lock (_m.Sync) _m.ApplyNewLayout(f, fresh, f.Kind);
+                lock (_m.Sync)
+                {
+                    var old = f.Extents;
+                    _m.ApplyNewLayout(f, fresh, f.Kind);
+                    NoteFreed(old, fresh);
+                }
                 return false; // geändert: der Aufrufer bewertet neu
             }
         }
@@ -898,10 +887,9 @@ public sealed class DefragEngine
                 if (_vol.IsFreeNow(r.Lcn, r.Length)) continue;
                 if (!_vol.IsAlive()) throw Gone();
                 // Windows oder ein anderes Programm hat dort inzwischen geschrieben: nur die wirklich belegten Teile merken,
-                // nicht den ganzen Zielbereich (eine kleine Protokolldatei soll keine 20-GB-Lücke kosten)
-                var used = UsedParts(r);
-                lock (_m.Sync)
-                    foreach (var u in used) _m.MarkForeign(u);
+                // nicht den ganzen Zielbereich (eine kleine Protokolldatei soll keine 20-GB-Lücke kosten). Lässt sich die
+                // Belegung nicht abfragen, nichts buchen.
+                BookForeign(_vol.UsedIn(r.Lcn, r.Length));
                 return false;
             }
         }
@@ -931,10 +919,13 @@ public sealed class DefragEngine
         long toff = 0;
         bool failed = false;
         bool gone = false;
+        VolumeLostException? lost = null;
         OperationCanceledException? cancel = null;
         var expected = f.Extents;
         bool locked = false;
+        bool deleted = false;
         LcnRange? refused = null;
+        bool refusedBlind = false;
         long moved = 0;
         long lastPart = Environment.TickCount64;
         try
@@ -948,15 +939,42 @@ public sealed class DefragEngine
                     var tr = targets[ti];
                     long dest = tr.Lcn + toff;
                     long cnt = Math.Min(chunk, Math.Min(run.Length - done, tr.Length - toff));
-                    var r = _dry ? MoveResult.Ok : MoveWithRetry(f, run.Vcn + done, dest, cnt);
+                    bool fresh = false;
+                    var r = _dry ? MoveResult.Ok : MoveWithRetry(f, run.Vcn + done, dest, cnt, out fresh);
                     if (r != MoveResult.Ok)
                     {
                         failed = true;
                         // Laufwerk weg: weder die Datei als gesperrt noch das Ziel als belegt merken
                         if (!_dry && !_vol.IsAlive()) { gone = true; break; }
-                        locked = r is MoveResult.Locked or MoveResult.Gone;
                         // nur den abgelehnten Schritt als belegt merken, nicht den ganzen Zielbereich
-                        if (r == MoveResult.TargetBusy && toff == 0) refused = new LcnRange(dest, cnt);
+                        var step = new LcnRange(dest, cnt);
+                        switch (r)
+                        {
+                            case MoveResult.Locked:
+                                locked = true;
+                                break;
+                            case MoveResult.Gone:
+                                deleted = true; // gelöscht: im Abgleich freigeben statt als gesperrt zu führen
+                                break;
+                            case MoveResult.TargetBusy:
+                                refused = step;
+                                break;
+                            case MoveResult.Refused when !fresh && !_vol.BitmapBlocked:
+                                // Ziel laut Belegung frei und nicht gerade erst frei geworden: die Datei selbst lässt sich nicht verschieben
+                                locked = true;
+                                break;
+                            case MoveResult.Refused:
+                            {
+                                // Ohne Belegungs-Abfrage (oder nach vergeblichem Warten auf den Prüfpunkt) ist offen, ob es am Ziel
+                                // oder an der Datei liegt. Lehnt NTFS die Datei auch an einem zweiten Ziel ab, liegt es an ihr;
+                                // so kostet eine nicht verschiebbare Datei höchstens einen Schritt freien Platz, nicht eine Lücke je Phase.
+                                int times = _refusals[f] = _refusals.GetValueOrDefault(f) + 1;
+                                if (times >= 2) locked = true;
+                                else if (!fresh) { refused = step; refusedBlind = true; }
+                                // fresh: selbst frei gemachtes Ziel, nur diesmal auslassen (nach dem Prüfpunkt wieder nutzbar)
+                                break;
+                            }
+                        }
                         break;
                     }
                     expected = Extents.Remap(expected, run.Vcn + done, cnt, dest) ?? expected;
@@ -982,19 +1000,45 @@ public sealed class DefragEngine
             cancel = ex;
             failed = true;
         }
+        catch (VolumeLostException ex)
+        {
+            // Laufwerk mitten im Schritt verschwunden: Reservierung trotzdem zurückgeben, dann den Fehler weiterreichen
+            lost = ex;
+            gone = true;
+            failed = true;
+        }
 
-        // 3. Abgleich mit der Wirklichkeit
-        var after = _dry ? expected : (_vol.QueryExtents(f) ?? expected);
+        // 3. Abgleich mit der Wirklichkeit (ist das Laufwerk weg, gilt der Stand nach den bestätigten Schritten)
+        Extent[] after = expected;
+        List<LcnRange>? refusedUsed = null;
+        if (!_dry && !gone)
+        {
+            try
+            {
+                // gelöschte Datei: nichts mehr zu öffnen, ihre Cluster sind frei
+                after = _vol.QueryExtents(f) ?? (deleted ? [] : expected);
+                // abgelehntes Ziel: nur die wirklich belegten Teile (ohne Belegungs-Abfrage den abgelehnten Schritt)
+                if (refused is { } rf) refusedUsed = refusedBlind ? [rf] : _vol.UsedIn(rf.Lcn, rf.Length);
+            }
+            catch (VolumeLostException ex)
+            {
+                lost = ex;
+                gone = true;
+            }
+        }
         lock (_m.Sync)
         {
             // Reservierung zurückgeben; ApplyNewLayout belegt danach die wirklich genutzten neuen Bereiche
             foreach (var r in targets) _m.Free.Release(r.Lcn, r.Length);
+            var old = f.Extents;
             _m.ApplyNewLayout(f, after, oldKind);
+            if (!_dry) NoteFreed(old, after);
             if (!failed && countAsMoved) _m.SetFlags(f, FileFlags.Moved);
-            // Ziel von NTFS abgelehnt, obwohl es frei schien: als belegt merken, sonst würde es immer wieder versucht
-            if (refused is { } rf && _m.Free.IsFree(rf.Lcn, rf.Length)) _m.MarkForeign(rf);
         }
+        // Ziel von NTFS abgelehnt, obwohl es frei schien: als belegt merken, sonst würde es immer wieder versucht
+        if (!gone) BookForeign(refusedUsed);
         _m.Map!.Busy = [];
+        if (lost != null) throw lost;
         if (gone) throw Gone();
         if (locked) MarkLocked(f);
         AfterEachMove?.Invoke(f);
@@ -1011,37 +1055,74 @@ public sealed class DefragEngine
     }
 
     /// <summary>
-    /// Teile eines Bereichs, die laut Laufwerk belegt sind: halbiert den Bereich, solange die Abfrage es eingrenzt
-    /// (höchstens 64 Abfragen, Stücke ab 256 Clustern). Im Zweifel gilt ein Stück als belegt.
+    /// Laut Laufwerk belegte Teile im Modell als fremd belegt buchen (null: Belegung ließ sich nicht abfragen, nichts buchen).
+    /// <see cref="VolumeModel.MarkForeign"/> bucht nur, was das Modell bisher als frei führt.
     /// </summary>
-    private List<LcnRange> UsedParts(LcnRange r)
+    private void BookForeign(List<LcnRange>? used)
     {
-        var used = new List<LcnRange>();
-        int budget = 64;
-        var todo = new Stack<LcnRange>();
-        todo.Push(r); // bekannt: enthält Belegtes
-        while (todo.Count > 0)
-        {
-            var x = todo.Pop();
-            if (x.Length <= 256 || budget < 2) { used.Add(x); continue; }
-            long half = x.Length / 2;
-            foreach (var h in new[] { new LcnRange(x.Lcn, half), new LcnRange(x.Lcn + half, x.Length - half) })
-            {
-                budget--;
-                if (!_vol.IsFreeNow(h.Lcn, h.Length)) todo.Push(h);
-            }
-        }
-        return used;
+        if (used == null || used.Count == 0) return;
+        lock (_m.Sync)
+            foreach (var u in used) _m.MarkForeign(u);
     }
 
-    private MoveResult MoveWithRetry(FileItem f, long vcn, long lcn, long count)
+    // Bereiche, die dieser Lauf gerade frei gemacht hat, mit Zeitpunkt: NTFS gibt sie erst nach dem nächsten Prüfpunkt wieder her
+    private readonly List<(LcnRange Range, long At)> _freed = new();
+
+    /// <summary>So lange gilt ein frei gewordener Bereich als „frisch“ (Ablehnungen dort sind dann kein Zeichen für eine gesperrte Datei).</summary>
+    private const long FreshMs = 30_000;
+
+    // je Datei: wie oft NTFS sie ohne erkennbaren Grund abgelehnt hat (Refused)
+    private readonly Dictionary<FileItem, int> _refusals = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Merkt, was beim Wechsel von <paramref name="before"/> nach <paramref name="after"/> frei geworden ist.</summary>
+    private void NoteFreed(Extent[] before, Extent[] after)
     {
+        var freed = Extents.Subtract(Extents.Physical(before), Extents.Physical(after));
+        if (freed.Count == 0) return;
+        long now = Environment.TickCount64;
+        lock (_freed)
+        {
+            // nach Zeit geordnet: Abgelaufenes steht vorn
+            int stale = 0;
+            while (stale < _freed.Count && now - _freed[stale].At > FreshMs) stale++;
+            if (stale > 0) _freed.RemoveRange(0, stale);
+            foreach (var r in freed) _freed.Add((r, now));
+        }
+    }
+
+    private bool RecentlyFreed(long lcn, long count)
+    {
+        long now = Environment.TickCount64;
+        lock (_freed)
+        {
+            for (int i = _freed.Count - 1; i >= 0; i--)
+            {
+                var (r, at) = _freed[i];
+                if (now - at > FreshMs) break;
+                if (r.Overlaps(lcn, count)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Ein Schritt mit Wiederholung. Gewartet wird nur, wo es sich lohnt: Ziel belegt gemeldet, aber laut frischer Abfrage frei
+    /// (Wettlauf), oder abgelehnt in Clustern, die der Lauf gerade selbst frei gemacht hat (<paramref name="fresh"/>; NTFS gibt
+    /// sie erst nach dem nächsten Prüfpunkt her). Eine gesperrte Datei kostet so keine Wartezeit.
+    /// </summary>
+    private MoveResult MoveWithRetry(FileItem f, long vcn, long lcn, long count, out bool fresh)
+    {
+        fresh = false;
         for (int attempt = 0; ; attempt++)
         {
             var r = _vol.Move(f, vcn, lcn, count);
             if (r is MoveResult.Ok or MoveResult.Locked or MoveResult.Gone) return r;
+            if (r == MoveResult.Refused)
+            {
+                if (!RecentlyFreed(lcn, count)) return r;
+                fresh = true;
+            }
             if (attempt >= BusyRetries) return r;
-            // Frisch freigegebene Cluster gibt NTFS erst nach dem nächsten Prüfpunkt her: kurz warten
             if (r == MoveResult.TargetBusy && !_vol.IsFreeNow(lcn, count)) return r;
             if (BusyWait > TimeSpan.Zero) _ct.WaitHandle.WaitOne(BusyWait);
             Checkpoint();

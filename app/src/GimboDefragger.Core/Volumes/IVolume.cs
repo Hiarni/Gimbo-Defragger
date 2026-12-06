@@ -12,6 +12,11 @@ public enum MoveResult
     /// <summary>Datei gibt es nicht mehr.</summary>
     Gone,
     Failed,
+    /// <summary>
+    /// NTFS verweigert, obwohl das Ziel frei gemeldet wird (bzw. ohne Belegungs-Abfrage): entweder frisch freigegebene Cluster,
+    /// die NTFS erst nach dem nächsten Prüfpunkt hergibt, oder die Datei selbst lässt sich nicht verschieben. Die Engine entscheidet.
+    /// </summary>
+    Refused,
 }
 
 public sealed record ScanProgress(string Phase, long Done, long Total, long Files);
@@ -49,6 +54,12 @@ public interface IVolume : IDisposable
 
     /// <summary>Ist das Laufwerk noch erreichbar (nicht abgezogen, nicht ausgehängt)? Nach Fehlern beim Öffnen oder Verschieben prüfen.</summary>
     bool IsAlive() => true;
+
+    /// <summary>
+    /// Windows verweigert die Belegungs-Abfrage (z. B. Xbox-Spielefilter): <see cref="IsFreeNow"/> kann dann nichts sagen, und bei
+    /// einer Ablehnung (<see cref="MoveResult.Refused"/>) ist unklar, ob das Ziel belegt ist oder die Datei sich nicht verschieben lässt.
+    /// </summary>
+    bool BitmapBlocked => false;
 
     /// <summary>Pfad für Anzeige und Ausschlüsse.</summary>
     string PathOf(VolumeModel model, FileItem file) => model.PathOf(file);

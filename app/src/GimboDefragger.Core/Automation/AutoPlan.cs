@@ -19,7 +19,8 @@ public static class AutoPlan
         if (!info.Supported) return null;
         if (info.Media == MediaKind.Ssd) return s.AutoTrimSsd && info.Trim ? JobKind.Retrim : null;
         if (stats == null) return JobKind.Optimize;
-        bool fragmented = stats.Fragmentation * 100 >= s.AutoMinFragmentation;
+        // nur, was ein Lauf auch verbessern kann (Ausgeschlossenes, Gesperrtes und Komprimiertes bleibt sonst ewig „fragmentiert“)
+        bool fragmented = stats.ActionableFragmentation * 100 >= s.AutoMinFragmentation;
         bool scatteredFree = (effective ?? s).HddConsolidate && stats.FreeSpaceFragmentation > 0.5 && stats.FreeGaps > 200;
         return fragmented || scatteredFree ? JobKind.Optimize : null;
     }

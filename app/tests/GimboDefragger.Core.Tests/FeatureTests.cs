@@ -73,9 +73,17 @@ public class FeatureTests
     public void Gentle_run_only_moves_what_the_estimate_counts()
     {
         var vol = Aged(seed: 7);
-        var s = new AppSettings { HddConsolidate = true, HddLargeToEnd = true, HddBootFilesFront = true, FastFolders = ["Spiele"] };
+        // ein echter Ordner aus dem Modell, mit Laufwerksbuchstaben (sonst gälte er für kein Laufwerk)
+        var probe = Analyzer.Analyze(vol, new AppSettings(), null, CancellationToken.None);
+        string folder = probe.Files.Where(f => !f.IsDirectory && f.Movable)
+            .GroupBy(f => Path.GetDirectoryName(probe.PathOf(f)) ?? "")
+            .Where(g => g.Key.Length > 3 && g.Count(f => f.Fragments == 1) >= 3).First().Key;
+        var s = new AppSettings { HddConsolidate = true, HddLargeToEnd = true, HddBootFilesFront = true, FastFolders = [folder] };
         var model = Analyzer.Analyze(vol, s, null, CancellationToken.None);
-        var gentle = s.ForDrive("D:", gentle: true);
+        var fast = model.Files.Where(f => (f.Flags & FileFlags.Fast) != 0 && !f.IsDirectory && f.Fragments == 1).ToList();
+        Assert.NotEmpty(fast);
+        var fastBefore = fast.ToDictionary(f => f, f => f.Extents);
+        var gentle = s.ForDrive(model.Info.Letter, gentle: true);
         var (bytes, atLeast) = ShadowCopies.EstimateGrowth(model, gentle, JobKind.Optimize);
         Assert.False(atLeast);
         Assert.True(bytes > 0);
@@ -85,6 +93,8 @@ public class FeatureTests
         var report = engine.Run(JobKind.Optimize, CancellationToken.None);
         Assert.True(report.BytesMoved > 0);
         Assert.True(report.BytesMoved <= bytes, $"verschoben {report.BytesMoved}, geschätzt {bytes}");
+        // schonend: schnelle Ordner kommen nicht nach vorn, ihre Dateien am Stück bleiben liegen
+        Assert.All(fast, f => Assert.True(Extents.SameLayout(fastBefore[f], f.Extents), $"{f.Name} wurde verschoben"));
     }
 
     [Fact]
@@ -97,7 +107,7 @@ public class FeatureTests
         var after = before with { Count = 2, UsedBytes = 7L << 30 };
         string text = after.GrowthSince(before)!;
         Assert.Contains("+3", text);
-        Assert.Contains("1", text);
+        Assert.Contains(L.T("1 älteren Punkt", "1 older point"), text);
         Assert.Null(after.GrowthSince(null));
     }
 
@@ -134,7 +144,14 @@ public class FeatureTests
         string folder = Path.GetDirectoryName(model.PathOf(some))!;
         var m = Classifier.Matcher(model, [folder + "\\"]);
         Assert.True(m(some));
-        Assert.All(model.Files.Where(m), f => Assert.StartsWith(folder, model.PathOf(f), StringComparison.OrdinalIgnoreCase));
+        Assert.All(model.Files.Where(m), f =>
+        {
+            string p = model.PathOf(f);
+            if (!p.Equals(folder, StringComparison.OrdinalIgnoreCase)) Assert.StartsWith(folder + "\\", p, StringComparison.OrdinalIgnoreCase);
+        });
+        // Geschwisterordner, dessen Name mit dem gewählten beginnt, gehört nicht dazu
+        Assert.False(m(new FileItem { Name = "x.bin", Path = folder + "2\\x.bin" }));
+        Assert.True(m(new FileItem { Name = "x.bin", Path = folder + "\\tief\\x.bin" }));
     }
 
     [Fact]

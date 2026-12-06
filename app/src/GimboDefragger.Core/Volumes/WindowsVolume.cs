@@ -16,17 +16,6 @@ public sealed unsafe class WindowsVolume : IVolume
     private readonly SafeFileHandle _volume;
     private Native.NTFS_VOLUME_DATA _ntfs;
     private readonly bool _hasNtfsData;
-    /// <summary>Ziele, die NTFS ohne Belegungs-Abfrage (BitmapBlocked) abgelehnt hat, mit Zeitpunkt (Environment.TickCount64).</summary>
-    private readonly List<(LcnRange Range, long At)> _refused = new();
-
-    /// <summary>
-    /// So lange gilt ein abgelehntes Ziel noch als frei: Frisch freigegebene Cluster gibt NTFS erst nach dem nächsten Prüfpunkt
-    /// her, die Engine wartet dann kurz und versucht es erneut. Erst danach gilt das Ziel als belegt.
-    /// </summary>
-    private const long RefusedGraceMs = 3_000;
-
-    /// <summary>Nach dieser Zeit wird ein abgelehntes Ziel vergessen (die Liste wächst nicht unbegrenzt).</summary>
-    private const long RefusedKeepMs = 120_000;
 
     public WindowsVolume(VolumeInfo info)
     {
@@ -97,18 +86,17 @@ public sealed unsafe class WindowsVolume : IVolume
     {
         if (lcn < 0 || count <= 0 || lcn + count > Info.TotalClusters) return false;
         var used = ReadUsed(lcn, count, firstOnly: true, out bool blocked);
-        // Abfrage gesperrt: NTFS prüft beim Verschieben selbst, ob das Ziel frei ist (sonst Fehler, kein Datenverlust)
-        if (blocked) return RefusedIn(lcn, count).Count == 0;
+        // Abfrage gesperrt: NTFS prüft beim Verschieben selbst, ob das Ziel frei ist (sonst Fehler, kein Datenverlust);
+        // abgelehnte Ziele merkt sich die Engine im Modell
+        if (blocked) return true;
         return used is { Count: 0 };
     }
 
     public List<LcnRange>? UsedIn(long lcn, long count)
     {
         if (lcn < 0 || count <= 0 || lcn + count > Info.TotalClusters) return null;
-        var used = ReadUsed(lcn, count, firstOnly: false, out bool blocked);
-        if (blocked) return RefusedIn(lcn, count);
-        // Abfrage gescheitert oder Antwort zu kurz: null, dann wird nichts als belegt gebucht
-        return used;
+        // Abfrage gesperrt, gescheitert oder Antwort zu kurz: null, dann wird nichts als belegt gebucht
+        return ReadUsed(lcn, count, firstOnly: false, out _);
     }
 
     /// <summary>
@@ -159,35 +147,6 @@ public sealed unsafe class WindowsVolume : IVolume
             return used;
         }
         finally { NativeMemory.Free(buf); }
-    }
-
-    /// <summary>Ohne Belegungs-Abfrage: die Teile des Bereichs, die NTFS beim Verschieben schon länger als belegt abgelehnt hat.</summary>
-    private List<LcnRange> RefusedIn(long lcn, long count)
-    {
-        long now = Environment.TickCount64;
-        var hits = new List<LcnRange>();
-        lock (_refused)
-        {
-            _refused.RemoveAll(e => now - e.At > RefusedKeepMs);
-            foreach (var (r, at) in _refused)
-            {
-                if (now - at < RefusedGraceMs || !r.Overlaps(lcn, count)) continue;
-                long s = Math.Max(r.Lcn, lcn), e = Math.Min(r.End, lcn + count);
-                hits.Add(new LcnRange(s, e - s));
-            }
-        }
-        return Model.Extents.Normalize(hits);
-    }
-
-    private void Refuse(long lcn, long count)
-    {
-        lock (_refused)
-        {
-            // schon vermerkt: den ersten Zeitpunkt behalten, sonst gälte das Ziel bei jedem neuen Versuch wieder als frei
-            foreach (var (r, _) in _refused)
-                if (r.Lcn == lcn && r.Length == count) return;
-            _refused.Add((new LcnRange(lcn, count), Environment.TickCount64));
-        }
     }
 
     // ---------------- Dateien öffnen, Lage abfragen, verschieben ----------------
@@ -293,11 +252,7 @@ public sealed unsafe class WindowsVolume : IVolume
             Debug.WriteLine($"MOVE_FILE {file.Name} vcn {vcn} -> {lcn} x{count}: {err}");
             // anderer Fehler als „verweigert“: erst prüfen, ob das Laufwerk überhaupt noch da ist
             if (err != Native.ERROR_ACCESS_DENIED) EnsureAlive();
-            bool blocked = BitmapBlocked;
-            var res = MapMoveError(err, blocked, () => IsFreeNow(lcn, count));
-            // ohne Belegungs-Abfrage: abgelehntes Ziel merken (IsFreeNow meldet es nach kurzer Wartezeit belegt)
-            if (blocked && res == MoveResult.TargetBusy) Refuse(lcn, count);
-            return res;
+            return MapMoveError(err, BitmapBlocked, () => IsFreeNow(lcn, count));
         }
         finally
         {
@@ -306,15 +261,17 @@ public sealed unsafe class WindowsVolume : IVolume
     }
 
     /// <summary>
-    /// Ordnet einen Fehler von FSCTL_MOVE_FILE einem Ergebnis zu. Ohne Belegungs-Abfrage (bitmapBlocked) gilt ERROR_ACCESS_DENIED
-    /// als belegtes Ziel. Sonst entscheidet die frische Belegung: Ziel belegt → TargetBusy; Ziel frei und trotzdem verweigert →
-    /// die Datei selbst lässt sich nicht verschieben (EFS ohne Zugriff, in Benutzung …).
+    /// Ordnet einen Fehler von FSCTL_MOVE_FILE einem Ergebnis zu. Ohne Belegungs-Abfrage (bitmapBlocked) ist ERROR_ACCESS_DENIED
+    /// eine Ablehnung, deren Grund offen bleibt (Refused). Sonst entscheidet die frische Belegung: Ziel belegt → TargetBusy;
+    /// Ziel frei und trotzdem verweigert → Refused: frisch freigegebene Cluster (NTFS-Prüfpunkt noch nicht durch) oder die Datei
+    /// selbst lässt sich nicht verschieben (EFS ohne Zugriff, in Benutzung …). Das entscheidet die Engine, die weiß, was sie
+    /// gerade selbst frei gemacht hat.
     /// </summary>
     internal static MoveResult MapMoveError(int err, bool bitmapBlocked, Func<bool> isFreeNow)
     {
-        if (bitmapBlocked) return err == Native.ERROR_ACCESS_DENIED ? MoveResult.TargetBusy : MoveResult.Failed;
+        if (bitmapBlocked) return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Refused : MoveResult.Failed;
         if (!isFreeNow()) return MoveResult.TargetBusy;
-        return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Locked : MoveResult.Failed;
+        return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Refused : MoveResult.Failed;
     }
 
     // ---------------- Einlesen ----------------

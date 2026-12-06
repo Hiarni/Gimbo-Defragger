@@ -128,7 +128,8 @@ public static class ShadowCopies
 
     /// <summary>
     /// Wie viel ein Lauf neu schreibt, also wie stark die Wiederherstellungspunkte etwa wachsen. Der Grundwert richtet sich nach
-    /// dem Auftrag: Defragmentieren und Optimieren zählen, was zersplittert ist und verschoben werden darf (beim Optimieren kommt
+    /// dem Auftrag: Defragmentieren und Optimieren zählen, was zersplittert ist und verschoben werden darf (auf SSDs nur stark
+    /// zersplitterte Dateien wie die Engine; beim Optimieren auf HDDs kommt
     /// Umsortieren noch dazu: mindestens). Lücken schließen zählt die unfragmentierten Dateien hinter der ersten Lücke,
     /// Startdateien nach vorn die Startdateien; beides ist eine obere Grenze (höchstens).
     /// </summary>
@@ -155,9 +156,11 @@ public static class ShadowCopies
                 default:
                     {
                         bool ssd = m.Info.Media == MediaKind.Ssd;
-                        int min = job == JobKind.Defragment && ssd ? Math.Max(2, eff.SsdMinFragments) : 2;
+                        // wie DefragEngine: auf SSDs fügen Defragmentieren und Optimieren nur stark zersplitterte Dateien
+                        // zusammen, Optimieren sortiert dort nichts um (also kein „mindestens“)
+                        int min = ssd && job is JobKind.Defragment or JobKind.Optimize ? Math.Max(2, eff.SsdMinFragments) : 2;
                         clusters = m.Files.Where(f => f.Fragments >= min && f.Movable).Sum(f => f.Clusters);
-                        bool more = job == JobKind.Optimize
+                        bool more = job == JobKind.Optimize && !ssd
                             && (eff.HddLargeToEnd || eff.HddConsolidate || eff.HddBootFilesFront || eff.FastFolders.Count > 0);
                         bound = more ? GrowthBound.AtLeast : GrowthBound.About;
                         break;

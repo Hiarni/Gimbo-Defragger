@@ -46,8 +46,21 @@ internal static class SafeFile
         }
     }
 
-    /// <summary>Text erst vollständig auf die Platte schreiben, dann die Datei ersetzen (vorige Fassung als „.bak“).</summary>
-    public static void Write(string path, string text)
+    /// <summary>
+    /// Text erst vollständig auf die Platte schreiben, dann die Datei ersetzen (vorige Fassung als „.bak“). dropOld: die neue
+    /// Fassung entfernt abgelaufene Einträge; dann bekommt auch die Sicherung die gekürzte Fassung, sonst blieben die Einträge
+    /// dort bis zum nächsten Schreiben liegen.
+    /// </summary>
+    public static void Write(string path, string text, bool dropOld = false)
+    {
+        WriteCore(path, text);
+        if (dropOld)
+        {
+            try { File.Copy(path, BackupOf(path), true); } catch { }
+        }
+    }
+
+    private static void WriteCore(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string tmp = path + ".tmp";
@@ -72,10 +85,21 @@ internal static class SafeFile
         File.Move(tmp, path, true);
     }
 
-    /// <summary>Datei samt Sicherung löschen.</summary>
+    /// <summary>Datei samt Sicherung und beiseitegelegten unlesbaren Fassungen („.defekt-…“) löschen.</summary>
     public static void Delete(string path)
     {
         try { File.Delete(path); } catch { }
         try { File.Delete(BackupOf(path)); } catch { }
+        try
+        {
+            string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            if (Directory.Exists(dir))
+                foreach (var f in Directory.GetFiles(dir, Path.GetFileName(path) + "*.defekt-*"))
+                    try { File.Delete(f); } catch { }
+        }
+        catch
+        {
+            // Ordner nicht lesbar: dann bleiben die Kopien
+        }
     }
 }
