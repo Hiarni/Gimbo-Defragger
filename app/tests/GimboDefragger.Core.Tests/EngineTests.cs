@@ -7,26 +7,45 @@ namespace GimboDefragger.Core.Tests;
 
 public class EngineTests
 {
-    private static SimVolume Aged(int seed = 7, long clusters = 400_000, int files = 2500, double fill = 0.6) =>
+    internal static SimVolume Aged(int seed = 7, long clusters = 400_000, int files = 2500, double fill = 0.6) =>
         SimDemo.Create(new SimDemo.Options { TotalClusters = clusters, Files = files, Seed = seed, Fill = fill });
 
-    private static (VolumeModel Model, DefragEngine Engine) Prepare(SimVolume vol, AppSettings? s = null)
+    // Clusterzahl je Datei vor dem Lauf: danach muss jede Datei noch gleich groß sein (Modell und Simulation rechnen beide
+    // mit Extents.Remap, ein Fehler dort fiele beim reinen Lagevergleich nicht auf)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VolumeModel, Dictionary<ulong, long>> SizeBefore = new();
+
+    internal static (VolumeModel Model, DefragEngine Engine) Prepare(SimVolume vol, AppSettings? s = null)
     {
         s ??= new AppSettings();
         var model = Analyzer.Analyze(vol, s, null, CancellationToken.None);
         model.BuildMap(2000);
+        SizeBefore.AddOrUpdate(model, model.Files.ToDictionary(f => f.Id, f => Extents.CountClusters(vol.TruthOf(f.Id))));
         var engine = new DefragEngine(vol, model, s) { BusyWait = TimeSpan.Zero, ChunkClusters = 1000 };
         return (model, engine);
     }
 
+    /// <summary>Lückenlose Dateireihenfolge: erstes Stück ab VCN 0, jedes weitere schließt an.</summary>
+    internal static void AssertVcnsComplete(Extent[] ext, string name)
+    {
+        if (ext.Length == 0) return;
+        Assert.True(ext[0].Vcn == 0, $"{name}: beginnt bei VCN {ext[0].Vcn}");
+        for (int i = 1; i < ext.Length; i++)
+            Assert.True(ext[i - 1].Vcn + ext[i - 1].Length == ext[i].Vcn, $"{name}: Lücke oder Überlappung bei VCN {ext[i].Vcn}");
+    }
+
     /// <summary>Modell und Wirklichkeit müssen nach dem Lauf übereinstimmen.</summary>
-    private static void AssertConsistent(SimVolume vol, VolumeModel model)
+    internal static void AssertConsistent(SimVolume vol, VolumeModel model)
     {
         Assert.Null(vol.Verify());
+        SizeBefore.TryGetValue(model, out var sizes);
         foreach (var f in model.Files)
         {
             var truth = vol.TruthOf(f.Id);
             Assert.True(Extents.SameLayout(truth, f.Extents), $"Lage von {f.Name} weicht ab");
+            AssertVcnsComplete(truth, f.Name);
+            AssertVcnsComplete(f.Extents, f.Name);
+            if (sizes != null && sizes.TryGetValue(f.Id, out long n))
+                Assert.True(n == Extents.CountClusters(truth), $"{f.Name}: {n} Cluster vorher, {Extents.CountClusters(truth)} danach");
         }
         var real = vol.ReadBitmap(CancellationToken.None);
         for (long i = 0; i < real.Length; i += 1)
@@ -103,8 +122,9 @@ public class EngineTests
         AssertConsistent(vol, model);
         var large = model.Files.Where(f => (f.Flags & FileFlags.Large) != 0 && f.Movable).ToList();
         var boot = model.Files.Where(f => (f.Flags & FileFlags.Boot) != 0 && f.Movable).ToList();
-        if (large.Count > 0 && boot.Count > 0)
-            Assert.True(boot.Average(f => (double)f.FirstLcn) < large.Average(f => (double)f.FirstLcn));
+        Assert.NotEmpty(large);
+        Assert.NotEmpty(boot);
+        Assert.True(boot.Average(f => (double)f.FirstLcn) < large.Average(f => (double)f.FirstLcn));
     }
 
     [Fact]
@@ -161,10 +181,22 @@ public class EngineTests
     public void Mft_optimize_reports_when_refused()
     {
         var vol = Aged(seed: 23);
-        var (model, engine) = Prepare(vol);
+        var (m0, _) = Prepare(vol);
+        var mft = m0.Files.First(f => (f.Flags & FileFlags.Mft) != 0);
+        var e = mft.Extents.Single();
+        // MFT in drei Teilen: das erste bleibt (dahinter die Reserve), zwei kleine Stücke liegen in Lücken weiter hinten
+        var runs = vol.ReadBitmap(CancellationToken.None).FreeRuns().Where(r => r.Length >= 32 && !vol.MftZone.Overlaps(r.Lcn, r.Length)).ToList();
+        vol.Relocate(mft.Id, [e, new Extent(e.Length, runs[^1].Lcn, 32), new Extent(e.Length + 32, runs[^2].Lcn, 32)]);
+        var before = vol.TruthOf(mft.Id);
+
+        var (model, engine) = Prepare(vol); // AllowMftMove ist aus: Windows verweigert das Verschieben
+        Assert.Equal(3, model.Files.First(f => (f.Flags & FileFlags.Mft) != 0).Fragments);
         var report = engine.Run(JobKind.MftOptimize, CancellationToken.None);
         AssertConsistent(vol, model);
-        Assert.NotEmpty(report.Notes);
+        Assert.True(Extents.SameLayout(vol.TruthOf(mft.Id), before));
+        Assert.Contains(report.Notes, n => n.Contains("nicht") || n.Contains("does not allow"));
+        // die für den Versuch geliehene MFT-Reserve ist danach wieder tabu
+        Assert.Equal(-1, model.Free.FirstFit(1, vol.MftZone.Lcn, vol.MftZone.End));
     }
 
     [Fact]
@@ -267,9 +299,27 @@ public class EngineTests
         using var cts = new CancellationTokenSource();
         int calls = 0;
         vol.BeforeMove = _ => { if (++calls == 40) cts.Cancel(); };
+        FileItem? last = null;
+        engine.AfterEachMove = f => last = f;
         var report = engine.Run(JobKind.Optimize, cts.Token);
         Assert.True(report.Cancelled);
         AssertConsistent(vol, model);
+        // die Datei, bei der abgebrochen wurde, gilt nicht als gesperrt (außer sie ist es in der Simulation wirklich)
+        Assert.NotNull(last);
+        var stopped = last!;
+        Assert.True(stopped.Movable || vol.AllFiles.First(x => x.Template.Id == stopped.Id).Locked, $"{stopped.Name} nach Abbruch gesperrt");
+
+        // Weitermachen wie in der App nach Stoppen und Starten: derselbe Stand wie ohne Unterbrechung
+        vol.BeforeMove = null;
+        var again = new DefragEngine(vol, model, new AppSettings()) { BusyWait = TimeSpan.Zero, ChunkClusters = 1000 }.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.False(again.Cancelled);
+        AssertConsistent(vol, model);
+        var plainVol = Aged(seed: 13);
+        var (plain, plainEngine) = Prepare(plainVol);
+        plainEngine.Run(JobKind.Optimize, CancellationToken.None);
+        long expected = plain.ComputeStats().FragmentedFiles;
+        long got = model.ComputeStats().FragmentedFiles;
+        Assert.True(got <= expected + 3, $"nach Fortsetzen {got} zersplittert, ohne Unterbrechung {expected}");
     }
 
     [Fact]
@@ -279,6 +329,9 @@ public class EngineTests
         var s = new AppSettings { SsdMinFragments = 4 };
         var (model, engine) = Prepare(vol, s);
         var light = model.Files.Where(f => f.Movable && f.Fragments is > 1 and < 4).Select(f => (f.Id, f.Fragments)).ToList();
+        // sonst prüft der Test nichts
+        Assert.NotEmpty(light);
+        Assert.Contains(model.Files, f => f.Movable && f.Fragments >= 4);
         engine.Run(JobKind.Defragment, CancellationToken.None);
         AssertConsistent(vol, model);
         foreach (var (id, frags) in light)

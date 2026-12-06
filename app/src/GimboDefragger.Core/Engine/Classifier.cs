@@ -35,9 +35,12 @@ public static class Classifier
     {
         long large = Math.Max(1, settings.LargeFileMb) * 1024L * 1024;
         var boot = bootFiles is { Count: > 0 } ? new HashSet<string>(bootFiles, StringComparer.OrdinalIgnoreCase) : null;
-        var patterns = settings.Exclusions.Where(s => !string.IsNullOrWhiteSpace(s)).Select(ToRegex).ToList();
+        // Muster laufen gegen jede Datei (Millionen): kompiliert
+        var patterns = settings.Exclusions.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => ToRegex(s, compiled: true)).ToList();
         string letter = model.Info.Letter;
-        var fast = settings.FastFolders.Where(s => IsOnDrive(s, letter)).Select(ToRegex).ToList();
+        var fast = settings.FastFolders.Where(s => IsOnDrive(s, letter)).Select(s => ToRegex(s, compiled: true)).ToList();
+        // Ordnerpfade nur einmal je Ordner bilden, nicht für jede Datei die ganze Elternkette (gilt nur für diesen Aufruf)
+        var dirs = new Dictionary<ulong, string>();
 
         foreach (var f in model.Files)
         {
@@ -45,7 +48,7 @@ public static class Classifier
             if (!f.IsDirectory && f.Size >= large) f.Flags |= FileFlags.Large;
             if (boot != null || patterns.Count > 0 || fast.Count > 0)
             {
-                string path = model.PathOf(f);
+                string path = PathOf(model, f, dirs);
                 if (boot != null && boot.Contains(path)) f.Flags |= FileFlags.Boot;
                 foreach (var p in patterns)
                     if (p.IsMatch(path)) { f.Flags |= FileFlags.Excluded; break; }
@@ -72,25 +75,70 @@ public static class Classifier
             exact.Add(p);
             prefixes.Add(p + "\\");
         }
-        return f =>
+        bool Test(string path)
         {
-            string path = model.PathOf(f);
             if (exact.Contains(path)) return true;
             foreach (var pre in prefixes)
                 if (path.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
+        }
+
+        // Ordner der genau gewählten Einträge: nur in diesen Ordnern muss der volle Pfad einer Datei gebildet werden
+        var exactParents = new HashSet<string>(exact.Select(p => p.LastIndexOf('\\') is int i and > 0 ? p[..i] : p), StringComparer.OrdinalIgnoreCase);
+        // je Elternordner: Pfad und ob er unter einem gewählten Ordner liegt (einmal je Ordner statt je Datei)
+        var dirs = new Dictionary<ulong, string>();
+        var under = new Dictionary<ulong, bool>();
+        var sync = new object();
+        return f =>
+        {
+            if (f.Path != null) return Test(f.Path);
+            lock (sync)
+            {
+                if (!dirs.TryGetValue(f.ParentId, out var dir)) return Test(PathOf(model, f, dirs));
+                if (!under.TryGetValue(f.ParentId, out bool below))
+                {
+                    string d = dir + "\\";
+                    below = prefixes.Any(pre => d.StartsWith(pre, StringComparison.OrdinalIgnoreCase));
+                    under[f.ParentId] = below;
+                }
+                if (below) return true;
+                return exactParents.Contains(dir) && exact.Contains(dir + "\\" + f.Name);
+            }
         };
     }
 
-    /// <summary>Muster wie "D:\VMs\*" oder "*.vhdx" in einen regulären Ausdruck; ein Ordner ohne Muster schließt alles darunter aus.</summary>
-    public static Regex ToRegex(string pattern)
+    /// <summary>
+    /// Pfad einer Datei; der Ordnerpfad wird je Elternordner einmal gebildet und in <paramref name="dirs"/> gemerkt.
+    /// Liefert dasselbe wie <see cref="VolumeModel.PathOf"/>.
+    /// </summary>
+    internal static string PathOf(VolumeModel model, FileItem f, Dictionary<ulong, string> dirs)
     {
-        string p = pattern.Trim().Replace('/', '\\');
+        if (f.Path != null) return f.Path;
+        if (dirs.TryGetValue(f.ParentId, out var dir)) return dir + "\\" + f.Name;
+        string path = model.PathOf(f);
+        int cut = path.Length - f.Name.Length - 1;
+        if (cut > 0 && path[cut] == '\\' && path.EndsWith(f.Name, StringComparison.Ordinal)) dirs[f.ParentId] = path[..cut];
+        return path;
+    }
+
+    /// <summary>Muster wie "D:\VMs\*" oder "*.vhdx" in einen regulären Ausdruck; ein Ordner ohne Muster schließt alles darunter aus.</summary>
+    public static Regex ToRegex(string pattern) => ToRegex(pattern, compiled: false);
+
+    /// <inheritdoc cref="ToRegex(string)"/>
+    public static Regex ToRegex(string pattern, bool compiled)
+    {
+        var opt = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | (compiled ? RegexOptions.Compiled : RegexOptions.None);
+        string p = pattern.Trim().Trim('"').Replace('/', '\\');
         bool hasWildcard = p.Contains('*') || p.Contains('?');
+        // "D:\VMs\" meint den Ordner VMs: ohne den abschließenden Backslash, sonst passt keine Datei darunter
+        if (!hasWildcard) p = p.TrimEnd('\\');
+        if (p.Length == 0) return new Regex("(?!)", opt); // leeres Muster trifft nichts
+        // Laufwerkswurzel ("D:" oder "D:\"): alles auf dem Laufwerk
+        if (p.Length == 2 && p[1] == ':') return new Regex("^" + Regex.Escape(p) + @"\\.*$", opt);
         string rx = Regex.Escape(p).Replace(@"\*", ".*").Replace(@"\?", ".");
         if (!hasWildcard) rx += @"(\\.*)?";
         if (!p.Contains('\\')) rx = @"(.*\\)?" + rx; // nur Dateiname oder Muster: überall
-        return new Regex("^" + rx + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return new Regex("^" + rx + "$", opt);
     }
 
     /// <summary>Große Datei, die lange nicht geändert wurde.</summary>
