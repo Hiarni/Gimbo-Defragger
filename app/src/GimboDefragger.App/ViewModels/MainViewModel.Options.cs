@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using GimboDefragger.App.Controls;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 
@@ -36,7 +37,12 @@ public sealed record HistoryRow(HistoryEntry Entry)
             // TRIM und Prüfen ändern die Fragmentierung nicht (ältere Einträge haben dort 0 % → 0 % stehen)
             if (Entry.Job is not (JobKind.Retrim or JobKind.Check) && !Entry.Failed)
                 parts.Add($"{Fmt.Percent(Entry.FragmentationBefore)} → {Fmt.Percent(Entry.FragmentationAfter)}");
-            if (Entry.FilesMoved > 0) parts.Add(L.T($"{Fmt.Number(Entry.FilesMoved)} Dateien, {Fmt.Bytes(Entry.BytesMoved)}", $"{Fmt.Number(Entry.FilesMoved)} files, {Fmt.Bytes(Entry.BytesMoved)}"));
+            if (Entry.FilesMoved > 0)
+            {
+                // Einzahl/Mehrzahl: „1 Datei“, „3 Dateien“
+                string files = Fmt.Number(Entry.FilesMoved) + " " + (Entry.FilesMoved == 1 ? L.T("Datei", "file") : L.T("Dateien", "files"));
+                parts.Add($"{files}, {Fmt.Bytes(Entry.BytesMoved)}");
+            }
             if (Entry.Duration > TimeSpan.Zero) parts.Add(Fmt.Duration(Entry.Duration));
             if (Entry.Automatic) parts.Add(L.T("automatisch", "automatic"));
             if (Entry.Job == JobKind.Check && !Entry.Failed && !Entry.Cancelled && (Entry.Text.Length == 0 || IsPhrase(Entry.Text, NoProblems)))
@@ -220,10 +226,46 @@ public sealed partial class MainViewModel
         set { Settings.TrayIcon = value; Settings.Save(); ApplyStartOptions?.Invoke(); OnPropertyChanged(); }
     }
 
+    /// <summary>Gespeicherte Danach-Aktion (Einstellungen; gilt für Zeitplan-Läufe und wenn für den Durchgang nichts gewählt ist).</summary>
     public int AfterRunIndex
     {
         get => (int)Settings.After;
-        set { Settings.After = (AfterRunAction)Math.Clamp(value, 0, 4); Settings.Save(); OnPropertyChanged(); }
+        set
+        {
+            Settings.After = (AfterRunAction)Math.Clamp(value, 0, 4);
+            Settings.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AfterThisRunIndex));
+        }
+    }
+
+    /// <summary>
+    /// Danach-Aktion nur für den laufenden Durchgang (Leiste „Danach:“, Infobereich); zeigt ohne eigene Wahl die gespeicherte.
+    /// Wird mit dem Ende des Durchgangs vergessen, ändert die Einstellung nicht.
+    /// </summary>
+    public int AfterThisRunIndex
+    {
+        get => (int)(AfterThisRun ?? Settings.After);
+        set => AfterThisRun = (AfterRunAction)Math.Clamp(value, 0, 4);
+    }
+
+    /// <summary>
+    /// Pfadliste aus einem Textfeld (eine Angabe je Zeile) einheitlich machen: ohne Anführungszeichen, „\“ statt „/“, ohne
+    /// abschließenden „\“ (außer bei Mustern mit * oder ? und bei der Laufwerkswurzel „D:\“), ohne Doppelte. So zeigt die
+    /// Oberfläche dieselbe Form, die auch wirkt.
+    /// </summary>
+    public static List<string> NormalizePaths(string text)
+    {
+        var list = new List<string>();
+        foreach (var raw in text.Split('\n'))
+        {
+            string p = raw.Trim().Trim('"').Trim().Replace('/', '\\');
+            if (!(p.Contains('*') || p.Contains('?'))) p = p.TrimEnd('\\');
+            if (p.Length == 2 && p[1] == ':') p += "\\";
+            if (p.Length == 0 || list.Contains(p, StringComparer.OrdinalIgnoreCase)) continue;
+            list.Add(p);
+        }
+        return list;
     }
 
     public string ExclusionsText
@@ -232,11 +274,15 @@ public sealed partial class MainViewModel
         set
         {
             // immer speichern, auch während ein Laufwerk arbeitet: laufende Läufe arbeiten mit ihrer eigenen Kopie
-            var list = value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-            if (list.SequenceEqual(Settings.Exclusions)) return;
-            Settings.Exclusions = list;
-            Settings.Save();
-            Reclassify();
+            var list = NormalizePaths(value);
+            if (!list.SequenceEqual(Settings.Exclusions))
+            {
+                Settings.Exclusions = list;
+                Settings.Save();
+                Reclassify();
+            }
+            // vereinheitlichte Form zeigen
+            if (value.ReplaceLineEndings() != ExclusionsText.ReplaceLineEndings()) OnPropertyChanged();
         }
     }
 
@@ -255,11 +301,14 @@ public sealed partial class MainViewModel
         get => string.Join(Environment.NewLine, Settings.FastFolders);
         set
         {
-            var list = value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-            if (list.SequenceEqual(Settings.FastFolders)) return;
-            Settings.FastFolders = list;
-            Settings.Save();
-            Reclassify();
+            var list = NormalizePaths(value);
+            if (!list.SequenceEqual(Settings.FastFolders))
+            {
+                Settings.FastFolders = list;
+                Settings.Save();
+                Reclassify();
+            }
+            if (value.ReplaceLineEndings() != FastFoldersText.ReplaceLineEndings()) OnPropertyChanged();
         }
     }
 
@@ -277,6 +326,55 @@ public sealed partial class MainViewModel
         if (Settings.Exclusions.Any(f => f.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
         ExclusionsText = string.Join(Environment.NewLine, Settings.Exclusions.Append(path));
         OnPropertyChanged(nameof(ExclusionsText));
+    }
+
+    /// <summary>
+    /// Ab welcher Größe eine Datei als groß gilt. Ändert die Kennzeichen der schon eingelesenen Laufwerke gleich mit (Karte,
+    /// Legende und nächste Optimierung), ohne neu einzulesen. Nicht während eines Laufs, der arbeitet mit diesen Kennzeichen.
+    /// </summary>
+    public int LargeFileMb
+    {
+        get => Settings.LargeFileMb;
+        set
+        {
+            int v = Math.Clamp(value, 1, 1024 * 1024);
+            if (v != Settings.LargeFileMb && Drives.Any(d => d.IsWorking))
+            {
+                Dialog.Info(L.T("„Große Dateien ab“ lässt sich während eines Laufs nicht ändern.", "“Large files from” cannot be changed during a run."));
+                v = Settings.LargeFileMb;
+            }
+            if (v != Settings.LargeFileMb)
+            {
+                Settings.LargeFileMb = v;
+                Settings.Save();
+                ApplyLargeFiles();
+            }
+            // nach dem laufenden Binding-Update melden, damit das Feld den Wert zeigt, der wirklich gilt
+            if (System.Windows.Application.Current?.Dispatcher is { } disp)
+                disp.BeginInvoke(() => OnPropertyChanged(nameof(LargeFileMb)));
+            else
+                OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Kennzeichen „groß“ in allen eingelesenen Modellen nach der neuen Grenze setzen (wie Classifier.Apply).</summary>
+    private void ApplyLargeFiles()
+    {
+        long large = Math.Max(1, Settings.LargeFileMb) * 1024L * 1024;
+        foreach (var d in Drives)
+        {
+            if (d.Model is not { } m || d.IsWorking) continue;
+            lock (m.Sync)
+            {
+                foreach (var f in m.Files)
+                {
+                    if ((f.Flags & (FileFlags.Mft | FileFlags.Metafile)) != 0) continue;
+                    f.Flags &= ~FileFlags.Large;
+                    if (!f.IsDirectory && f.Size >= large) f.Flags |= FileFlags.Large;
+                }
+            }
+        }
+        if (Selected?.Model != null) RefreshSelected();
     }
 
     public bool ExplorerMenuEnabled
@@ -376,9 +474,23 @@ public sealed partial class MainViewModel
         _ = LoadSystemStateAsync();
     }
 
+    /// <summary>
+    /// Starttyp abgeschalteter Dienste von vor dem Abschalten (Name → "auto", "delayed-auto", "demand"), damit sie beim
+    /// Wiedereinschalten wieder so starten wie vorher statt nur noch manuell. Gilt für diese Sitzung.
+    /// </summary>
+    private readonly Dictionary<string, string> _serviceStart = new(StringComparer.OrdinalIgnoreCase);
+
     private string? SetForeign(ForeignDefragger f, bool enabled)
     {
-        string? err = Demo ? null : f.Kind == "service" ? SystemTools.SetService(f.Name, enabled) : SystemTools.SetTask(f.Name, enabled);
+        string? err;
+        if (Demo) err = null;
+        else if (f.Kind == "service")
+        {
+            if (!enabled && SystemTools.ServiceStartType(f.Name) is { } st && st != "disabled") _serviceStart[f.Name] = st;
+            err = SystemTools.SetService(f.Name, enabled, enabled ? _serviceStart.GetValueOrDefault(f.Name) : null);
+            if (err == null && enabled) _serviceStart.Remove(f.Name);
+        }
+        else err = SystemTools.SetTask(f.Name, enabled);
         if (err == null && f.IsWindows)
         {
             // derselbe Schalter steht auch auf der Seite Zeitplan
@@ -434,22 +546,50 @@ public sealed partial class MainViewModel
         set
         {
             int v = Math.Clamp(value, 1, 4);
-            if (!Demo && SystemTools.SetMftZone(v) is { } err) { Dialog.Info(err, DialogKind.Warning); return; }
+            if (_mftZone == v) return;
+            int? old = _mftZone;
             _mftZone = v;
-            MftZoneNote = L.T("Gilt nach dem nächsten Neustart von Windows.", "Applies after the next Windows restart.");
             OnPropertyChanged();
+            OnPropertyChanged(nameof(MftZoneUi));
+            _ = ApplyMftZoneAsync(v, old);
         }
     }
+
+    /// <summary>MFT-Reserve in Windows setzen (fsutil im Hintergrund); scheitert es, springt die Auswahl zurück.</summary>
+    private async Task ApplyMftZoneAsync(int v, int? old)
+    {
+        string? err = null;
+        if (!Demo)
+        {
+            await _systemGate.WaitAsync();
+            try { err = await Task.Run(() => SystemTools.SetMftZone(v)); }
+            catch (Exception ex) { err = ex.Message; }
+            finally { _systemGate.Release(); }
+        }
+        if (err == null)
+        {
+            MftZoneNote = L.T("Gilt nach dem nächsten Neustart von Windows.", "Applies after the next Windows restart.");
+            return;
+        }
+        Dialog.Info(err, DialogKind.Warning);
+        if (_mftZone != v) return; // inzwischen anders gewählt
+        _mftZone = old;
+        OnPropertyChanged(nameof(MftZoneIndex));
+        OnPropertyChanged(nameof(MftZoneUi));
+    }
+
+    /// <summary>fsutil und schtasks zum Umschalten nacheinander (sonst kann ein älterer Wunsch einen neueren überholen).</summary>
+    private readonly SemaphoreSlim _systemGate = new(1, 1);
 
     private int? _mftZone;
 
     [ObservableProperty] private string _mftZoneNote = "";
 
-    /// <summary>Für die Auswahlliste: 0 = 12,5 % … 3 = 50 %.</summary>
+    /// <summary>Für die Auswahlliste: 0 = etwa 200 MB (Standard) … 3 = etwa 800 MB (MFT plus Reserve beim Einbinden).</summary>
     public int MftZoneUi
     {
         get => MftZoneIndex - 1;
-        set { MftZoneIndex = value + 1; OnPropertyChanged(); }
+        set => MftZoneIndex = value + 1;
     }
 
     /// <summary>Geplante Laufwerksoptimierung von Windows an/aus (null = unbekannt).</summary>
@@ -459,18 +599,29 @@ public sealed partial class MainViewModel
         get => _winDefrag ?? true;
         set
         {
-            if (!Demo && SystemTools.SetTask(SystemTools.WindowsDefragTask, value) is { } err)
-            {
-                Dialog.Info(err, DialogKind.Warning);
-                OnPropertyChanged();
-                return;
-            }
             _winDefrag = value;
-            _winDefragChanged++;
+            int seq = ++_winDefragChanged;
             OnPropertyChanged();
-            // nur die Anzeige unter „Andere Defragmentierer“ angleichen, schtasks lief schon
+            // die Anzeige unter „Andere Defragmentierer“ angleichen, ohne schtasks ein zweites Mal
             foreach (var o in Others.Where(o => o.Item.IsWindows)) o.SetSilently(value);
+            if (!Demo) _ = ApplyWindowsDefragAsync(value, seq);
         }
+    }
+
+    /// <summary>Windows-Laufwerksoptimierung umschalten (schtasks im Hintergrund); scheitert es, springt der Schalter zurück.</summary>
+    private async Task ApplyWindowsDefragAsync(bool on, int seq)
+    {
+        string? err;
+        await _systemGate.WaitAsync();
+        try { err = await Task.Run(() => SystemTools.SetTask(SystemTools.WindowsDefragTask, on)); }
+        catch (Exception ex) { err = ex.Message; }
+        finally { _systemGate.Release(); }
+        if (err == null) return;
+        Dialog.Info(err, DialogKind.Warning);
+        if (seq != _winDefragChanged) return; // inzwischen erneut umgeschaltet: dessen Stand gilt
+        _winDefrag = !on;
+        OnPropertyChanged(nameof(WindowsDefragOn));
+        foreach (var o in Others.Where(o => o.Item.IsWindows)) o.SetSilently(!on);
     }
 
     private bool? _winDefrag;
@@ -658,7 +809,8 @@ public sealed partial class MainViewModel
         foreach (var d in Drives.Where(d => d.Supported))
         {
             var c = new AutoDriveChoice(d.Letter, d.Name + " · " + d.Info.MediaText, SaveAutoDrives);
-            c.IsOn = AutoPlan.Includes(Settings, d.Letter);
+            // Wechseldatenträger nur, wenn ausdrücklich angehakt (bei „alle“ zählen sie nicht): so zeigen, wie es wirkt
+            c.IsOn = AutoPlan.Includes(Settings, d.Letter) && AutoRemovableOk(d);
             AutoDriveChoices.Add(c);
         }
         _loadingAuto = false;
@@ -687,18 +839,16 @@ public sealed partial class MainViewModel
             else Undo();
             return;
         }
-        Settings.AutoDrives = on.Count == AutoDriveChoices.Count ? new() : on;
+        // alle angehakt heißt gespeichert „alle“ (leere Liste, auch künftige Laufwerke); ein angehakter Wechseldatenträger
+        // braucht aber die ausdrückliche Liste, sonst würde er still wieder übergangen
+        bool removableOn = AutoDriveChoices.Any(c => c.IsOn && Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
+        Settings.AutoDrives = on.Count == AutoDriveChoices.Count && !removableOn ? new() : on;
         Settings.Save();
     }
 
+    // RunAutomaticAsync meldet den neuen Zeitpunkt selbst (LastAutoRunText)
     [RelayCommand]
-    private async Task RunAutomaticNowAsync()
-    {
-        var run = RunAutomaticAsync("manual");
-        // RunAutomaticAsync setzt den Zeitpunkt noch vor dem ersten Warten
-        OnPropertyChanged(nameof(LastAutoRunText));
-        await run;
-    }
+    private Task RunAutomaticNowAsync() => RunAutomaticAsync("manual");
 
     // ---------------- Verlauf ----------------
 
