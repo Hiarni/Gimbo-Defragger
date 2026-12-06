@@ -66,8 +66,12 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>SMART-Verlauf dieser Platte (erster gegen letzten Messpunkt).</summary>
     [ObservableProperty] private HealthTrend? _trend;
 
-    /// <summary>Arbeitet gerade schonend wegen Wiederherstellungspunkten.</summary>
-    public bool Gentle(AppSettings s, JobKind job) => s.ShadowCopyGentle && Shadows is { Any: true } && IsHdd && job == JobKind.Optimize;
+    /// <summary>
+    /// Arbeitet gerade schonend wegen Wiederherstellungspunkten. Abgeschaltet wird nur, wenn sicher keine Punkte da sind
+    /// bzw. das Laufwerk sicher eine SSD ist: Ließen sich die Punkte nicht abfragen (null) oder ist die Art unbekannt
+    /// (RAID, Speicherpools), bleibt es schonend; Zusammenfügen läuft dann trotzdem.
+    /// </summary>
+    public bool Gentle(AppSettings s, JobKind job) => s.ShadowCopyGentle && Shadows is not { Any: false } && !IsSsd && job == JobKind.Optimize;
 
     /// <summary>Wie stark die Wiederherstellungspunkte durch diesen Lauf etwa wachsen (null = keine Punkte, keine Analyse oder kein Verschieben).</summary>
     public (long Bytes, bool AtLeast)? ShadowGrowth(AppSettings s, JobKind job)
@@ -132,8 +136,18 @@ public sealed partial class DriveViewModel : ObservableObject
 
     public double Fragmentation => Stats?.Fragmentation ?? 0;
 
+    /// <summary>Gesperrtes Laufwerk, für das auch Windows keinen Wert geliefert hat: Fragmentierung unbekannt, nicht 0 %.</summary>
+    public bool FragUnknown => Blocked && Stats is { FileClusters: 0 };
+
+    /// <summary>
+    /// Ausschlüsse oder schnelle Ordner haben sich geändert, seit das Modell eingeordnet wurde. Wird vor dem nächsten Lauf
+    /// im Speicher neu eingeordnet (kein neues Einlesen), ein laufender Lauf bleibt beim alten Stand.
+    /// </summary>
+    public bool NeedsReclassify { get; set; }
+
     public string FragText => !Supported
         ? L.T($"{Info.FileSystem} nicht unterstützt", $"{Info.FileSystem} not supported")
+        : FragUnknown ? L.T("Fragmentierung unbekannt", "fragmentation unknown")
         : Stats != null ? Fmt.Percent(Stats.Fragmentation) + " " + L.T("fragmentiert", "fragmented")
         : Known is { } k ? L.T($"{Fmt.Percent(k.Fragmentation)} fragmentiert · {KnownDate(k)}", $"{Fmt.Percent(k.Fragmentation)} fragmented · {KnownDate(k)}")
         : L.T("Noch nicht analysiert", "Not analysed yet");
@@ -200,6 +214,7 @@ public sealed partial class DriveViewModel : ObservableObject
     {
         if (value != null) Info = Info with { FreeBytes = value.FreeClusters * Info.ClusterSize };
         OnPropertyChanged(nameof(FragText));
+        OnPropertyChanged(nameof(FragUnknown));
         OnPropertyChanged(nameof(SpaceText));
         OnPropertyChanged(nameof(UsedFraction));
         OnPropertyChanged(nameof(Fragmentation));
@@ -218,27 +233,50 @@ public sealed partial class DriveViewModel : ObservableObject
 
     // ================= Analyse =================
 
-    public async Task AnalyzeAsync(AppSettings settings)
+    // Abbruch einer laufenden Analyse (Stop, „Alle stoppen“, Beenden)
+    private CancellationTokenSource? _analyzeCts;
+
+    // Abfrage der Wiederherstellungspunkte aus der letzten Analyse; ein Lauf wartet darauf, statt neu zu fragen
+    private Task? _shadowTask;
+
+    public async Task AnalyzeAsync(AppSettings settings, CancellationToken outer = default)
     {
         if (!Supported || IsWorking) return;
+        await AnalyzeCoreAsync(settings, outer, keepBusy: false);
+    }
+
+    /// <summary>
+    /// Laufwerk einlesen. keepBusy: Teil eines Laufs, der Zustand fällt danach nicht auf „untätig“, sondern bleibt
+    /// „wartet“ (Queued), damit in der Zwischenzeit kein zweiter Lauf, keine zweite Analyse und kein Neuladen durchrutscht.
+    /// </summary>
+    private async Task AnalyzeCoreAsync(AppSettings settings, CancellationToken outer, bool keepBusy)
+    {
         State = DriveState.Analyzing;
         Phase = L.T("Analysiere …", "Analysing …");
-        Progress = 0;
+        ResetRunDisplay();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        _analyzeCts = cts;
+        var ct = cts.Token;
         try
         {
             var progress = new Progress<ScanProgress>(p => Progress = p.Total > 0 ? (double)p.Done / p.Total : 0);
             var eff = settings.ForDrive(Letter);
+            NeedsReclassify = false; // das neue Modell wird mit den jetzigen Ausschlüssen eingeordnet
             var model = await Task.Run(() =>
             {
                 var vol = Volume();
-                try { return Analyzer.Analyze(vol, eff, progress, CancellationToken.None); }
+                try { return Analyzer.Analyze(vol, eff, progress, ct); }
                 finally { Release(vol); }
             });
             Model = model;
-            _ = LoadShadowsAsync();
+            _shadowTask = LoadShadowsAsync();
             Stats = model.ComputeStats();
-            State = DriveState.Idle;
+            Finish(keepBusy);
             if (Health == null) _ = LoadHealthAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            AnalysisCancelled();
         }
         catch (VolumeBlockedException bx)
         {
@@ -246,21 +284,29 @@ public sealed partial class DriveViewModel : ObservableObject
             BlockedText = bx.Message;
             Phase = L.T("Analyse durch Windows …", "Analysis by Windows …");
             double? frag = null;
-            try { frag = Demo ? 0.12 : await Retrim.AnalyzeAsync(Letter, CancellationToken.None); }
-            catch (Exception rx) when (rx is not OperationCanceledException)
+            bool cancelled = false;
+            try { frag = Demo ? 0.12 : await Retrim.AnalyzeAsync(Letter, ct); }
+            catch (OperationCanceledException) { cancelled = true; }
+            catch (Exception rx)
             {
                 // defrag.exe nicht startbar: ohne Wert weiter, das Laufwerk darf nicht ewig „analysiert“ bleiben
                 System.Diagnostics.Debug.WriteLine(rx);
             }
+            if (cancelled || ct.IsCancellationRequested)
+            {
+                AnalysisCancelled();
+                return;
+            }
+            // ohne Wert von Windows: FileClusters = 0 heißt „unbekannt“ (nicht 0 %), so kommt kein falscher Wert in den Verlauf
             Stats = new VolumeStats
             {
-                FileClusters = 1000,
-                FragmentedClusters = (long)Math.Round((frag ?? 0) * 1000),
+                FileClusters = frag == null ? 0 : 1000,
+                FragmentedClusters = frag is { } f ? (long)Math.Round(f * 1000) : 0,
                 FreeClusters = Info.FreeBytes / Math.Max(1, Info.ClusterSize),
                 UsedClusters = Info.UsedBytes / Math.Max(1, Info.ClusterSize),
                 ClusterSize = Info.ClusterSize,
             };
-            State = DriveState.Idle;
+            Finish(keepBusy);
             if (Health == null) _ = LoadHealthAsync();
         }
         catch (Exception ex)
@@ -271,9 +317,43 @@ public sealed partial class DriveViewModel : ObservableObject
         }
         finally
         {
+            if (_analyzeCts == cts) _analyzeCts = null;
             Phase = "";
             Progress = 0;
         }
+
+        void Finish(bool busy)
+        {
+            State = DriveState.Idle;
+            // Teil eines Laufs: gleich wieder „wartet“. Beides geschieht ohne await dazwischen, also sieht niemand den
+            // Zwischenstand; der kurze Wechsel auf Idle lässt den Stand der Analyse wie bisher in Verlauf und „Stand“ eingehen.
+            if (busy) State = DriveState.Queued;
+        }
+
+        void AnalysisCancelled()
+        {
+            State = DriveState.Idle;
+            ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
+            ResultText = L.T("Analyse abgebrochen", "Analysis cancelled");
+        }
+    }
+
+    /// <summary>Ordnet das Modell mit den aktuellen Ausschlüssen und schnellen Ordnern neu ein (im Speicher, ohne neues Einlesen).</summary>
+    private static void Reclassify(VolumeModel model, AppSettings eff)
+    {
+        lock (model.Sync)
+        {
+            foreach (var f in model.Files) f.Flags &= ~(FileFlags.Excluded | FileFlags.Fast);
+            Classifier.Apply(model, eff); // ohne Startdateien: Boot- und Large-Kennzeichen bleiben erhalten
+        }
+    }
+
+    /// <summary>Fortschritt, Tempo und Restzeit vom vorigen Lauf löschen.</summary>
+    private void ResetRunDisplay()
+    {
+        Progress = 0;
+        SpeedText = ElapsedText = RemainingText = CurrentFile = "";
+        RemainingSeconds = 0;
     }
 
     /// <summary>Wiederherstellungspunkte abfragen (WMI, im Hintergrund).</summary>
@@ -366,8 +446,10 @@ public sealed partial class DriveViewModel : ObservableObject
         IReadOnlyList<string>? paths = null)
     {
         if (!Supported || IsWorking) return null;
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        var ct = _cts.Token;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        _cts = cts;
+        var ct = cts.Token;
+        ResetRunDisplay();
         State = DriveState.Queued;
         Phase = L.T("Wartet auf die Platte …", "Waiting for the disk …");
         ResultText = "";
@@ -379,18 +461,24 @@ public sealed partial class DriveViewModel : ObservableObject
         {
             State = DriveState.Idle;
             Phase = "";
+            if (_cts == cts) _cts = null;
             return null;
         }
         try
         {
             if (job == JobKind.Check) return await CheckAsync(settings, automatic, ct);
+            // TRIM braucht keine Analyse: nicht erst das ganze Laufwerk einlesen
+            if (job == JobKind.Retrim) return await TrimAsync(settings, automatic, ct);
             if (Model == null && !Blocked)
             {
-                State = DriveState.Idle;
-                await AnalyzeAsync(settings);
-                if (Model == null && !Blocked) return null;
+                // eingebaute Analyse: der Zustand bleibt die ganze Zeit „arbeitet“
+                await AnalyzeCoreAsync(settings, ct, keepBusy: true);
+                if (State != DriveState.Queued || ct.IsCancellationRequested || (Model == null && !Blocked))
+                {
+                    if (State == DriveState.Queued) State = DriveState.Idle;
+                    return null;
+                }
             }
-            if (job == JobKind.Retrim) return await TrimAsync(settings, automatic, ct);
             if (Blocked && job == JobKind.Files)
             {
                 State = DriveState.Idle;
@@ -400,34 +488,54 @@ public sealed partial class DriveViewModel : ObservableObject
                 return null;
             }
             if (Blocked) return await WindowsOptimizeAsync(job, automatic, ct);
-            if (Shadows == null && !Demo) await LoadShadowsAsync();
+            var model = Model;
+            if (model == null) { State = DriveState.Idle; return null; }
 
+            // ab hier gehört das Modell diesem Lauf; „läuft“ vor jedem weiteren await
             State = DriveState.Running;
-            var vol = Volume();
-            var model = Model!;
+            Phase = L.T("Lauf wird vorbereitet …", "Preparing the run …");
+            // Wiederherstellungspunkte: auf die Abfrage der Analyse warten statt doppelt zu fragen
+            if (Shadows == null && !Demo) await (_shadowTask is { IsCompleted: false } pending ? pending : LoadShadowsAsync());
+            if (NeedsReclassify)
+            {
+                // Ausschlüsse oder schnelle Ordner seit der Analyse geändert: vor dem Verschieben neu einordnen
+                NeedsReclassify = false;
+                var now = settings.ForDrive(Letter);
+                await Task.Run(() => Reclassify(model, now));
+            }
+            // echter Stand vor dem Lauf; ein Probelauf ändert das Modell nur zur Planung
+            var statsBefore = Stats ?? model.ComputeStats();
             if (model.Map == null) model.BuildMap(4000);
             bool gentle = Gentle(settings, job);
             var eff = settings.ForDrive(Letter, gentle);
-            _engine = new DefragEngine(vol, model, eff)
-            {
-                LowIoPriority = automatic ? settings.BackgroundPriority : settings.BackgroundPriorityManual,
-                BootOrder = job == JobKind.BootOptimize ? Classifier.ReadBootLayout(Info.Root) : null,
-                Only = job == JobKind.Files && paths != null ? Classifier.Matcher(model, paths) : null,
-            };
             var plain = settings.ForDrive(Letter);
-            if (gentle && (plain.HddConsolidate || plain.HddLargeToEnd || plain.HddBootFilesFront || plain.FastFolders.Count > 0))
-                _engine.Remark(L.T($"Schonend wegen {Shadows!.Text}: nur zersplitterte Dateien zusammengefügt, nichts umsortiert",
-                                   $"Gentle because of {Shadows!.Text}: only fragmented files joined, nothing rearranged"));
+            var bootOrder = job == JobKind.BootOptimize ? Classifier.ReadBootLayout(Info.Root) : null;
+            var only = job == JobKind.Files && paths != null ? Classifier.Matcher(model, paths) : null;
             // Stand der Wiederherstellungspunkte vor dem Lauf, um danach das Wachstum zu zeigen
             ShadowInfo? shadowsBefore = Shadows is { Any: true } && !Demo ? await Task.Run(() => ShadowCopies.Query(Info.Root)) ?? Shadows : Shadows;
             RemainingText = "";
-            OnPropertyChanged(nameof(CanPause));
-            OnPropertyChanged(nameof(PauseTip));
             var sw = Stopwatch.StartNew();
             RunReport report;
+            // Laufwerk erst jetzt öffnen und in jedem Fall wieder freigeben, auch wenn der Aufbau des Laufs scheitert
+            var vol = Volume();
             try
             {
-                report = await Task.Run(() => _engine.Run(job, ct));
+                var engine = new DefragEngine(vol, model, eff)
+                {
+                    LowIoPriority = automatic ? settings.BackgroundPriority : settings.BackgroundPriorityManual,
+                    BootOrder = bootOrder,
+                    Only = only,
+                };
+                _engine = engine;
+                if (gentle && (plain.HddConsolidate || plain.HddLargeToEnd || plain.HddBootFilesFront || plain.FastFolders.Count > 0))
+                    engine.Remark(Shadows is { Any: true } sh
+                        ? L.T($"Schonend wegen {sh.Text}: nur zersplitterte Dateien zusammengefügt, nichts umsortiert",
+                              $"Gentle because of {sh.Text}: only fragmented files joined, nothing rearranged")
+                        : L.T("Schonend, weil sich die Wiederherstellungspunkte nicht abfragen ließen: nur zersplitterte Dateien zusammengefügt, nichts umsortiert",
+                              "Gentle because restore points could not be queried: only fragmented files joined, nothing rearranged"));
+                OnPropertyChanged(nameof(CanPause));
+                OnPropertyChanged(nameof(PauseTip));
+                report = await Task.Run(() => engine.Run(job, ct));
             }
             finally
             {
@@ -435,7 +543,8 @@ public sealed partial class DriveViewModel : ObservableObject
             }
             Poll();
             LastReport = report;
-            Stats = model.ComputeStats();
+            // Probelauf: der geplante Wert ist kein echter Stand (sonst landet er in Anzeige, „Stand“ und Verlauf)
+            Stats = report.DryRun ? statsBefore : model.ComputeStats();
             ResultText = report.Summary;
             if (shadowsBefore is { Any: true } && !report.DryRun && report.BytesMoved > 0)
             {
@@ -487,7 +596,9 @@ public sealed partial class DriveViewModel : ObservableObject
             OnPropertyChanged(nameof(CanPause));
             OnPropertyChanged(nameof(PauseTip));
             Phase = "";
-            CurrentFile = "";
+            // kein Fortschritt (100 % vom letzten Poll) und keine Restzeit stehen lassen, sonst zählen sie beim nächsten Warten mit
+            ResetRunDisplay();
+            if (_cts == cts) _cts = null;
             diskGate.Release();
         }
     }
@@ -524,15 +635,16 @@ public sealed partial class DriveViewModel : ObservableObject
         var report = new RunReport { Job = JobKind.Retrim, Cancelled = ct.IsCancellationRequested, Duration = sw.Elapsed };
         ResultText = ok
             ? L.T($"TRIM fertig in {Fmt.Duration(sw.Elapsed)}: die SSD kennt jetzt alle freien Bereiche", $"TRIM done in {Fmt.Duration(sw.Elapsed)}: the SSD now knows all free areas")
+            : report.Cancelled ? L.T("TRIM abgebrochen", "TRIM cancelled")
             : L.T("TRIM nicht möglich: ", "TRIM not possible: ") + LastLine(output);
         State = ok ? DriveState.Done : report.Cancelled ? DriveState.Idle : DriveState.Failed;
         ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
         LastReport = report;
+        // TRIM ändert die Fragmentierung nicht und braucht keine Analyse: keine Werte dafür im Verlauf
         RunHistory.Add(new HistoryEntry
         {
             Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Retrim, Automatic = automatic,
-            Cancelled = report.Cancelled, Failed = !ok && !report.Cancelled, Duration = sw.Elapsed, Text = ok ? "" : LastLine(output),
-            FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation,
+            Cancelled = report.Cancelled, Failed = !ok && !report.Cancelled, Duration = sw.Elapsed, Text = ok || report.Cancelled ? "" : LastLine(output),
         });
         Progress = 0;
         return report;
@@ -616,14 +728,16 @@ public sealed partial class DriveViewModel : ObservableObject
             : result.Summary;
         ResultTone = result.Ok ? GimboDefragger.App.Controls.UiTone.Ok : cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
         State = result.Ok ? DriveState.Done : cancelled ? DriveState.Idle : DriveState.Failed;
-        var report = new RunReport { Job = JobKind.Check, Cancelled = cancelled, Duration = sw.Elapsed, FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation };
+        // Prüfen ändert die Fragmentierung nicht (und läuft oft vor der Analyse): keine Werte dafür in Bericht und Verlauf
+        var report = new RunReport { Job = JobKind.Check, Cancelled = cancelled, Duration = sw.Elapsed };
         LastReport = report;
         Progress = 0;
         RunHistory.Add(new HistoryEntry
         {
             Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Check, Automatic = automatic, Cancelled = cancelled,
-            Failed = !result.Ok && !cancelled, Duration = sw.Elapsed, FragmentationBefore = Fragmentation, FragmentationAfter = Fragmentation,
-            Text = result.Summary,
+            Failed = !result.Ok && !cancelled, Duration = sw.Elapsed,
+            // „keine Probleme“ und „abgebrochen“ erzeugt der Verlauf selbst in der jeweils eingestellten Sprache
+            Text = cancelled || (result.Ok && !result.Problems) ? "" : result.Summary,
         });
         return report;
     }
@@ -634,6 +748,7 @@ public sealed partial class DriveViewModel : ObservableObject
         State = DriveState.Running;
         Phase = L.T("Windows-Laufwerksoptimierung …", "Windows drive optimizer …");
         var sw = Stopwatch.StartNew();
+        bool knownBefore = Stats != null && !FragUnknown;
         double before = Fragmentation;
         bool ok;
         string output = "";
@@ -653,21 +768,37 @@ public sealed partial class DriveViewModel : ObservableObject
         {
             ok = false;
         }
-        double? after = ok && !Demo ? await Retrim.AnalyzeAsync(Letter, CancellationToken.None) : ok ? 0 : null;
-        if (after is { } a && Stats != null) Stats = Stats with { FragmentedClusters = (long)Math.Round(a * 1000) };
-        var report = new RunReport { Job = job, Cancelled = ct.IsCancellationRequested, Duration = sw.Elapsed, FragmentationBefore = before, FragmentationAfter = after ?? before };
+        double? after = null;
+        if (ok && Demo) after = 0;
+        else if (ok)
+        {
+            // Nachanalyse ist nur Zusatz: abbrechbar, und scheitert sie, bleibt der Lauf trotzdem gelungen
+            Phase = L.T("Windows analysiert das Laufwerk …", "Windows is analysing the drive …");
+            try { after = await Retrim.AnalyzeAsync(Letter, ct); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+        }
+        if (after is { } a && Stats != null) Stats = Stats with { FileClusters = 1000, FragmentedClusters = (long)Math.Round(a * 1000) };
+        // eine gelungene Optimierung gilt nicht als abgebrochen, auch wenn danach die Nachanalyse gestoppt wurde
+        bool cancelled = !ok && ct.IsCancellationRequested;
+        var report = new RunReport { Job = job, Cancelled = cancelled, Duration = sw.Elapsed, FragmentationBefore = before, FragmentationAfter = after ?? before };
+        string change = after is { } av
+            ? knownBefore ? $": {Fmt.Percent(before, 0)} → {Fmt.Percent(av, 0)}" : L.T($": jetzt {Fmt.Percent(av, 0)} fragmentiert", $": now {Fmt.Percent(av, 0)} fragmented")
+            : "";
         ResultText = ok
-            ? L.T($"Windows hat das Laufwerk optimiert ({Fmt.Duration(sw.Elapsed)}): {Fmt.Percent(before, 0)} → {Fmt.Percent(after ?? before, 0)}", $"Windows optimized the drive ({Fmt.Duration(sw.Elapsed)}): {Fmt.Percent(before, 0)} → {Fmt.Percent(after ?? before, 0)}")
-            : report.Cancelled ? L.T("Abgebrochen", "Cancelled") : L.T("Windows-Optimierung nicht möglich: ", "Windows optimization not possible: ") + LastLine(output);
-        ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
-        State = ok ? DriveState.Done : report.Cancelled ? DriveState.Idle : DriveState.Failed;
+            ? L.T($"Windows hat das Laufwerk optimiert ({Fmt.Duration(sw.Elapsed)})", $"Windows optimized the drive ({Fmt.Duration(sw.Elapsed)})") + change
+            : cancelled ? L.T("Abgebrochen", "Cancelled") : L.T("Windows-Optimierung nicht möglich: ", "Windows optimization not possible: ") + LastLine(output);
+        ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
+        State = ok ? DriveState.Done : cancelled ? DriveState.Idle : DriveState.Failed;
         LastReport = report;
         Progress = 0;
         RunHistory.Add(new HistoryEntry
         {
-            Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Cancelled = report.Cancelled,
-            Failed = !ok && !report.Cancelled, Duration = sw.Elapsed, FragmentationBefore = before, FragmentationAfter = report.FragmentationAfter,
-            Text = L.T("über die Windows-Laufwerksoptimierung", "via the Windows drive optimizer"),
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Cancelled = cancelled,
+            Failed = !ok && !cancelled, Duration = sw.Elapsed, FragmentationBefore = before, FragmentationAfter = report.FragmentationAfter,
+            // bei einem Fehlschlag den Grund mitspeichern
+            Text = L.T("über die Windows-Laufwerksoptimierung", "via the Windows drive optimizer")
+                 + (!ok && !cancelled && LastLine(output) is { Length: > 0 } why ? " · " + why : ""),
         });
         return report;
     }
@@ -725,6 +856,7 @@ public sealed partial class DriveViewModel : ObservableObject
     public void Stop()
     {
         _cts?.Cancel();
+        _analyzeCts?.Cancel(); // auch eine eigenständige Analyse
         _engine?.Resume();
     }
 

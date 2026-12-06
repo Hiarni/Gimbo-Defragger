@@ -83,9 +83,20 @@ public static class ReportWriter
 
         // Zustand
         sb.Append($"<div class=\"card\"><h2>{E(L.T("Zustand", "Status"))}</h2><div class=\"grid\">");
+        if (s == null && d.Supported)
+        {
+            // in dieser Sitzung nicht analysiert: den letzten bekannten Stand zeigen, sonst ausdrücklich „nicht analysiert“
+            if (d.Known is { } k)
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(k.Fragmentation), Advice(d, settings), FragClass(k.Fragmentation));
+            else
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), "–", L.T("nicht analysiert", "not analysed"));
+        }
         if (s != null)
         {
-            Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings), FragClass(s.Fragmentation));
+            if (d.FragUnknown)
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), L.T("unbekannt", "unknown"), Advice(d, settings));
+            else
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings), FragClass(s.Fragmentation));
             if (!d.Blocked)
             {
                 Kpi(sb, L.T("Dateien", "Files"), Fmt.Number(s.Files), L.T($"{Fmt.Number(s.Folders)} Ordner", $"{Fmt.Number(s.Folders)} folders"));
@@ -141,24 +152,30 @@ public static class ReportWriter
         Head(sb, ReportKind.Overall, subject, L.T("Gesamtbericht", "Overall report"), L.T("Alle Laufwerke", "All drives"),
             string.Join(" · ", drives.Select(d => d.Letter)));
 
-        var supported = drives.Where(d => d.Supported && d.Stats != null).ToList();
-        var hdds = supported.Where(d => d.IsHdd).ToList();
+        // HDDs mit Wert aus dieser Sitzung oder dem letzten bekannten Stand
+        var hdds = drives.Where(d => d.Supported && d.IsHdd && Frag(d) != null).ToList();
         var since = DateTime.Now.AddDays(-30);
         var recent = history.Where(e => e.Time >= since && !e.DryRun).ToList();
         int warn = drives.Count(d => d.Health is { State: HealthState.Warning or HealthState.Bad });
-        int todo = supported.Count(d => AutoPlan.Choose(d.Info, d.Stats, settings) is JobKind.Optimize or JobKind.Defragment);
+        var verdicts = drives.Select(d => NeedsOptimize(d, settings)).ToList();
+        int todo = verdicts.Count(v => v == true);
+        int unrated = verdicts.Count(v => v == null);
 
         sb.Append($"<div class=\"card\"><h2>{E(L.T("Auf einen Blick", "At a glance"))}</h2><div class=\"grid\">");
+        int hddCount = drives.Count(d => d.IsHdd), ssdCount = drives.Count(d => d.IsSsd);
         Kpi(sb, L.T("Laufwerke", "Drives"), Fmt.Number(drives.Count),
-            L.T($"{hdds.Count} HDD · {drives.Count(d => d.IsSsd)} SSD", $"{hdds.Count} HDD · {drives.Count(d => d.IsSsd)} SSD"));
+            L.T($"{hddCount} HDD · {ssdCount} SSD", $"{hddCount} HDD · {ssdCount} SSD"));
         Kpi(sb, L.T("Speicher gesamt", "Total storage"), Fmt.Bytes(drives.Sum(d => d.Info.TotalBytes)),
             L.T($"{Fmt.Bytes(drives.Sum(d => d.Info.FreeBytes))} frei", $"{Fmt.Bytes(drives.Sum(d => d.Info.FreeBytes))} free"));
         if (hdds.Count > 0)
         {
-            double avg = hdds.Average(d => d.Fragmentation);
+            double avg = hdds.Average(d => Frag(d)!.Value);
             Kpi(sb, L.T("Fragmentierung HDDs", "HDD fragmentation"), Fmt.Percent(avg), L.T("Durchschnitt", "average"), FragClass(avg));
         }
-        Kpi(sb, L.T("Optimieren empfohlen", "Optimization advised"), Fmt.Number(todo), todo == 0 ? L.T("alles in Ordnung", "all fine") : L.T("Laufwerke", "drives"), todo == 0 ? "ok" : "warn");
+        // „alles in Ordnung“ nur, wenn auch wirklich alle Festplatten bewertet sind
+        string todoHint = unrated > 0 ? L.T($"{unrated} nicht analysiert", $"{unrated} not analysed")
+            : todo == 0 ? L.T("alles in Ordnung", "all fine") : L.T("Laufwerke", "drives");
+        Kpi(sb, L.T("Optimieren empfohlen", "Optimization advised"), Fmt.Number(todo), todoHint, todo > 0 ? "warn" : unrated > 0 ? "" : "ok");
         Kpi(sb, L.T("Gesundheit auffällig", "Health issues"), Fmt.Number(warn), warn == 0 ? L.T("alle gesund", "all healthy") : L.T("bitte prüfen", "please check"), warn == 0 ? "ok" : "err");
         Kpi(sb, L.T("Läufe (30 Tage)", "Runs (30 days)"), Fmt.Number(recent.Count),
             L.T($"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} verschoben", $"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} moved"));
@@ -170,10 +187,15 @@ public static class ReportWriter
         {
             var last = history.FirstOrDefault(e => e.Drive == d.Letter && !e.DryRun);
             string type = string.Join(" · ", new[] { d.Info.MediaText, d.Info.Bus }.Where(x => !string.IsNullOrEmpty(x)));
-            string frag = d.Stats is { } st ? Fmt.Percent(st.Fragmentation) : "–";
+            double? fv = Frag(d);
+            string frag = !d.Supported ? "–"
+                : d.FragUnknown ? L.T("unbekannt", "unknown")
+                : d.Stats is { } st ? Fmt.Percent(st.Fragmentation)
+                : d.Known is { } k ? Fmt.Percent(k.Fragmentation) + " · " + DriveViewModel.KnownDate(k)
+                : L.T("nicht analysiert", "not analysed");
             string health = d.Health is { } hh ? hh.Summary + (hh.Temperature is { } t ? $" · {t} °C" : "") : "–";
             sb.Append($"<tr><td><b>{E(d.Name)}</b><div class=\"sub\">{E(d.Info.Model)}</div></td><td>{E(type)}</td><td class=\"r\">{E(Fmt.Bytes(d.Info.TotalBytes))}</td><td class=\"r\">{E(Fmt.Bytes(d.Info.FreeBytes))}</td>" +
-                      $"<td class=\"r {(d.Stats is { } s2 ? FragClass(s2.Fragmentation) : "")}\">{E(frag)}</td><td class=\"{HealthClass(d.Health?.State ?? HealthState.Unknown)}\">{E(health)}</td>" +
+                      $"<td class=\"r {(fv is { } f2 ? FragClass(f2) : "")}\">{E(frag)}</td><td class=\"{HealthClass(d.Health?.State ?? HealthState.Unknown)}\">{E(health)}</td>" +
                       $"<td>{E(last != null ? Time(last.Time) + " · " + new HistoryRow(last).Job : "–")}</td><td>{E(Advice(d, settings))}</td></tr>");
         }
         sb.Append("</table></div>");
@@ -233,7 +255,8 @@ public static class ReportWriter
         Kpi(sb, L.T("Läufe", "Runs"), Fmt.Number(runs.Count), L.T($"{runs.Count(e => e.Automatic)} automatisch", $"{runs.Count(e => e.Automatic)} automatic"));
         Kpi(sb, L.T("Dateien verschoben", "Files moved"), Fmt.Number(real.Sum(e => e.FilesMoved)), Fmt.Bytes(real.Sum(e => e.BytesMoved)));
         Kpi(sb, L.T("Laufzeit gesamt", "Total time"), Fmt.Duration(TimeSpan.FromTicks(runs.Sum(e => e.Duration.Ticks))));
-        var opt = real.Where(e => e.Job != JobKind.Retrim && e.FragmentationBefore > 0).ToList();
+        // nur Läufe, die die Fragmentierung wirklich verändern (kein TRIM, keine Prüfung, nicht gestoppt)
+        var opt = real.Where(e => HistoryRow.HasFragDelta(e) && e.FragmentationBefore > 0).ToList();
         if (opt.Count > 0)
             Kpi(sb, L.T("Fragmentierung gesenkt", "Fragmentation reduced"), Fmt.Percent(opt.Average(e => e.FragmentationBefore - e.FragmentationAfter)), L.T("im Schnitt je Lauf", "average per run"), "ok");
         Kpi(sb, "TRIM", Fmt.Number(real.Count(e => e.Job == JobKind.Retrim)), L.T("Läufe", "runs"));
@@ -249,7 +272,7 @@ public static class ReportWriter
             foreach (var g in byDrive)
             {
                 var ok = g.Where(e => !e.DryRun && !e.Failed).ToList();
-                var optRuns = ok.Where(e => e.Job != JobKind.Retrim).OrderBy(e => e.Time).ToList();
+                var optRuns = ok.Where(HistoryRow.HasFragDelta).OrderBy(e => e.Time).ToList();
                 string frag = optRuns.Count > 0 ? $"{Fmt.Percent(optRuns[0].FragmentationBefore)} → {Fmt.Percent(optRuns[^1].FragmentationAfter)}" : "–";
                 string label = g.First().Label;
                 sb.Append($"<tr><td><b>{E(string.IsNullOrEmpty(label) ? g.Key : $"{g.Key} {label}")}</b></td><td class=\"r\">{g.Count()}</td><td class=\"r\">{E(Fmt.Number(ok.Sum(e => e.FilesMoved)))}</td><td class=\"r\">{E(Fmt.Bytes(ok.Sum(e => e.BytesMoved)))}</td><td class=\"r\">{E(Fmt.Duration(TimeSpan.FromTicks(g.Sum(e => e.Duration.Ticks))))}</td><td>{E(frag)}</td></tr>");
@@ -285,14 +308,39 @@ public static class ReportWriter
     {
         if (!d.Supported) return L.T("nicht unterstützt", "not supported");
         if (d.Blocked) return L.T("über Windows pflegen", "maintain via Windows");
-        if (d.Stats is not { } s) return "";
-        return AutoPlan.Choose(d.Info, s, settings) switch
+        // SSD: hängt nicht von der Fragmentierung ab (TRIM oder nichts)
+        if (d.IsSsd) return AutoPlan.Choose(d.Info, null, settings) == JobKind.Retrim ? "TRIM" : L.T("alles in Ordnung", "all fine");
+        if (d.Stats is { } s)
+            return AutoPlan.Choose(d.Info, s, settings) switch
+            {
+                JobKind.Optimize => L.T("Optimieren", "Optimize"),
+                JobKind.Defragment => L.T("Defragmentieren", "Defragment"),
+                JobKind.Retrim => "TRIM",
+                _ => L.T("alles in Ordnung", "all fine"),
+            };
+        // nicht analysiert: nach dem letzten bekannten Stand (AutoPlan ohne Werte hieße bei HDDs immer „Optimieren“)
+        if (d.Known is { } k)
         {
-            JobKind.Optimize => L.T("Optimieren", "Optimize"),
-            JobKind.Defragment => L.T("Defragmentieren", "Defragment"),
-            JobKind.Retrim => "TRIM",
-            _ => L.T("alles in Ordnung", "all fine"),
-        };
+            string date = DriveViewModel.KnownDate(k);
+            return NeedsOptimize(d, settings) == true
+                ? L.T($"Optimieren ({date})", $"Optimize ({date})")
+                : L.T($"alles in Ordnung ({date})", $"all fine ({date})");
+        }
+        return L.T("erst analysieren", "analyse first");
+    }
+
+    /// <summary>Fragmentierung aus dieser Sitzung, sonst der letzte bekannte Stand; null = unbekannt oder nicht analysiert.</summary>
+    private static double? Frag(DriveViewModel d) =>
+        !d.Supported || d.FragUnknown ? null : d.Stats?.Fragmentation ?? d.Known?.Fragmentation;
+
+    /// <summary>Braucht die Festplatte Optimieren? null = nicht bewertbar (nicht analysiert, Wert unbekannt); SSDs nie.</summary>
+    private static bool? NeedsOptimize(DriveViewModel d, AppSettings settings)
+    {
+        if (!d.Supported || d.IsSsd) return false;
+        if (d.FragUnknown) return null;
+        if (d.Stats is { } s) return AutoPlan.Choose(d.Info, s, settings) is JobKind.Optimize or JobKind.Defragment;
+        if (d.Known is { } k) return k.Fragmentation * 100 >= settings.AutoMinFragmentation;
+        return null;
     }
 
     private static void Kpi(StringBuilder sb, string label, string value, string hint = "", string cls = "") =>
