@@ -699,6 +699,13 @@ public sealed partial class MainViewModel
         set { Settings.AutoMinFragmentation = Math.Clamp(value, 0, 50); Settings.Save(); OnPropertyChanged(); }
     }
 
+    /// <summary>Automatik pflegt auch Laufwerke mit auffälligen (nicht kritischen) Gesundheitswerten.</summary>
+    public bool AutoDespiteHealthWarning
+    {
+        get => Settings.AutoDespiteHealthWarning;
+        set { Settings.AutoDespiteHealthWarning = value; Settings.Save(); OnPropertyChanged(); }
+    }
+
     public bool AutoTrimSsd
     {
         get => Settings.AutoTrimSsd;
@@ -749,14 +756,7 @@ public sealed partial class MainViewModel
         {
             if (seq != _scheduleSeq) return; // ein neuerer Stand wartet schon und wird gleich eingetragen
             // Kopie der Zeitplan-Werte, damit weitere Klicks den laufenden Eintrag nicht mittendrin ändern
-            var snap = new AppSettings
-            {
-                ScheduleEnabled = Settings.ScheduleEnabled,
-                ScheduleFrequency = Settings.ScheduleFrequency,
-                ScheduleTime = Settings.ScheduleTime,
-                ScheduleMonthDay = Settings.ScheduleMonthDay,
-                ScheduleDays = Settings.ScheduleDays.ToList(),
-            };
+            var snap = ScheduleSnapshot();
             string exe = App.ExePath;
             var (err, next) = await Task.Run(() =>
             {
@@ -773,6 +773,51 @@ public sealed partial class MainViewModel
         {
             _scheduleFailed = true;
             ScheduleStatus = L.T("Zeitplan konnte nicht eingetragen werden: ", "Could not register the schedule: ") + ex.Message;
+        }
+        finally
+        {
+            _scheduleGate.Release();
+        }
+    }
+
+    private AppSettings ScheduleSnapshot() => new()
+    {
+        ScheduleEnabled = Settings.ScheduleEnabled,
+        ScheduleFrequency = Settings.ScheduleFrequency,
+        ScheduleTime = Settings.ScheduleTime,
+        ScheduleMonthDay = Settings.ScheduleMonthDay,
+        ScheduleDays = Settings.ScheduleDays.ToList(),
+    };
+
+    /// <summary>
+    /// Die Windows-Aufgabe mit den Einstellungen abgleichen und bei Abweichung neu eintragen (z. B. noch täglich und zur ersten
+    /// Uhrzeit, obwohl „monatlich“ eingestellt ist, oder ein alter Programmpfad). Läuft im Hintergrund, beim Start und nach
+    /// einem nicht fälligen Start der Aufgabe.
+    /// </summary>
+    public async Task VerifyScheduleAsync()
+    {
+        if (Demo) return;
+        await _scheduleGate.WaitAsync();
+        try
+        {
+            var snap = ScheduleSnapshot();
+            string exe = App.ExePath;
+            var (fixedIt, err) = await Task.Run(() => (ScheduleCheck.Repair(snap, exe, out var e), e));
+            if (err != null)
+            {
+                _scheduleFailed = true;
+                ScheduleStatus = L.T("Zeitplan konnte nicht eingetragen werden: ", "Could not register the schedule: ") + err;
+            }
+            else if (fixedIt && snap.ScheduleEnabled)
+            {
+                string next = await Task.Run(() => WindowsTasks.NextRun(WindowsTasks.ScheduleName));
+                ScheduleStatus = L.T("Die Windows-Aufgabe passte nicht mehr zum Zeitplan und wurde neu eingetragen. Nächster Lauf: ",
+                                     "The Windows task no longer matched the schedule and was registered again. Next run: ") + next;
+            }
+        }
+        catch
+        {
+            // nur eine Absicherung; der eingetragene Zeitplan bleibt wie er ist
         }
         finally
         {

@@ -11,6 +11,26 @@ namespace GimboDefragger.App.Views;
 /// </summary>
 public static class PageLayout
 {
+    /// <summary>
+    /// Textfelder mit „beim Verlassen übernehmen“ auch bei Enter und beim Verlust des Tastaturfokus übernehmen (Fenster in den
+    /// Infobereich, anderes Programm). Sonst ging z. B. eine neu getippte Uhrzeit des Zeitplans verloren, wenn das Fenster
+    /// geschlossen wurde, ohne das Feld vorher zu verlassen.
+    /// </summary>
+    private static void CommitTextBoxes(FrameworkElement page)
+    {
+        static void Commit(object source)
+        {
+            if (source is TextBox { AcceptsReturn: false } tb
+                && BindingOperations.GetBindingExpression(tb, TextBox.TextProperty) is { IsDirty: true } be)
+                be.UpdateSource();
+        }
+        page.AddHandler(UIElement.PreviewKeyDownEvent, new System.Windows.Input.KeyEventHandler((_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter) Commit(e.OriginalSource);
+        }));
+        page.AddHandler(UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler((_, e) => Commit(e.OriginalSource)));
+    }
+
     /// <summary>Ab dieser Breite der Seite zwei Spalten (jede Spalte hat dann mindestens rund 560 px).</summary>
     public const double TwoColumnWidth = 1160;
 
@@ -51,6 +71,7 @@ public static class PageLayout
     /// </summary>
     public static void AutoSave(FrameworkElement page)
     {
+        CommitTextBoxes(page);
         bool pending = false;
         // Textfelder, die direkt an die Einstellungen binden: Save() begrenzt die Werte (Normalize), das Feld erfährt davon
         // nichts (keine Änderungsmeldung). Nach dem Sichern neu einlesen, damit es den Wert zeigt, der wirklich gilt.

@@ -14,18 +14,19 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
         var running = vm.Drives.Where(d => d.IsRunning || d.State == DriveState.Queued).ToList();
         bool paused = running.Count > 0 && running.All(d => d.State is DriveState.Paused or DriveState.Queued) && running.Any(d => d.State == DriveState.Paused);
         var phase = running.Count == 0 ? TrayPhase.Ready : paused ? TrayPhase.Paused : TrayPhase.Running;
-        int total = running.Count + vm.Drives.Count(d => d.State == DriveState.Done && d.LastReport != null && d.LastReport.Duration > TimeSpan.Zero && running.Count > 0);
+        // Zählung des laufenden Durchgangs (nicht fertige Laufwerke früherer Durchgänge)
+        int total = vm.BatchTotal > 0 ? Math.Max(vm.BatchTotal, running.Count) : running.Count;
+        int done = vm.BatchTotal > 0 ? Math.Min(vm.BatchDone, total) : 0;
         var last = vm.History.FirstOrDefault();
         return new TrayState
         {
             Phase = phase,
             Stage = running.Count == 1 ? running[0].Phase.Split("  (")[0] : L.T("Pflege", "Maintenance"),
-            // nur der genaue Pausentext der Automatik zählt (nicht „PC frei: geht weiter“ von einer früheren Pause)
-            AutoPaused = paused && vm.StatusLine == L.T("Pausiert: PC wird benutzt", "Paused: PC in use"),
-            BatteryPaused = paused && vm.StatusLine == L.T("Akkubetrieb: pausiert", "On battery: paused"),
+            AutoPaused = paused && vm.AutoPaused,
+            BatteryPaused = paused && vm.BatteryPaused,
             Profile = running.Count == 0 ? L.T($"{vm.Drives.Count(d => d.Supported)} Laufwerke", $"{vm.Drives.Count(d => d.Supported)} drives") : "",
             ListPercent = vm.OverallProgress * 100,
-            Done = Math.Max(0, total - running.Count),
+            Done = done,
             Total = total,
             // Wartende Laufwerke haben noch nicht begonnen: keine Werte aus ihrem vorigen Lauf zeigen
             Slots = running.Select(d => d.State == DriveState.Queued

@@ -102,7 +102,10 @@
                 <c:SettingCard Description="{l:T 'Windows-Hintergrundmodus: andere Programme bleiben flott, der Lauf dauert etwas länger.', 'Windows background mode: other programs stay responsive, the run takes a little longer.'}" Header="{l:T 'Automatische Läufe schonend im Hintergrund', 'Gentle background priority for automatic runs'}" Icon="LeafTwo24" Tone="Ok">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.BackgroundPriority}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Laufwerke mit auffälligen SMART-Werten fasst die Automatik nie schreibend an. Wechsellaufwerke (USB) sind ausgenommen.', 'Automation never writes to drives with bad SMART values. Removable (USB) drives are excluded.'}" Header="{l:T 'Laufwerke', 'Drives'}" Icon="Storage24" Tone="Neutral" Wide="True">
+                <c:SettingCard Description="{l:T 'Sonst überspringt die Automatik sie jedes Mal. Kritische Laufwerke bleiben immer ausgenommen; von Hand fragt Gimbo weiter nach.', 'Otherwise automation skips them every time. Critical drives are always excluded; manual runs still ask first.'}" Header="{l:T 'Auch Laufwerke mit auffälligen Gesundheitswerten pflegen', 'Also maintain drives with health warnings'}" Icon="HeartPulse24" Tone="Warn">
+                    <ui:ToggleSwitch IsChecked="{Binding AutoDespiteHealthWarning}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Laufwerke mit kritischen SMART-Werten fasst die Automatik nie schreibend an, auffällige nur mit der Option darüber. Wechsellaufwerke (USB) nur, wenn sie hier angehakt sind.', 'Automation never writes to drives with critical SMART values, and to drives with warnings only with the option above. Removable (USB) drives only when ticked here.'}" Header="{l:T 'Laufwerke', 'Drives'}" Icon="Storage24" Tone="Neutral" Wide="True">
                     <ItemsControl ItemsSource="{Binding AutoDriveChoices}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>

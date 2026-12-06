@@ -16,7 +16,7 @@
             <StackPanel Orientation="Horizontal" Visibility="{Binding AnyRunning, Converter={StaticResource Vis}}">
                 <ProgressBar Width="120" Height="4" Margin="0,0,14,0" VerticalAlignment="Center" Maximum="1" Value="{Binding OverallProgress, Mode=OneWay}" />
                 <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Danach:', 'Afterwards:'}" />
-                <ComboBox Width="190" Margin="0,0,10,0" SelectedIndex="{Binding AfterRunIndex}" ToolTip="{l:T 'Was passiert, wenn alle Läufe fertig sind', 'What happens when all runs are done'}">
+                <ComboBox Width="190" Margin="0,0,10,0" SelectedIndex="{Binding AfterThisRunIndex}" ToolTip="{l:T 'Was passiert, wenn alle Läufe fertig sind (nur für diesen Durchgang; die Grundeinstellung steht unter Einstellungen)', 'What happens when all runs are done (for this run only; the default is in Settings)'}">
                     <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
                     <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
                     <ComboBoxItem Content="{l:T 'Energie sparen', 'Sleep'}" />

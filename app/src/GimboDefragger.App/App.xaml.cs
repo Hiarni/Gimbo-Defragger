@@ -188,6 +188,8 @@ public partial class App
 
         if (!InstalledByWinget) AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
+        // eingetragene Zeitplan-Aufgabe mit den Einstellungen abgleichen (veraltete Häufigkeit, Uhrzeit oder Programmpfad)
+        if (!demo) _ = _vm.VerifyScheduleAsync();
         if (!demo && _settings.ExplorerMenu)
         {
             // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten).
@@ -556,13 +558,14 @@ public partial class App
     {
         if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
-        // für diesen Durchgang gewählt (Leiste, Infobereich), sonst die gespeicherte Einstellung, die nur für Automatik-Läufe gilt
-        var action = outcome.AfterThisRun ?? (outcome.Automatic && !outcome.IdleOnly ? _settings.After : AfterRunAction.Nothing);
+        // für diesen Durchgang gewählt (Leiste, Infobereich), sonst die gespeicherte Einstellung (die Leiste zeigt sie ohne
+        // eigene Wahl an, also muss sie auch gelten); die Leerlauf-Automatik nie
+        var action = outcome.AfterThisRun ?? (outcome.IdleOnly ? AfterRunAction.Nothing : _settings.After);
         // nur wenn dieser Durchgang wirklich etwas erledigt hat (nicht nach Stopp oder „nichts zu tun“)
         if (_vm.Demo || outcome.Completed == 0 || outcome.Stopped) action = AfterRunAction.Nothing;
         bool power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
-        // Leerlauf-Automatik, einzelne Dateien, Prüfen und TRIM schalten den PC nie aus (der Nutzer sitzt oft noch davor)
-        if (power && (outcome.IdleOnly || outcome.LightOnly)) action = AfterRunAction.Nothing;
+        // Leerlauf-Automatik schaltet den PC nie aus, Prüfen und TRIM nur, wenn es für diesen Durchgang ausdrücklich gewählt ist
+        if (power && (outcome.IdleOnly || (outcome.LightOnly && outcome.AfterThisRun == null))) action = AfterRunAction.Nothing;
         else if (power && PcInUse(outcome.Started) is { } why)
         {
             ShowNotice(new Notice(NoticeKind.Warning, action switch

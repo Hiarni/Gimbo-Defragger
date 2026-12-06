@@ -338,7 +338,8 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.Known[d.Letter] = k;
         d.Known = k;
         Settings.Save();
-        FragHistory.Add(FragHistory.KeyOf(d.Letter, d.Info.TotalBytes), new FragPoint(k.Time, s.Fragmentation));
+        // den Stand direkt nach einem Lauf schreibt StartBatchAsync als Lauf-Punkt, nicht doppelt als Analyse-Punkt
+        if (!d.FinishingRun) FragHistory.Add(FragHistory.KeyOf(d.Letter, d.Info.TotalBytes), new FragPoint(k.Time, s.Fragmentation));
         if (d == Selected) RefreshFragChart();
     }
 
@@ -1176,6 +1177,20 @@ public sealed partial class MainViewModel : ObservableObject
             if (unattended) BatchFinished?.Invoke(new BatchOutcome(true, 0));
             return;
         }
+        if (reason == "schedule" && !Demo)
+        {
+            // Schutz vor einer veralteten Windows-Aufgabe (z. B. noch täglich, obwohl „monatlich“ eingestellt ist): nur
+            // pflegen, wenn laut Einstellungen ein Termin fällig ist, sonst überspringen und die Aufgabe richtigstellen
+            var now = DateTime.Now;
+            if (!ScheduleCheck.IsDue(Settings, now, Settings.LastScheduledRun))
+            {
+                StatusLine = L.T("Zeitplan: heute kein Termin, Aufgabe wird geprüft", "Schedule: no run due today, checking the task");
+                await VerifyScheduleAsync();
+                BatchFinished?.Invoke(new BatchOutcome(true, 0));
+                return;
+            }
+            Settings.LastScheduledRun = now;
+        }
         AutomaticRun = unattended;
         Settings.LastAutoRun = DateTime.Now;
         Settings.Save();
@@ -1352,7 +1367,7 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 report = await j.Drive.RunAsync(j.Job, Settings, GateFor(j.Drive), automatic, default, paths?.GetValueOrDefault(j.Drive));
                 if (report is { Cancelled: false, DryRun: false } && j.Job is not (JobKind.Retrim or JobKind.Check) && !Demo
-                    && !j.Drive.FragUnknown && j.Drive.Stats is { } st)
+                    && !j.Drive.FragUnknown && !j.Drive.LastRunUnmeasured && j.Drive.Stats is { } st)
                 {
                     FragHistory.Add(FragHistory.KeyOf(j.Drive.Letter, j.Drive.Info.TotalBytes), new FragPoint(DateTime.Now, st.Fragmentation, true));
                     if (j.Drive == Selected) RefreshFragChart();
@@ -1362,11 +1377,16 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 // endet das Programm mittendrin (Herunterfahren, Beenden), bleibt der Lauf zum Fortsetzen stehen;
                 // was trotzdem noch regulär fertig wurde oder scheiterte, nicht
-                bool interrupted = ShuttingDown && (report is null || report.Cancelled) && j.Drive.State != DriveState.Failed;
-                if (pending.TryGetValue(j.Drive, out var p) && !interrupted)
+                // ebenso, wenn das Laufwerk mittendrin verschwand (USB abgezogen): weiter, sobald es wieder da ist
+                bool interrupted = (ShuttingDown && (report is null || report.Cancelled) && j.Drive.State != DriveState.Failed) || j.Drive.Vanished;
+                if (pending.TryGetValue(j.Drive, out var p))
                 {
-                    Settings.Pending.Remove(p);
-                    Settings.Save();
+                    if (!interrupted)
+                    {
+                        Settings.Pending.Remove(p);
+                        Settings.Save();
+                    }
+                    else if (j.Drive.Vanished && !ShuttingDown && !_leftovers.Contains(p)) _leftovers.Add(p);
                 }
                 _batchDone++;
                 lock (_batchResults) _batchResults.Add((j.Drive, j.Job, report));
@@ -1426,14 +1446,20 @@ public sealed partial class MainViewModel : ObservableObject
         else if (automatic || (resumed && Settings.CheckHealthFirst))
         {
             // Automatik und Fortsetzen nach Neustart schreiben nie ungefragt auf Laufwerke mit Warnung (kein Dialog: evtl. sitzt niemand davor)
+            // Option: die Automatik pflegt auch auffällige Laufwerke; kritische bleiben immer ausgenommen
+            bool allowWarning = automatic && Settings.AutoDespiteHealthWarning;
             var skipped = new List<string>();
             foreach (var (d, job) in jobs.ToList())
-                if (job is not (JobKind.Retrim or JobKind.Check) && d.Health is { WarnBeforeWriting: true })
+                if (job is not (JobKind.Retrim or JobKind.Check) && d.Health is { WarnBeforeWriting: true } h
+                    && !(allowWarning && h.State == HealthState.Warning))
                 {
                     jobs.RemoveAll(j => j.Drive == d);
-                    d.ResultText = automatic
-                        ? L.T("Automatik übersprungen: Gesundheitswerte auffällig", "Automatic run skipped: health values look bad")
-                        : L.T("Fortsetzen übersprungen: Gesundheitswerte auffällig", "Resume skipped: health values look bad");
+                    bool bad = h.State == HealthState.Bad;
+                    d.ResultText = !automatic
+                        ? L.T("Fortsetzen übersprungen: Gesundheitswerte auffällig", "Resume skipped: health values look bad")
+                        : bad
+                            ? L.T("Automatik übersprungen: Gesundheitswerte kritisch", "Automatic run skipped: health values critical")
+                            : L.T("Automatik übersprungen: Gesundheitswerte auffällig (unter Zeitplan erlaubbar)", "Automatic run skipped: health values look bad (can be allowed under Schedule)");
                     skipped.Add(d.Name);
                 }
             // reine Hitze sperrt nicht (kein Defekt), aber die Automatik schreibt nicht auf ein gerade zu warmes Laufwerk
@@ -1543,7 +1569,10 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         if (!Settings.ResumeAfterRestart || !CanWork || AnyRunning) return;
-        var ready = _leftovers.Select(p => (Run: p, Drive: DriveOf(p))).Where(x => x.Drive is { Supported: true, IsWorking: false }).ToList();
+        // ein mitten im Lauf verschwundenes Laufwerk erst, wenn es wirklich wieder eingesteckt ist
+        var ready = _leftovers.Select(p => (Run: p, Drive: DriveOf(p)))
+            .Where(x => x.Drive is { Supported: true, IsWorking: false } && !_vanished.Contains(x.Drive.Letter) && (!x.Drive.Vanished || Directory.Exists(x.Drive.Letter.TrimEnd('\\') + "\\")))
+            .ToList();
         if (ready.Count == 0) return;
         _ = StartResumedAsync(ready.Select(x => (x.Run, x.Drive!)).ToList());
     }

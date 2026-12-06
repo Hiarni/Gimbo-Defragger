@@ -107,7 +107,7 @@
                 <c:SettingCard Description="{l:T 'Geht von selbst weiter, sobald das Netzteil wieder steckt.', 'Continues by itself once the charger is plugged in again.'}" Header="{l:T 'Im Akkubetrieb pausieren', 'Pause on battery'}" Icon="Battery524" Tone="Warn">
                     <ui:ToggleSwitch IsChecked="{Binding Settings.PauseOnBattery}" />
                 </c:SettingCard>
-                <c:SettingCard Description="{l:T 'Wenn alle Läufe fertig sind.', 'When all runs are done.'}" Header="{l:T 'Danach', 'Afterwards'}" Icon="WeatherMoon24" Tone="Purple">
+                <c:SettingCard Description="{l:T 'Wenn alle Läufe fertig sind. In der Leiste der Laufwerke lässt es sich für einen einzelnen Durchgang ändern; nach dem Pflegen im Leerlauf passiert nie etwas.', 'When all runs are done. The drives toolbar can change it for a single run; nothing happens after idle maintenance.'}" Header="{l:T 'Danach', 'Afterwards'}" Icon="WeatherMoon24" Tone="Purple">
                     <ComboBox Width="190" SelectedIndex="{Binding AfterRunIndex}">
                         <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
                         <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
