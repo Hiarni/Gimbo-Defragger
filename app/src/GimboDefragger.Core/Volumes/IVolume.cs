@@ -16,6 +16,11 @@ public enum MoveResult
 
 public sealed record ScanProgress(string Phase, long Done, long Total, long Files);
 
+/// <summary>Das Laufwerk ist nicht mehr erreichbar (abgezogen oder ausgehängt). Der Lauf bzw. die Analyse endet mit Fehler.</summary>
+public sealed class VolumeLostException() : IOException(Util.L.T(
+    "Das Laufwerk ist nicht mehr erreichbar (getrennt oder ausgehängt). Bereits verschobene Daten sind sicher.",
+    "The drive is no longer reachable (disconnected or dismounted). Data already moved is safe."));
+
 /// <summary>Zugriff auf ein Laufwerk: echt (Windows) oder simuliert (Tests, Vorführung, Screenshots).</summary>
 public interface IVolume : IDisposable
 {
@@ -26,6 +31,12 @@ public interface IVolume : IDisposable
 
     /// <summary>Sind die Cluster jetzt gerade frei (frisch gelesen)?</summary>
     bool IsFreeNow(long lcn, long count);
+
+    /// <summary>
+    /// Die jetzt belegten Teilbereiche von [lcn, lcn + count) (frisch gelesen), damit nur diese als fremd belegt gelten.
+    /// null, wenn sich die Belegung nicht abfragen ließ (dann nichts als belegt buchen).
+    /// </summary>
+    List<LcnRange>? UsedIn(long lcn, long count) => IsFreeNow(lcn, count) ? [] : [new LcnRange(lcn, count)];
 
     /// <summary>Liest alle Dateien mit ihrer Lage ein.</summary>
     VolumeModel Scan(IProgress<ScanProgress>? progress, CancellationToken ct);

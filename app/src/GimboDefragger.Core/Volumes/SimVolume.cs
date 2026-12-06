@@ -38,10 +38,24 @@ public sealed class SimVolume : IVolume
 
     public long MoveCalls { get; private set; }
 
-    /// <summary>Tests: das Laufwerk ist „abgezogen“; Öffnen und Verschieben schlagen dann fehl.</summary>
+    /// <summary>
+    /// Tests: das Laufwerk ist „abgezogen“. Lage abfragen, Belegung lesen und Verschieben enden dann wie bei WindowsVolume mit
+    /// <see cref="VolumeLostException"/>.
+    /// </summary>
     public bool Gone { get; set; }
 
     public bool IsAlive() => !Gone;
+
+    /// <summary>
+    /// Tests: frisch freigegebene Ziele lehnt die Simulation ab wie NTFS (ERROR_ACCESS_DENIED, die Belegung meldet sie frei);
+    /// das Ergebnis ordnet <see cref="WindowsVolume.MapMoveError"/> zu wie beim echten Laufwerk. Sonst: TargetBusy.
+    /// </summary>
+    public bool WindowsErrors { get; set; }
+
+    private void ThrowIfGone()
+    {
+        if (Gone) throw new VolumeLostException();
+    }
 
     /// <summary>Erlaubt das Verschieben der MFT (wie NTFS ab Windows 7, außer dem ersten Stück); sonst verweigert.</summary>
     public bool AllowMftMove { get; set; }
@@ -102,12 +116,24 @@ public sealed class SimVolume : IVolume
 
     public ClusterBitmap ReadBitmap(CancellationToken ct)
     {
+        ThrowIfGone();
         lock (_sync) return _bitmap.Clone();
     }
 
     public bool IsFreeNow(long lcn, long count)
     {
+        ThrowIfGone();
         lock (_sync) return _bitmap.IsFree(lcn, count);
+    }
+
+    public List<LcnRange>? UsedIn(long lcn, long count)
+    {
+        ThrowIfGone();
+        lock (_sync)
+        {
+            if (lcn < 0 || count <= 0 || lcn + count > _bitmap.Length) return null;
+            return _bitmap.Runs(lcn, count).Where(x => x.Used).Select(x => x.Range).ToList();
+        }
     }
 
     public VolumeModel Scan(IProgress<ScanProgress>? progress, CancellationToken ct)
@@ -143,12 +169,14 @@ public sealed class SimVolume : IVolume
 
     public Extent[]? QueryExtents(FileItem file)
     {
+        ThrowIfGone();
         lock (_sync) return _files.TryGetValue(file.Id, out var f) ? (Extent[])f.Extents.Clone() : null;
     }
 
     public MoveResult Move(FileItem file, long vcn, long lcn, long count)
     {
         BeforeMove?.Invoke(this);
+        ThrowIfGone();
         double wait = 0;
         lock (_sync)
         {
@@ -167,7 +195,8 @@ public sealed class SimVolume : IVolume
             if (!isMft && zone.Length > 0 && zone.Overlaps(lcn, count)) return MoveResult.TargetBusy;
             if (!_bitmap.IsFree(lcn, count)) return MoveResult.TargetBusy;
             foreach (var p in _pendingFree)
-                if (p.Overlaps(lcn, count)) return MoveResult.TargetBusy;
+                if (p.Overlaps(lcn, count))
+                    return WindowsErrors ? WindowsVolume.MapMoveError(Native.ERROR_ACCESS_DENIED, false, () => _bitmap.IsFree(lcn, count)) : MoveResult.TargetBusy;
             var remapped = Extents.Remap(f.Extents, vcn, count, lcn);
             if (remapped == null) return MoveResult.Failed;
 

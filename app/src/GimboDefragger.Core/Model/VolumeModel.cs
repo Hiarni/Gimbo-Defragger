@@ -8,9 +8,16 @@ public sealed record VolumeStats
     public long FragmentedFiles { get; init; }
     public long ExcessFragments { get; init; }
     public long FragmentedClusters { get; init; }
+    /// <summary>
+    /// Davon in Dateien, die Gimbo auch verschieben darf (nicht ausgeschlossen, gesperrt oder komprimiert).
+    /// null = unbekannt (z. B. Werte der Windows-Laufwerksoptimierung), dann gilt <see cref="FragmentedClusters"/>.
+    /// </summary>
+    public long? MovableFragmentedClusters { get; init; }
     public long FileClusters { get; init; }
     public long UsedClusters { get; init; }
     public long FreeClusters { get; init; }
+    /// <summary>Freier Platz ohne MFT-Reserve, also der Platz, auf den sich Lücken und größte Lücke beziehen (0 = unbekannt).</summary>
+    public long FreeUsable { get; init; }
     public long FreeGaps { get; init; }
     public long LargestGap { get; init; }
     public long MftClusters { get; init; }
@@ -20,8 +27,21 @@ public sealed record VolumeStats
     /// <summary>Anteil der Daten, die in fragmentierten Dateien liegen (0…1).</summary>
     public double Fragmentation => FileClusters > 0 ? (double)FragmentedClusters / FileClusters : 0;
 
-    /// <summary>Wie zersplittert der freie Platz ist: 0 = ein Stück, 1 = völlig verstreut.</summary>
-    public double FreeSpaceFragmentation => FreeClusters > 0 ? 1 - (double)LargestGap / FreeClusters : 0;
+    /// <summary>
+    /// Anteil der Daten in fragmentierten Dateien, die sich auch verschieben lassen (0…1). Für Automatik und Empfehlung:
+    /// Ausgeschlossenes, Gesperrtes und Komprimiertes kann ein Lauf nicht verbessern. Gleicher Nenner wie <see cref="Fragmentation"/>.
+    /// </summary>
+    public double ActionableFragmentation => FileClusters > 0 ? (double)(MovableFragmentedClusters ?? FragmentedClusters) / FileClusters : 0;
+
+    /// <summary>Wie zersplittert der freie Platz ist: 0 = ein Stück, 1 = völlig verstreut. Ohne MFT-Reserve, wie die Lücken.</summary>
+    public double FreeSpaceFragmentation
+    {
+        get
+        {
+            long free = FreeUsable > 0 ? FreeUsable : FreeClusters;
+            return free > 0 ? Math.Clamp(1 - (double)LargestGap / free, 0, 1) : 0;
+        }
+    }
 
     public long Bytes(long clusters) => clusters * ClusterSize;
 }
@@ -104,7 +124,7 @@ public sealed class VolumeModel
     {
         lock (Sync)
         {
-            long files = 0, folders = 0, fragFiles = 0, excess = 0, fragClusters = 0, fileClusters = 0, mft = 0, unmovable = 0;
+            long files = 0, folders = 0, fragFiles = 0, excess = 0, fragClusters = 0, movableFrag = 0, fileClusters = 0, mft = 0, unmovable = 0;
             foreach (var f in Files)
             {
                 if (f.IsDirectory) folders++; else files++;
@@ -116,6 +136,7 @@ public sealed class VolumeModel
                     fragFiles++;
                     excess += f.Fragments - 1;
                     fragClusters += f.Clusters;
+                    if (f.Movable) movableFrag += f.Clusters;
                 }
             }
             long free = Bitmap.FreeClusters;
@@ -126,9 +147,11 @@ public sealed class VolumeModel
                 FragmentedFiles = fragFiles,
                 ExcessFragments = excess,
                 FragmentedClusters = fragClusters,
+                MovableFragmentedClusters = movableFrag,
                 FileClusters = fileClusters,
                 UsedClusters = TotalClusters - free,
                 FreeClusters = free,
+                FreeUsable = Free.TotalFree,
                 FreeGaps = Free.GapCount,
                 LargestGap = Free.Largest,
                 MftClusters = mft,
@@ -186,14 +209,21 @@ public sealed class VolumeModel
             Bitmap.Set(r.Lcn, r.Length, false);
             ReleaseOutsideZone(r);
         }
+        // Normalfall: die neuen Cluster waren frei. Beim Abgleich mit der Wirklichkeit (Änderung von außen) können sie laut Modell
+        // aber noch belegt sein, etwa von einer inzwischen gelöschten Datei. Die dürfen in der Karte nicht von „frei“ abgehen.
+        var takenFree = new List<LcnRange>(taken.Count);
+        List<LcnRange>? takenUsed = null;
         foreach (var r in taken)
         {
+            foreach (var (part, used) in Bitmap.Runs(r.Lcn, r.Length))
+                if (used) (takenUsed ??= new()).Add(part); else takenFree.Add(part);
             Bitmap.Set(r.Lcn, r.Length, true);
             Free.Occupy(r.Lcn, r.Length);
         }
         f.Extents = newExtents;
         f.Update();
-        _map?.Update(freed, oldKind, taken, f.Kind, MftZone);
+        _map?.Update(freed, oldKind, takenFree, f.Kind, MftZone);
+        if (takenUsed != null) _map?.Reassign(takenUsed, f.Kind);
         // Unverändert gebliebene Teile bekommen ggf. eine neue Farbe (z. B. fragmentiert → optimiert)
         if (oldKind != f.Kind)
         {
@@ -216,12 +246,19 @@ public sealed class VolumeModel
         }
     }
 
-    /// <summary>Ein laut Modell freier Bereich ist in Wirklichkeit belegt.</summary>
+    /// <summary>
+    /// Ein laut Modell freier Bereich ist in Wirklichkeit belegt. Teile, die das Modell schon als belegt führt, bleiben, wie sie
+    /// sind; sonst würden sie in der Karte doppelt gezählt.
+    /// </summary>
     internal void MarkForeign(LcnRange r)
     {
-        Bitmap.Set(r.Lcn, r.Length, true);
+        foreach (var (part, used) in Bitmap.Runs(r.Lcn, r.Length).ToList())
+        {
+            if (used) continue;
+            Bitmap.Set(part.Lcn, part.Length, true);
+            _map?.MarkForeign(part, MftZone);
+        }
         Free.Occupy(r.Lcn, r.Length);
-        _map?.MarkForeign(r, MftZone);
     }
 
     internal void SetFlags(FileItem f, FileFlags add, FileFlags remove = FileFlags.None)

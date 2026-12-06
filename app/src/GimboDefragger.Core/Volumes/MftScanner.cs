@@ -17,14 +17,6 @@ internal sealed unsafe class MftScanner
     private readonly int _recSize;
     private readonly long _clusterSize;
 
-    private sealed class Partial
-    {
-        public MftRecord? Base;
-        public List<MftStream>? ExtStreams;
-        public string? ExtName;
-        public long ExtParent;
-    }
-
     public MftScanner(WindowsVolume vol, SafeFileHandle handle, Native.NTFS_VOLUME_DATA d, VolumeInfo info)
     {
         _vol = vol;
@@ -39,7 +31,7 @@ internal sealed unsafe class MftScanner
     {
         var mftRuns = ReadMftLayout();
         long records = _d.MftValidDataLength / _recSize;
-        var partials = new Dictionary<long, Partial>();
+        var asm = new MftAssembler(_info);
 
         const int chunkBytes = 4 * 1024 * 1024;
         byte* buf = (byte*)NativeMemory.AlignedAlloc(chunkBytes, 4096);
@@ -67,129 +59,16 @@ internal sealed unsafe class MftScanner
                         continue; // ein beschädigter Datensatz darf nicht die ganze Analyse kippen
                     }
                     if (r == null) continue;
-                    Collect(partials, r);
+                    asm.Add(r);
                 }
                 vOfs += len;
-                progress?.Report(new ScanProgress("mft", vOfs / _recSize, records, partials.Count));
+                progress?.Report(new ScanProgress("mft", vOfs / _recSize, records, asm.Count));
             }
         }
         finally { NativeMemory.AlignedFree(buf); }
 
-        return Build(partials, bitmap, zone);
+        return asm.Build(bitmap, zone);
     }
-
-    private static void Collect(Dictionary<long, Partial> partials, MftRecord r)
-    {
-        if (r.IsExtension && r.BaseIndex != r.Index)
-        {
-            if (r.Streams.Count == 0 && r.Name == null) return;
-            if (!partials.TryGetValue(r.BaseIndex, out var p)) partials[r.BaseIndex] = p = new Partial();
-            (p.ExtStreams ??= new()).AddRange(r.Streams);
-            if (r.Name != null && r.NameSpace != 2) { p.ExtName = r.Name; p.ExtParent = r.ParentRef; }
-            return;
-        }
-        // Kleine Dateien liegen ganz in der MFT (resident) und brauchen keinen Eintrag, Ordner schon (für die Pfade).
-        if (!r.IsDirectory && r.Streams.Count == 0 && !r.HasAttributeList && r.Index >= 24) return;
-        if (!partials.TryGetValue(r.Index, out var b)) partials[r.Index] = b = new Partial();
-        b.Base = r;
-    }
-
-    private VolumeModel Build(Dictionary<long, Partial> partials, ClusterBitmap bitmap, LcnRange zone)
-    {
-        var files = new List<FileItem>(partials.Count);
-        var dirParents = new Dictionary<long, (long Parent, string Name)>();
-        foreach (var (idx, p) in partials)
-        {
-            if (p.Base is not { } b || !b.IsDirectory) continue;
-            string name = b.Name ?? p.ExtName ?? "";
-            long parent = (b.Name != null ? b.ParentRef : p.ExtParent) & 0xFFFFFFFFFFFF;
-            dirParents[idx] = (parent, name);
-        }
-
-        // Ordner unterhalb von $Extend und "System Volume Information" gehören dem System
-        var systemDirs = new HashSet<long> { 11 };
-        foreach (var (idx, d) in dirParents)
-            if (d.Parent == VolumeModel.RootIndex && d.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase))
-                systemDirs.Add(idx);
-
-        bool UnderSystem(long parent)
-        {
-            int guard = 0;
-            while (parent != VolumeModel.RootIndex && guard++ < 256)
-            {
-                if (systemDirs.Contains(parent)) return true;
-                if (!dirParents.TryGetValue(parent, out var d)) return false;
-                parent = d.Parent;
-            }
-            return false;
-        }
-
-        foreach (var (idx, p) in partials)
-        {
-            if (p.Base is not { } b) continue;
-            var streams = new List<MftStream>(b.Streams);
-            if (p.ExtStreams != null) streams.AddRange(p.ExtStreams);
-            string name = b.Name ?? p.ExtName ?? $"#{idx}";
-            long parentRef = b.Name != null ? b.ParentRef : p.ExtParent;
-            long parentIdx = parentRef & 0xFFFFFFFFFFFF;
-
-            uint mainType = b.IsDirectory ? MftParser.AttrIndexAllocation : MftParser.AttrData;
-            string mainName = b.IsDirectory ? "$I30" : "";
-            var main = streams.Where(s => s.Type == mainType && s.Name == mainName).OrderBy(s => s.StartVcn).ToList();
-            var other = streams.Where(s => !(s.Type == mainType && s.Name == mainName)).OrderBy(s => s.Type).ThenBy(s => s.StartVcn).ToList();
-
-            var mainExt = Extents.Compact(main.SelectMany(s => s.Runs).ToList());
-            var otherExt = other.Count == 0 ? null : other.SelectMany(s => s.Runs).ToArray();
-            if (mainExt.Length == 0 && otherExt == null) continue;
-
-            ushort sflags = 0;
-            long size = b.ResidentDataSize >= 0 ? b.ResidentDataSize : 0;
-            foreach (var s in main)
-            {
-                sflags |= s.Flags;
-                if (s.StartVcn == 0 && s.DataSize >= 0) size = s.DataSize;
-            }
-
-            var flags = FileFlags.None;
-            if (b.IsDirectory) flags |= FileFlags.Directory;
-            if ((sflags & 0x0001) != 0 || (b.Attributes & 0x800) != 0) flags |= FileFlags.Compressed;
-            if ((sflags & 0x8000) != 0 || (b.Attributes & 0x200) != 0) flags |= FileFlags.Sparse;
-            if ((sflags & 0x4000) != 0 || (b.Attributes & 0x4000) != 0) flags |= FileFlags.Encrypted;
-            if ((b.Attributes & 0x400) != 0) flags |= FileFlags.Reparse;
-            if (idx == 0) flags |= FileFlags.Mft;
-            else if (idx < 24 || UnderSystem(parentIdx) || (parentIdx == VolumeModel.RootIndex && IsRootSystemFile(name)))
-                flags |= FileFlags.Metafile;
-
-            var f = new FileItem
-            {
-                Id = ((ulong)b.Sequence << 48) | (ulong)idx,
-                ParentId = (ulong)parentRef,
-                Name = name,
-                Size = size,
-                Modified = b.Modified > 0 ? SafeTime(b.Modified) : default,
-                Flags = flags,
-                Extents = mainExt,
-                OtherExtents = otherExt,
-            };
-            f.Update();
-            files.Add(f);
-        }
-
-        var model = new VolumeModel(_info, bitmap, files, zone) { ScanMethod = "MFT" };
-        foreach (var (idx, d) in dirParents) model.AddDirectoryName(idx, d.Parent, d.Name);
-        return model;
-    }
-
-    private static DateTime SafeTime(long ft)
-    {
-        try { return DateTime.FromFileTime(ft); } catch { return default; }
-    }
-
-    private static bool IsRootSystemFile(string name) =>
-        name.Equals("pagefile.sys", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("hiberfil.sys", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("DumpStack.log.tmp", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Belegung direkt aus der NTFS-Systemdatei $Bitmap (Datensatz 6) lesen. Ausweg, wenn Windows FSCTL_GET_VOLUME_BITMAP
@@ -360,4 +239,191 @@ internal sealed unsafe class MftScanner
             done += n;
         }
     }
+}
+
+/// <summary>
+/// Baut aus den Datensätzen der MFT die Dateien. Ein Datensatz ohne Attributliste (der Normalfall) wird sofort zur Datei und
+/// danach nicht aufbewahrt; nur Dateien mit Attributliste warten bis zum Schluss auf ihre Erweiterungsdatensätze.
+/// Ohne Laufwerk testbar.
+/// </summary>
+internal sealed class MftAssembler(VolumeInfo info)
+{
+    internal sealed class Partial
+    {
+        public MftRecord? Base;
+        public List<MftStream>? ExtStreams;
+        public string? ExtName;
+        public long ExtParent;
+    }
+
+    private readonly Dictionary<long, Partial> _partials = new();
+    private readonly List<FileItem> _files = new();
+    private readonly Dictionary<long, (long Parent, string Name)> _dirParents = new();
+
+    /// <summary>Bisher gesammelte Einträge (für den Fortschritt).</summary>
+    public int Count => _files.Count + _partials.Count;
+
+    public void Add(MftRecord r)
+    {
+        if (r.IsExtension && r.BaseIndex != r.Index)
+        {
+            if (r.Streams.Count == 0 && r.Name == null) return;
+            if (!_partials.TryGetValue(r.BaseIndex, out var p)) _partials[r.BaseIndex] = p = new Partial();
+            (p.ExtStreams ??= new()).AddRange(r.Streams);
+            if (r.Name != null && r.NameSpace != 2) { p.ExtName = r.Name; p.ExtParent = r.ParentRef; }
+            return;
+        }
+        // Kleine Dateien liegen ganz in der MFT (resident) und brauchen keinen Eintrag, Ordner schon (für die Pfade).
+        if (!r.IsDirectory && r.Streams.Count == 0 && !r.HasAttributeList && r.Index >= 24) return;
+        // Ohne Attributliste gibt es keine Erweiterungsdatensätze: gleich die Datei bauen, den Datensatz nicht aufheben
+        if (!r.HasAttributeList && !_partials.ContainsKey(r.Index))
+        {
+            Make(r.Index, r, null);
+            return;
+        }
+        if (!_partials.TryGetValue(r.Index, out var b)) _partials[r.Index] = b = new Partial();
+        b.Base = r;
+    }
+
+    public VolumeModel Build(ClusterBitmap bitmap, LcnRange zone)
+    {
+        foreach (var (idx, p) in _partials)
+            if (p.Base is { } b) Make(idx, b, p);
+        _partials.Clear();
+
+        // Ordner unterhalb von $Extend und "System Volume Information" gehören dem System
+        var systemDirs = new HashSet<long> { 11 };
+        foreach (var (idx, d) in _dirParents)
+            if (d.Parent == VolumeModel.RootIndex && d.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase))
+                systemDirs.Add(idx);
+
+        // je Ordner gemerkt, ob er darunter liegt: die Elternkette wird so für jeden Ordner nur einmal abgelaufen
+        var memo = new Dictionary<long, bool>();
+        var chain = new List<long>();
+        bool UnderSystem(long parent)
+        {
+            bool result = false, done = false;
+            int guard = 0;
+            while (guard++ < 256)
+            {
+                if (parent == VolumeModel.RootIndex) { done = true; break; }
+                if (memo.TryGetValue(parent, out result)) { done = true; break; }
+                if (systemDirs.Contains(parent)) { result = true; done = true; break; }
+                chain.Add(parent);
+                if (!_dirParents.TryGetValue(parent, out var d)) { done = true; break; }
+                parent = d.Parent;
+            }
+            // Kette zu lang (Schleife in beschädigten Daten): nichts merken, wie bisher „nicht darunter“
+            if (!done) result = false;
+            else foreach (var c in chain) memo[c] = result;
+            chain.Clear();
+            return result;
+        }
+
+        foreach (var f in _files)
+        {
+            if ((f.Flags & (FileFlags.Mft | FileFlags.Metafile)) != 0) continue;
+            if (UnderSystem((long)(f.ParentId & 0xFFFFFFFFFFFF))) f.Flags |= FileFlags.Metafile;
+        }
+
+        var model = new VolumeModel(info, bitmap, _files, zone) { ScanMethod = "MFT" };
+        foreach (var (idx, d) in _dirParents) model.AddDirectoryName(idx, d.Parent, d.Name);
+        return model;
+    }
+
+    /// <summary>
+    /// Name und Elternordner: Hat der Basisdatensatz nur den kurzen DOS-Namen (Namensraum 2), gewinnt der lange Name aus
+    /// einem Erweiterungsdatensatz (Dateien mit vielen Hardlinks).
+    /// </summary>
+    internal static (string? Name, long ParentRef) NameOf(MftRecord b, Partial? p)
+    {
+        bool useExt = p?.ExtName != null && (b.Name == null || b.NameSpace == 2);
+        return useExt ? (p!.ExtName, p.ExtParent) : (b.Name, b.ParentRef);
+    }
+
+    private void Make(long idx, MftRecord b, Partial? p)
+    {
+        var (nm, parentRef) = NameOf(b, p);
+        long parentIdx = parentRef & 0xFFFFFFFFFFFF;
+        if (b.IsDirectory) _dirParents[idx] = (parentIdx, nm ?? "");
+        string name = nm ?? $"#{idx}";
+
+        uint mainType = b.IsDirectory ? MftParser.AttrIndexAllocation : MftParser.AttrData;
+        string mainName = b.IsDirectory ? "$I30" : "";
+        Extent[] mainExt;
+        Extent[]? otherExt;
+        ushort sflags = 0;
+        long size = b.ResidentDataSize >= 0 ? b.ResidentDataSize : 0;
+        if (p?.ExtStreams == null && b.Streams.Count == 1 && b.Streams[0].Type == mainType && b.Streams[0].Name == mainName)
+        {
+            // Normalfall: genau ein Datenstrom
+            var s = b.Streams[0];
+            mainExt = Extents.Compact(s.Runs);
+            otherExt = null;
+            sflags = s.Flags;
+            if (s.StartVcn == 0 && s.DataSize >= 0) size = s.DataSize;
+        }
+        else
+        {
+            var streams = p?.ExtStreams == null ? b.Streams : [.. b.Streams, .. p.ExtStreams];
+            var main = streams.Where(s => s.Type == mainType && s.Name == mainName).OrderBy(s => s.StartVcn).ToList();
+            var other = streams.Where(s => !(s.Type == mainType && s.Name == mainName)).OrderBy(s => s.Type).ThenBy(s => s.StartVcn).ToList();
+            mainExt = Extents.Compact(main.SelectMany(s => s.Runs).ToList());
+            otherExt = other.Count == 0 ? null : other.SelectMany(s => s.Runs).ToArray();
+            foreach (var s in main)
+            {
+                sflags |= s.Flags;
+                if (s.StartVcn == 0 && s.DataSize >= 0) size = s.DataSize;
+            }
+        }
+        if (mainExt.Length == 0 && otherExt == null) return;
+
+        var flags = FileFlags.None;
+        if (b.IsDirectory) flags |= FileFlags.Directory;
+        if ((sflags & 0x0001) != 0 || (b.Attributes & 0x800) != 0) flags |= FileFlags.Compressed;
+        if ((sflags & 0x8000) != 0 || (b.Attributes & 0x200) != 0) flags |= FileFlags.Sparse;
+        if ((sflags & 0x4000) != 0 || (b.Attributes & 0x4000) != 0) flags |= FileFlags.Encrypted;
+        if ((b.Attributes & 0x400) != 0) flags |= FileFlags.Reparse;
+        // Unterhalb von $Extend und System Volume Information setzt Build das Kennzeichen, sobald alle Ordner bekannt sind
+        if (idx == 0) flags |= FileFlags.Mft;
+        else if (idx < 24 || (parentIdx == VolumeModel.RootIndex && IsRootSystemFile(name)))
+            flags |= FileFlags.Metafile;
+        if (parentIdx == VolumeModel.RootIndex && !b.IsDirectory && IsRootBootLoader(name)) flags |= FileFlags.Unmovable;
+
+        var f = new FileItem
+        {
+            Id = ((ulong)b.Sequence << 48) | (ulong)idx,
+            ParentId = (ulong)parentRef,
+            Name = name,
+            Size = size,
+            Modified = b.Modified > 0 ? SafeTime(b.Modified) : default,
+            Flags = flags,
+            Extents = mainExt,
+            OtherExtents = otherExt,
+        };
+        f.Update();
+        _files.Add(f);
+    }
+
+    private static DateTime SafeTime(long ft)
+    {
+        try { return DateTime.FromFileTime(ft); } catch { return default; }
+    }
+
+    /// <summary>Systemdateien im Stammordner, die Windows selbst verwaltet (Einlesen über MFT und über die Ordner).</summary>
+    internal static bool IsRootSystemFile(string name) =>
+        name.Equals("pagefile.sys", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("hiberfil.sys", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("DumpStack.log.tmp", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Bootlader im Stammordner, deren Lage fest im Bootsektor steht (Syslinux, z. B. Boot-Sticks von Rufus; altes DOS).
+    /// Verschoben startet der Stick nicht mehr.
+    /// </summary>
+    internal static bool IsRootBootLoader(string name) =>
+        name.Equals("ldlinux.sys", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("ldlinux.c32", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("io.sys", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("msdos.sys", StringComparison.OrdinalIgnoreCase);
 }

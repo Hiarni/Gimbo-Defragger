@@ -10,12 +10,18 @@ public static unsafe class DriveProbe
     public static List<VolumeInfo> ListDrives()
     {
         var list = new List<VolumeInfo>();
+        // dasselbe Volume unter mehreren Buchstaben nur einmal (sonst liefen zwei Läufe gleichzeitig darauf)
+        var volumes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in DriveInfo.GetDrives())
         {
             try
             {
                 if (d.DriveType is not (DriveType.Fixed or DriveType.Removable) || !d.IsReady) continue;
-                list.Add(Probe(d.RootDirectory.FullName, d.DriveType == DriveType.Removable));
+                string root = d.RootDirectory.FullName;
+                // SUBST-Laufwerk: nur ein Ordner eines anderen Laufwerks, kein eigenes Volume
+                if (IsSubst(root)) continue;
+                if (ShadowCopies.VolumeGuid(root) is { } guid && !volumes.Add(guid)) continue;
+                list.Add(Probe(root, d.DriveType == DriveType.Removable));
             }
             catch
             {
@@ -24,6 +30,16 @@ public static unsafe class DriveProbe
         }
         return list;
     }
+
+    /// <summary>Mit „subst“ angelegt? Dann zeigt der Buchstabe auf einen Ordner (Ziel beginnt mit \??\), nicht auf ein Volume.</summary>
+    private static bool IsSubst(string root)
+    {
+        char* buf = stackalloc char[1024];
+        int n = Native.QueryDosDeviceW(root[..2], buf, 1024);
+        return n > 4 && IsSubstTarget(new string(buf, 0, n));
+    }
+
+    internal static bool IsSubstTarget(string target) => target.StartsWith(@"\??\", StringComparison.Ordinal);
 
     public static VolumeInfo Probe(string root, bool removable = false)
     {

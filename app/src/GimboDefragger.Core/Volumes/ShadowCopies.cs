@@ -21,12 +21,18 @@ public sealed record ShadowInfo(int Count, long UsedBytes, long MaxBytes, DateTi
     {
         if (before == null) return null;
         long grown = UsedBytes - before.UsedBytes;
+        int lost = before.Count - Count;
         var parts = new List<string>();
         if (grown >= 64L << 20)
             parts.Add(L.T($"Wiederherstellungspunkte +{Fmt.Bytes(grown)} (jetzt {Fmt.Bytes(UsedBytes)})", $"restore points +{Fmt.Bytes(grown)} (now {Fmt.Bytes(UsedBytes)})"));
+        // Hat Windows Punkte gelöscht, ist der Speicher netto kaum gewachsen, weil der Lauf alte Punkte verdrängt hat: nicht „kaum gewachsen“
+        else if (lost > 0)
+        {
+            if (Room != null)
+                parts.Add(L.T($"Wiederherstellungspunkte am Limit ({Fmt.Bytes(MaxBytes)})", $"restore points at their limit ({Fmt.Bytes(MaxBytes)})"));
+        }
         else if (before.Any)
             parts.Add(L.T("Wiederherstellungspunkte kaum gewachsen", "restore points barely grew"));
-        int lost = before.Count - Count;
         if (lost > 0)
             parts.Add(L.T($"Windows hat {lost} {(lost == 1 ? "älteren Punkt" : "ältere Punkte")} gelöscht", $"Windows deleted {lost} older {(lost == 1 ? "point" : "points")}"));
         return parts.Count > 0 ? string.Join(" · ", parts) : null;
@@ -121,21 +127,61 @@ public static class ShadowCopies
     }
 
     /// <summary>
-    /// Wie viel ein Lauf höchstens neu schreibt, also wie stark die Wiederherstellungspunkte höchstens wachsen. Gezählt wird, was
-    /// zersplittert ist und verschoben werden darf; Umsortieren (Lücken schließen, nach vorn/hinten) kommt noch dazu (AtLeast).
+    /// Wie viel ein Lauf neu schreibt, also wie stark die Wiederherstellungspunkte etwa wachsen. Der Grundwert richtet sich nach
+    /// dem Auftrag: Defragmentieren und Optimieren zählen, was zersplittert ist und verschoben werden darf (beim Optimieren kommt
+    /// Umsortieren noch dazu: mindestens). Lücken schließen zählt die unfragmentierten Dateien hinter der ersten Lücke,
+    /// Startdateien nach vorn die Startdateien; beides ist eine obere Grenze (höchstens).
     /// </summary>
+    public static (long Bytes, GrowthBound Bound) Estimate(VolumeModel m, AppSettings eff, JobKind job)
+    {
+        long clusters;
+        GrowthBound bound;
+        lock (m.Sync)
+        {
+            switch (job)
+            {
+                case JobKind.Consolidate:
+                    {
+                        // wie DefragEngine.Consolidate: nur unfragmentierte, verschiebbare Dateien, und nur was hinter einer Lücke liegt
+                        long firstGap = m.Free.GapAtOrAfter(0)?.Lcn ?? long.MaxValue;
+                        clusters = m.Files.Where(f => f.Movable && f.Fragments == 1 && f.FirstLcn > firstGap).Sum(f => f.Clusters);
+                        bound = GrowthBound.AtMost;
+                        break;
+                    }
+                case JobKind.BootOptimize:
+                    clusters = m.Files.Where(f => f.Movable && (f.Flags & FileFlags.Boot) != 0).Sum(f => f.Clusters);
+                    bound = GrowthBound.AtMost;
+                    break;
+                default:
+                    {
+                        bool ssd = m.Info.Media == MediaKind.Ssd;
+                        int min = job == JobKind.Defragment && ssd ? Math.Max(2, eff.SsdMinFragments) : 2;
+                        clusters = m.Files.Where(f => f.Fragments >= min && f.Movable).Sum(f => f.Clusters);
+                        bool more = job == JobKind.Optimize
+                            && (eff.HddLargeToEnd || eff.HddConsolidate || eff.HddBootFilesFront || eff.FastFolders.Count > 0);
+                        bound = more ? GrowthBound.AtLeast : GrowthBound.About;
+                        break;
+                    }
+            }
+        }
+        return (clusters * m.Info.ClusterSize, bound);
+    }
+
+    /// <summary>Wie <see cref="Estimate"/>; AtLeast = mehr ist möglich („mindestens“), sonst „etwa“ bzw. obere Grenze.</summary>
     public static (long Bytes, bool AtLeast) EstimateGrowth(VolumeModel m, AppSettings eff, JobKind job)
     {
-        bool ssd = m.Info.Media == MediaKind.Ssd;
-        int min = job == JobKind.Defragment && ssd ? Math.Max(2, eff.SsdMinFragments) : 2;
-        long clusters;
-        lock (m.Sync) clusters = m.Files.Where(f => f.Fragments >= min && f.Movable).Sum(f => f.Clusters);
-        bool more = job switch
-        {
-            JobKind.Optimize => eff.HddLargeToEnd || eff.HddConsolidate || eff.HddBootFilesFront || eff.FastFolders.Count > 0,
-            JobKind.Consolidate or JobKind.BootOptimize => true,
-            _ => false,
-        };
-        return (clusters * m.Info.ClusterSize, more);
+        var (bytes, bound) = Estimate(m, eff, job);
+        return (bytes, bound == GrowthBound.AtLeast);
     }
+}
+
+/// <summary>Wie eine Schätzung des Wachstums zu lesen ist.</summary>
+public enum GrowthBound
+{
+    /// <summary>etwa</summary>
+    About,
+    /// <summary>mindestens (Umsortieren kommt dazu)</summary>
+    AtLeast,
+    /// <summary>höchstens bzw. bis zu (obere Grenze)</summary>
+    AtMost,
 }

@@ -7,11 +7,15 @@ public sealed class ClusterBitmap
 {
     private readonly ulong[] _bits;
 
+    /// <summary>Belegte Cluster innerhalb des Laufwerks, laufend in <see cref="Set"/> nachgeführt (FreeClusters ohne Durchzählen).</summary>
+    private long _used;
+
     public ClusterBitmap(long clusters)
     {
         Length = clusters;
         _bits = new ulong[(clusters + 63) / 64];
         MarkTail();
+        CountAll();
     }
 
     public ClusterBitmap(long clusters, ulong[] bits)
@@ -19,6 +23,7 @@ public sealed class ClusterBitmap
         Length = clusters;
         _bits = bits;
         MarkTail();
+        CountAll();
     }
 
     // Bits jenseits des Endes gelten als belegt (gehören nicht zum Laufwerk).
@@ -26,6 +31,14 @@ public sealed class ClusterBitmap
     {
         int rest = (int)(Length % 64);
         if (rest != 0 && _bits.Length > 0) _bits[^1] |= ~0UL << rest;
+    }
+
+    // Einmal zählen; die Bits jenseits des Endes (nach MarkTail alle gesetzt) gehören nicht dazu.
+    private void CountAll()
+    {
+        long n = 0;
+        foreach (var w in _bits) n += BitOperations.PopCount(w);
+        _used = n - ((long)_bits.Length * 64 - Length);
     }
 
     public long Length { get; }
@@ -44,7 +57,10 @@ public sealed class ClusterBitmap
             long word = lcn >> 6;
             int n = (int)Math.Min(64 - bit, end - lcn);
             ulong mask = n == 64 ? ~0UL : ((1UL << n) - 1) << bit;
-            if (used) _bits[word] |= mask; else _bits[word] &= ~mask;
+            ulong old = _bits[word];
+            ulong nw = used ? old | mask : old & ~mask;
+            _used += BitOperations.PopCount(nw) - BitOperations.PopCount(old);
+            _bits[word] = nw;
             lcn += n;
         }
     }
@@ -82,6 +98,20 @@ public sealed class ClusterBitmap
         }
     }
 
+    /// <summary>Teilt den Bereich in aufeinanderfolgende Stücke, die laut Belegung frei bzw. belegt sind.</summary>
+    public IEnumerable<(LcnRange Range, bool Used)> Runs(long lcn, long count)
+    {
+        long end = Math.Min(lcn + count, Length);
+        if (lcn < 0) lcn = 0;
+        while (lcn < end)
+        {
+            bool used = this[lcn];
+            long next = Math.Min(end, used ? NextFree(lcn) : NextUsed(lcn));
+            yield return (new LcnRange(lcn, next - lcn), used);
+            lcn = next;
+        }
+    }
+
     private long NextFree(long lcn)
     {
         while (lcn < Length)
@@ -108,5 +138,5 @@ public sealed class ClusterBitmap
         return Length;
     }
 
-    public long FreeClusters => Length - CountUsed(0, Length);
+    public long FreeClusters => Length - _used;
 }

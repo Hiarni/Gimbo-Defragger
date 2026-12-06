@@ -16,7 +16,17 @@ public sealed unsafe class WindowsVolume : IVolume
     private readonly SafeFileHandle _volume;
     private Native.NTFS_VOLUME_DATA _ntfs;
     private readonly bool _hasNtfsData;
-    private readonly List<LcnRange> _refused = new();
+    /// <summary>Ziele, die NTFS ohne Belegungs-Abfrage (BitmapBlocked) abgelehnt hat, mit Zeitpunkt (Environment.TickCount64).</summary>
+    private readonly List<(LcnRange Range, long At)> _refused = new();
+
+    /// <summary>
+    /// So lange gilt ein abgelehntes Ziel noch als frei: Frisch freigegebene Cluster gibt NTFS erst nach dem nächsten Prüfpunkt
+    /// her, die Engine wartet dann kurz und versucht es erneut. Erst danach gilt das Ziel als belegt.
+    /// </summary>
+    private const long RefusedGraceMs = 3_000;
+
+    /// <summary>Nach dieser Zeit wird ein abgelehntes Ziel vergessen (die Liste wächst nicht unbegrenzt).</summary>
+    private const long RefusedKeepMs = 120_000;
 
     public WindowsVolume(VolumeInfo info)
     {
@@ -44,9 +54,6 @@ public sealed unsafe class WindowsVolume : IVolume
     }
 
     public VolumeInfo Info { get; }
-
-    /// <summary>Hinweis, falls die MFT nicht gelesen werden konnte und über die Ordner eingelesen wurde.</summary>
-    public string? ScanNote { get; private set; }
 
     private LcnRange MftZone => _hasNtfsData && _ntfs.MftZoneEnd > _ntfs.MftZoneStart
         ? new LcnRange(_ntfs.MftZoneStart, _ntfs.MftZoneEnd - _ntfs.MftZoneStart)
@@ -89,6 +96,28 @@ public sealed unsafe class WindowsVolume : IVolume
     public bool IsFreeNow(long lcn, long count)
     {
         if (lcn < 0 || count <= 0 || lcn + count > Info.TotalClusters) return false;
+        var used = ReadUsed(lcn, count, firstOnly: true, out bool blocked);
+        // Abfrage gesperrt: NTFS prüft beim Verschieben selbst, ob das Ziel frei ist (sonst Fehler, kein Datenverlust)
+        if (blocked) return RefusedIn(lcn, count).Count == 0;
+        return used is { Count: 0 };
+    }
+
+    public List<LcnRange>? UsedIn(long lcn, long count)
+    {
+        if (lcn < 0 || count <= 0 || lcn + count > Info.TotalClusters) return null;
+        var used = ReadUsed(lcn, count, firstOnly: false, out bool blocked);
+        if (blocked) return RefusedIn(lcn, count);
+        // Abfrage gescheitert oder Antwort zu kurz: null, dann wird nichts als belegt gebucht
+        return used;
+    }
+
+    /// <summary>
+    /// Liest die Belegung von [lcn, lcn + count) frisch und liefert die belegten Teilbereiche (bei firstOnly nur den ersten).
+    /// null, wenn die Abfrage scheitert oder die Antwort nicht reicht; blocked, wenn Windows sie verweigert (setzt BitmapBlocked).
+    /// </summary>
+    private List<LcnRange>? ReadUsed(long lcn, long count, bool firstOnly, out bool blocked)
+    {
+        blocked = false;
         long start = lcn & ~7L;
         long bits = lcn + count - start;
         int outSize = (int)((bits + 7) / 8) + 32;
@@ -98,24 +127,67 @@ public sealed unsafe class WindowsVolume : IVolume
             long input = start;
             bool ok = Native.DeviceIoControl(_volume, Native.FSCTL_GET_VOLUME_BITMAP, &input, 8, buf, outSize, out int ret, IntPtr.Zero);
             int err = ok ? 0 : Marshal.GetLastWin32Error();
-            // Abfrage gesperrt: NTFS prüft beim Verschieben selbst, ob das Ziel frei ist (sonst Fehler, kein Datenverlust)
             if (err is 50 or 1)
             {
                 BitmapBlocked = true;
-                lock (_refused) return !_refused.Any(r => r.Overlaps(lcn, count));
+                blocked = true;
+                return null;
             }
-            if (!ok && err != Native.ERROR_MORE_DATA) return false;
+            if (!ok && err != Native.ERROR_MORE_DATA)
+            {
+                EnsureAlive();
+                return null;
+            }
             long got = *(long*)buf;
             byte* bits0 = buf + 16;
+            var used = new List<LcnRange>();
+            long runStart = -1;
             for (long c = lcn; c < lcn + count; c++)
             {
                 long i = c - got;
-                if (i < 0 || 16 + i / 8 >= ret) return false;
-                if ((bits0[i >> 3] & (1 << (int)(i & 7))) != 0) return false;
+                if (i < 0 || 16 + i / 8 >= ret) return null;
+                bool set = (bits0[i >> 3] & (1 << (int)(i & 7))) != 0;
+                if (set && runStart < 0) runStart = c;
+                else if (!set && runStart >= 0)
+                {
+                    used.Add(new LcnRange(runStart, c - runStart));
+                    runStart = -1;
+                }
+                if (firstOnly && runStart >= 0) break;
             }
-            return true;
+            if (runStart >= 0) used.Add(new LcnRange(runStart, (firstOnly ? runStart + 1 : lcn + count) - runStart));
+            return used;
         }
         finally { NativeMemory.Free(buf); }
+    }
+
+    /// <summary>Ohne Belegungs-Abfrage: die Teile des Bereichs, die NTFS beim Verschieben schon länger als belegt abgelehnt hat.</summary>
+    private List<LcnRange> RefusedIn(long lcn, long count)
+    {
+        long now = Environment.TickCount64;
+        var hits = new List<LcnRange>();
+        lock (_refused)
+        {
+            _refused.RemoveAll(e => now - e.At > RefusedKeepMs);
+            foreach (var (r, at) in _refused)
+            {
+                if (now - at < RefusedGraceMs || !r.Overlaps(lcn, count)) continue;
+                long s = Math.Max(r.Lcn, lcn), e = Math.Min(r.End, lcn + count);
+                hits.Add(new LcnRange(s, e - s));
+            }
+        }
+        return Model.Extents.Normalize(hits);
+    }
+
+    private void Refuse(long lcn, long count)
+    {
+        lock (_refused)
+        {
+            // schon vermerkt: den ersten Zeitpunkt behalten, sonst gälte das Ziel bei jedem neuen Versuch wieder als frei
+            foreach (var (r, _) in _refused)
+                if (r.Lcn == lcn && r.Length == count) return;
+            _refused.Add((new LcnRange(lcn, count), Environment.TickCount64));
+        }
     }
 
     // ---------------- Dateien öffnen, Lage abfragen, verschieben ----------------
@@ -150,8 +222,15 @@ public sealed unsafe class WindowsVolume : IVolume
     public Extent[]? QueryExtents(FileItem file)
     {
         using var h = OpenFile(file);
-        if (h.IsInvalid) return null;
-        return Retrieve(h);
+        // Datei nicht erreichbar: ist das ganze Laufwerk weg, endet der Lauf mit Fehler statt alle Dateien als gesperrt zu zählen
+        if (h.IsInvalid)
+        {
+            EnsureAlive();
+            return null;
+        }
+        var ext = Retrieve(h);
+        if (ext == null) EnsureAlive();
+        return ext;
     }
 
     internal static Extent[]? Retrieve(SafeFileHandle h)
@@ -193,7 +272,9 @@ public sealed unsafe class WindowsVolume : IVolume
         if (h.IsInvalid)
         {
             int e = Marshal.GetLastWin32Error();
-            return e is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER ? MoveResult.Gone : MoveResult.Locked;
+            if (e is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return MoveResult.Gone;
+            EnsureAlive();
+            return MoveResult.Locked;
         }
         bool added = false;
         h.DangerousAddRef(ref added);
@@ -210,21 +291,30 @@ public sealed unsafe class WindowsVolume : IVolume
                 return MoveResult.Ok;
             int err = Marshal.GetLastWin32Error();
             Debug.WriteLine($"MOVE_FILE {file.Name} vcn {vcn} -> {lcn} x{count}: {err}");
-            if (BitmapBlocked)
-            {
-                if (err != Native.ERROR_ACCESS_DENIED) return MoveResult.Failed;
-                // ohne Belegungs-Abfrage: abgelehntes Ziel als belegt merken (IsFreeNow meldet es danach belegt)
-                lock (_refused) _refused.Add(new LcnRange(lcn, count));
-                return MoveResult.TargetBusy;
-            }
-            if (!IsFreeNow(lcn, count)) return MoveResult.TargetBusy;
-            // Ziel ist frei, trotzdem verweigert: die Datei selbst lässt sich nicht verschieben (EFS ohne Zugriff, in Benutzung …)
-            return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Locked : MoveResult.Failed;
+            // anderer Fehler als „verweigert“: erst prüfen, ob das Laufwerk überhaupt noch da ist
+            if (err != Native.ERROR_ACCESS_DENIED) EnsureAlive();
+            bool blocked = BitmapBlocked;
+            var res = MapMoveError(err, blocked, () => IsFreeNow(lcn, count));
+            // ohne Belegungs-Abfrage: abgelehntes Ziel merken (IsFreeNow meldet es nach kurzer Wartezeit belegt)
+            if (blocked && res == MoveResult.TargetBusy) Refuse(lcn, count);
+            return res;
         }
         finally
         {
             if (added) h.DangerousRelease();
         }
+    }
+
+    /// <summary>
+    /// Ordnet einen Fehler von FSCTL_MOVE_FILE einem Ergebnis zu. Ohne Belegungs-Abfrage (bitmapBlocked) gilt ERROR_ACCESS_DENIED
+    /// als belegtes Ziel. Sonst entscheidet die frische Belegung: Ziel belegt → TargetBusy; Ziel frei und trotzdem verweigert →
+    /// die Datei selbst lässt sich nicht verschieben (EFS ohne Zugriff, in Benutzung …).
+    /// </summary>
+    internal static MoveResult MapMoveError(int err, bool bitmapBlocked, Func<bool> isFreeNow)
+    {
+        if (bitmapBlocked) return err == Native.ERROR_ACCESS_DENIED ? MoveResult.TargetBusy : MoveResult.Failed;
+        if (!isFreeNow()) return MoveResult.TargetBusy;
+        return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Locked : MoveResult.Failed;
     }
 
     // ---------------- Einlesen ----------------
@@ -238,9 +328,15 @@ public sealed unsafe class WindowsVolume : IVolume
     public VolumeModel Scan(IProgress<ScanProgress>? progress, CancellationToken ct)
     {
         ClusterBitmap? bitmap = null;
+        // Die MFT ließ sich nicht lesen, ohne dass Windows den Zugriff gesperrt hätte (Lesefehler oder beschädigte Daten)
+        bool mftUnreadable = false;
         try
         {
             bitmap = ReadBitmap(ct);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode is not (50 or 1) && !IsAlive())
+        {
+            throw new VolumeLostException();
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode is 50 or 1)
         {
@@ -251,9 +347,15 @@ public sealed unsafe class WindowsVolume : IVolume
                 catch (OperationCanceledException) { throw; }
                 catch (Exception rx)
                 {
+                    // Laufwerk weg: nicht auf das Einlesen über die Ordner ausweichen, das ergäbe ein leeres Modell
+                    if (!IsAlive()) throw new VolumeLostException();
                     // gesperrt oder unlesbar: dann über die Ordner einlesen statt die ganze Analyse abzubrechen
                     RawBlocked = true;
-                    if (rx is not Win32Exception { NativeErrorCode: 50 or 1 or 5 }) ScanNote = rx.Message;
+                    if (rx is not Win32Exception { NativeErrorCode: 50 or 1 or 5 })
+                    {
+                        mftUnreadable = true;
+                        Debug.WriteLine(rx);
+                    }
                 }
             }
             else
@@ -276,18 +378,26 @@ public sealed unsafe class WindowsVolume : IVolume
                 return model;
             }
             catch (OperationCanceledException) { throw; }
+            catch (Exception) when (!IsAlive())
+            {
+                throw new VolumeLostException();
+            }
             catch (Win32Exception rx) when (rx.NativeErrorCode is 50 or 1 or 5)
             {
                 RawBlocked = true;
-                ScanNote = rx.Message;
+                Debug.WriteLine(rx);
             }
             catch (Exception ex)
             {
-                ScanNote = ex.Message;
+                mftUnreadable = true;
+                Debug.WriteLine(ex);
             }
         }
         var tree = TreeScan(bitmap, progress, ct);
-        if (RawBlocked)
+        if (mftUnreadable)
+            tree.Note = Util.L.T("Die MFT ließ sich nicht direkt lesen (Lesefehler oder beschädigte Daten). Gimbo hat die Dateien einzeln eingelesen, das dauert länger und die Karte ist ungenauer. Bitte „Laufwerk prüfen“ ausführen.",
+                                 "The MFT could not be read directly (read error or damaged data). Gimbo read the files one by one, which takes longer and makes the map less exact. Please run “Check drive”.");
+        else if (RawBlocked)
             tree.Note = Util.L.T("Windows sperrt hier den direkten Zugriff auf die Platte (z. B. Xbox-Spielefilter). Gimbo liest die Dateien einzeln, die Karte ist dadurch etwas ungenauer und das Einlesen dauert länger.",
                                  "Windows blocks direct disk access here (e.g. Xbox games filter). Gimbo reads the files one by one, so the map is a little less exact and reading takes longer.");
         return tree;
@@ -300,8 +410,9 @@ public sealed unsafe class WindowsVolume : IVolume
     private VolumeModel TreeScan(ClusterBitmap? bitmap, IProgress<ScanProgress>? progress, CancellationToken ct)
     {
         var files = new List<FileItem>();
-        var stack = new Stack<string>();
-        stack.Push(Info.Root);
+        // je Ordner, ob er unterhalb von „System Volume Information“ oder $Extend liegt (dann gehört alles darin dem System)
+        var stack = new Stack<(string Dir, bool UnderSystem)>();
+        stack.Push((Info.Root, false));
         var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0, RecurseSubdirectories = false, ReturnSpecialDirectories = false };
         long seen = 0;
         long usedBytes = Math.Max(1, Info.UsedBytes);
@@ -350,34 +461,31 @@ public sealed unsafe class WindowsVolume : IVolume
         while (stack.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
-            string dir = stack.Pop();
+            var (dir, dirUnderSystem) = stack.Pop();
+            bool atRoot = string.Equals(dir, Info.Root, StringComparison.OrdinalIgnoreCase);
             IEnumerable<FileSystemInfo> entries;
             try { entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts); }
-            catch { continue; }
+            catch
+            {
+                // Stammordner nicht lesbar und Laufwerk weg: Fehler statt einer „fertigen“ Analyse ohne Dateien
+                if (atRoot) EnsureAlive();
+                continue;
+            }
             foreach (var e in entries)
             {
                 FileAttributes attr;
                 try { attr = e.Attributes; } catch { continue; }
                 bool isDir = (attr & FileAttributes.Directory) != 0;
                 bool reparse = (attr & FileAttributes.ReparsePoint) != 0;
-                if (isDir && !reparse) stack.Push(e.FullName);
-                bool rootSystem = string.Equals(Path.GetDirectoryName(e.FullName), Info.Root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)
-                    && (e.Name.Equals("pagefile.sys", StringComparison.OrdinalIgnoreCase) || e.Name.Equals("hiberfil.sys", StringComparison.OrdinalIgnoreCase)
-                        || e.Name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase) || e.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase));
+                bool underSystem = dirUnderSystem || (atRoot && isDir && IsSystemDir(e.Name));
+                if (isDir && !reparse) stack.Push((e.FullName, underSystem));
                 var f = new FileItem
                 {
                     Name = e.Name,
                     Path = e.FullName,
                     Size = isDir ? 0 : ((FileInfo)e).Length,
                     Modified = e.LastWriteTime,
-                    Flags = (isDir ? FileFlags.Directory : 0)
-                        | ((attr & FileAttributes.Compressed) != 0 ? FileFlags.Compressed : 0)
-                        | ((attr & FileAttributes.SparseFile) != 0 ? FileFlags.Sparse : 0)
-                        | ((attr & FileAttributes.Encrypted) != 0 ? FileFlags.Encrypted : 0)
-                        | (reparse ? FileFlags.Reparse : 0)
-                        | (rootSystem ? FileFlags.Metafile : 0)
-                        // FAT/exFAT: Ordner lassen sich mit FSCTL_MOVE_FILE nicht zuverlässig verschieben
-                        | (isDir && !Info.IsNtfs ? FileFlags.Unmovable : 0),
+                    Flags = TreeFlags(e.Name, attr, Info.IsNtfs, atRoot, underSystem),
                 };
                 using (var h = OpenFile(f))
                 {
@@ -411,6 +519,31 @@ public sealed unsafe class WindowsVolume : IVolume
         return new VolumeModel(Info, bitmap, files, MftZone) { ScanMethod = Util.L.T("Ordner", "Folders") };
     }
 
+    /// <summary>Ordner im Stamm, deren ganzer Inhalt dem System gehört (wie beim Einlesen über die MFT).</summary>
+    internal static bool IsSystemDir(string name) =>
+        name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || name.Equals("$Extend", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Kennzeichen eines Eintrags beim Einlesen über die Ordner. underSystem: der Eintrag ist selbst ein Systemordner im Stamm
+    /// oder liegt darin. Auf FAT/exFAT bleiben Ordner, Dateien mit System-Attribut und bekannte Bootlader liegen.
+    /// </summary>
+    internal static FileFlags TreeFlags(string name, FileAttributes attr, bool isNtfs, bool atRoot, bool underSystem)
+    {
+        bool isDir = (attr & FileAttributes.Directory) != 0;
+        bool rootSystem = atRoot && (isDir ? IsSystemDir(name) : MftAssembler.IsRootSystemFile(name));
+        bool bootLoader = atRoot && !isDir && MftAssembler.IsRootBootLoader(name);
+        return (isDir ? FileFlags.Directory : 0)
+            | ((attr & FileAttributes.Compressed) != 0 ? FileFlags.Compressed : 0)
+            | ((attr & FileAttributes.SparseFile) != 0 ? FileFlags.Sparse : 0)
+            | ((attr & FileAttributes.Encrypted) != 0 ? FileFlags.Encrypted : 0)
+            | ((attr & FileAttributes.ReparsePoint) != 0 ? FileFlags.Reparse : 0)
+            | (rootSystem || underSystem ? FileFlags.Metafile : 0)
+            // FAT/exFAT: Ordner lassen sich mit FSCTL_MOVE_FILE nicht zuverlässig verschieben; Dateien mit System-Attribut
+            // (Bootlader wie ldlinux.sys, deren Lage im Bootsektor steht) bleiben ebenfalls liegen
+            | (!isNtfs && (isDir || (attr & FileAttributes.System) != 0) ? FileFlags.Unmovable : 0)
+            | (bootLoader ? FileFlags.Unmovable : 0);
+    }
+
     /// <summary>Liest Bytes direkt vom Laufwerk (Offset und Länge auf Sektorgrenzen).</summary>
     internal void ReadRaw(long offset, byte* dest, int length)
     {
@@ -424,6 +557,12 @@ public sealed unsafe class WindowsVolume : IVolume
     {
         if (_volume.IsInvalid || _volume.IsClosed) return false;
         return Native.DeviceIoControl(_volume, Native.FSCTL_IS_VOLUME_MOUNTED, null, 0, null, 0, out _, IntPtr.Zero);
+    }
+
+    /// <summary>Nur auf Fehlerwegen aufrufen (vorher den Fehlercode sichern): ist das Laufwerk weg, endet Lauf bzw. Analyse mit Fehler.</summary>
+    private void EnsureAlive()
+    {
+        if (!IsAlive()) throw new VolumeLostException();
     }
 
     public void Dispose() => _volume.Dispose();
