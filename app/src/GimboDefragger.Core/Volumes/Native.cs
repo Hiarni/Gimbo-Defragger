@@ -68,6 +68,9 @@ internal static unsafe class Native
     public static extern bool GetVolumeInformationW(string root, char* name, int nameSize, out uint serial, out uint maxComp, out uint flags, char* fs, int fsSize);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int QueryDosDeviceW(string device, char* target, int max);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool GetDiskFreeSpaceW(string root, out uint sectorsPerCluster, out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

@@ -148,6 +148,39 @@ public sealed class ClusterMap
         Interlocked.Increment(ref _version);
     }
 
+    /// <summary>
+    /// Eine Datei übernimmt Cluster, die laut Modell schon belegt waren (z. B. von einer inzwischen gelöschten Datei oder als
+    /// „System“). „Frei“ bleibt unangetastet; umgebucht wird je Kästchen von „System“, soweit dort genug steht. Reicht das nicht,
+    /// steht die Kategorie des Vorbesitzers bis zur nächsten Analyse etwas zu hoch. Die Summe je Kästchen und die freien
+    /// Cluster stimmen aber weiter.
+    /// </summary>
+    public void Reassign(IReadOnlyList<LcnRange> ranges, ClusterKind newKind)
+    {
+        if (ranges.Count == 0) return;
+        lock (Sync)
+        {
+            foreach (var r in ranges)
+            {
+                long lcn = Math.Max(0, r.Lcn), end = Math.Min(r.End, TotalClusters);
+                while (lcn < end)
+                {
+                    int cell = (int)(lcn / PerCell);
+                    long cellEnd = Math.Min((cell + 1) * PerCell, end);
+                    long n = cellEnd - lcn;
+                    int b = cell * ClusterKinds.Count;
+                    if (newKind != ClusterKind.System)
+                    {
+                        long take = Math.Min(_counts[b + (int)ClusterKind.System], n);
+                        _counts[b + (int)ClusterKind.System] -= take;
+                        _counts[b + (int)newKind] += take;
+                    }
+                    lcn = cellEnd;
+                }
+            }
+        }
+        Interlocked.Increment(ref _version);
+    }
+
     /// <summary>Ein freier Bereich ist unerwartet belegt (von Windows oder einem anderen Programm).</summary>
     public void MarkForeign(LcnRange r, LcnRange mftZone)
     {

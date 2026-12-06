@@ -12,7 +12,8 @@ internal sealed class MftStream
     public long StartVcn;
     public ushort Flags;
     public long DataSize = -1;
-    public List<Extent> Runs = new();
+    /// <summary>Lauflisten; ParseAttribute setzt sie immer (keine leere Liste vorab, das wären Millionen unnütze Objekte).</summary>
+    public List<Extent> Runs = null!;
 }
 
 /// <summary>Was aus einem MFT-Datensatz gelesen wurde.</summary>
@@ -200,7 +201,7 @@ internal static class MftParser
         };
         int runOfs = BinaryPrimitives.ReadUInt16LittleEndian(a[32..]);
         if (s.StartVcn == 0) s.DataSize = BinaryPrimitives.ReadInt64LittleEndian(a[48..]);
-        if (runOfs < a.Length) s.Runs = DecodeRuns(a[runOfs..], s.StartVcn);
+        s.Runs = runOfs < a.Length ? DecodeRuns(a[runOfs..], s.StartVcn) : [];
         r.Streams.Add(s);
     }
 
