@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 
 namespace GimboDefragger.App.Views;
 
@@ -51,14 +52,25 @@ public static class PageLayout
     public static void AutoSave(FrameworkElement page)
     {
         bool pending = false;
+        // Textfelder, die direkt an die Einstellungen binden: Save() begrenzt die Werte (Normalize), das Feld erfährt davon
+        // nichts (keine Änderungsmeldung). Nach dem Sichern neu einlesen, damit es den Wert zeigt, der wirklich gilt.
+        var refresh = new List<TextBox>();
         void Soon(object? sender, RoutedEventArgs e)
         {
-            if (pending || !page.IsLoaded) return;
+            if (!page.IsLoaded) return;
+            if (e.RoutedEvent == UIElement.LostFocusEvent && e.OriginalSource is TextBox tb && !refresh.Contains(tb)
+                && BindingOperations.GetBinding(tb, TextBox.TextProperty)?.Path?.Path is { } path
+                && path.StartsWith("Settings.", StringComparison.Ordinal))
+                refresh.Add(tb);
+            if (pending) return;
             pending = true;
             page.Dispatcher.BeginInvoke(() =>
             {
                 pending = false;
                 (page.DataContext as ViewModels.MainViewModel)?.Settings.Save();
+                foreach (var t in refresh)
+                    BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.UpdateTarget();
+                refresh.Clear();
             }, System.Windows.Threading.DispatcherPriority.Background);
         }
         page.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(Soon));

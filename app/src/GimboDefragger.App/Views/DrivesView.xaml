@@ -389,20 +389,38 @@
                                 <TextBlock Style="{StaticResource Faint}" Text="{Binding Selected.CurrentFile}" />
                             </DockPanel>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding SelectedRunning, Converter={StaticResource Vis}}">
+                        <!-- Stopp auch, solange das Laufwerk nur auf die Platte wartet (nimmt es aus der Warteschlange); Pause erst im Lauf -->
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Queued}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Running}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Paused}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                             <ui:Button
                                 MinWidth="118"
+                                Margin="0,0,6,0"
                                 Command="{Binding PauseSelectedCommand}"
                                 Content="{Binding Selected.PauseLabel}"
                                 IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
                                 ToolTip="{Binding Selected.PauseTip}"
-                                ToolTipService.ShowOnDisabled="True">
+                                ToolTipService.ShowOnDisabled="True"
+                                Visibility="{Binding SelectedRunning, Converter={StaticResource Vis}}">
                                 <ui:Button.Icon>
                                     <ui:SymbolIcon Symbol="{Binding Selected.PauseSymbol}" />
                                 </ui:Button.Icon>
                             </ui:Button>
                             <ui:Button
-                                Margin="6,0,0,0"
                                 Background="{DynamicResource Ui.DangerButton}"
                                 Command="{Binding StopSelectedCommand}"
                                 Content="{l:T 'Stopp', 'Stop'}"
@@ -519,7 +537,7 @@
                                 Content="{l:T 'Mehr …', 'More …'}"
                                 Icon="{ui:SymbolIcon MoreHorizontal24}"
                                 IsEnabled="{Binding CanStartSelected}"
-                                ToolTip="{l:T 'Freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, mit Windows optimieren', 'Consolidate free space, boot optimization, optimize the MFT, optimize with Windows'}" />
+                                ToolTip="{l:T 'Freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, Defragmentieren, TRIM (SSD), Laufwerk prüfen, Regeln für dieses Laufwerk', 'Consolidate free space, boot optimization, optimize the MFT, defragment, TRIM (SSD), check drive, rules for this drive'}" />
                             <ui:Button
                                 Margin="3,0,0,0"
                                 HorizontalAlignment="Stretch"

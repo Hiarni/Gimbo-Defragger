@@ -201,7 +201,7 @@
                     <ComboBox Width="190" SelectedIndex="{Binding MftZoneUi}" ToolTip="{l:T 'Platz, den NTFS für das Wachsen der MFT freihält. Mehr Reserve hält die MFT bei sehr vielen Dateien in einem Stück.', 'Space NTFS keeps free for the MFT to grow. More reserve keeps the MFT in one piece with very many files.'}">
                         <ComboBoxItem Content="{l:T '12,5 % (Standard)', '12.5 % (default)'}" />
                         <ComboBoxItem Content="25 %" />
-                        <ComboBoxItem Content="37,5 %" />
+                        <ComboBoxItem Content="{l:T '37,5 %', '37.5 %'}" />
                         <ComboBoxItem Content="50 %" />
                     </ComboBox>
                 </c:SettingCard>
