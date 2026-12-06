@@ -7,7 +7,8 @@ using System.Text.RegularExpressions;
 
 namespace GimboDefragger.Core.Util;
 
-/// <summary>Ein gefundenes Update. Stage: Vorabstufe (alpha &lt; beta &lt; rc &lt; fertige Version), wichtig bei gleicher Nummer.</summary>
+/// <summary>Ein gefundenes Update. Stage: Vorabstufe (alpha &lt; beta &lt; rc &lt; fertige Version), wichtig bei gleicher Nummer.
+/// LocalFile: Update aus einer lokalen Datei statt eines Downloads (für die Tests von <see cref="AppUpdate.PrepareAsync"/>).</summary>
 public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final)
 {
     public string VersionText => Version.ToString(3) + AppUpdate.StageSuffix(Stage);
@@ -166,27 +167,6 @@ public static partial class AppUpdate
         return null;
     }
 
-    public static AppRelease? CheckFolder(string? folder)
-    {
-        if (string.IsNullOrWhiteSpace(folder)) return null;
-        try
-        {
-            if (!Directory.Exists(folder)) return null;
-            var found = new List<AppRelease>();
-            foreach (var zip in Directory.EnumerateFiles(folder, "Gimbo-Defragger*.zip"))
-                if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v)
-                    found.Add(new AppRelease(v, folder, LocalFile: zip, Stage: ParseStage(Path.GetFileNameWithoutExtension(zip))));
-            foreach (var exe in new[] { ExeName, OldExeName }.Select(n => Path.Combine(folder, n)))
-                if (File.Exists(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe, Stage: ExeStage(exe)));
-            return found.OrderByDescending(r => r.Version).ThenByDescending(r => r.Stage).FirstOrDefault();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            // Update-Ordner (z. B. auf einem NAS) gerade nicht erreichbar: wie "nichts gefunden".
-            return null;
-        }
-    }
-
     public static Version? ExeVersion(string exe)
     {
         try
@@ -198,12 +178,6 @@ public static partial class AppUpdate
         {
             return null;
         }
-    }
-
-    private static int ExeStage(string exe)
-    {
-        try { return ParseStage(FileVersionInfo.GetVersionInfo(exe).ProductVersion); }
-        catch { return Final; }
     }
 
     public static AppRelease? NewerThan(Version current, params AppRelease?[] found) => NewerThan(current, Final, found);
@@ -239,7 +213,7 @@ public static partial class AppUpdate
                 throw new InvalidOperationException(L.T("Keine Quelle für das Update.", "No source for the update."));
             }
 
-            // Update-Ordner: liegt neben der ZIP eine Prüfsumme (.sha256), muss sie passen. Fehlt sie, entscheidet die Versionsprüfung unten.
+            // Lokale Datei: liegt neben der ZIP eine Prüfsumme (.sha256), muss sie passen. Fehlt sie, entscheidet die Versionsprüfung unten.
             if ((release.Sha256 ?? (release.LocalFile is { } lf ? SidecarSha256(lf) : null)) is { Length: 64 } expected)
             {
                 string actual;
@@ -334,7 +308,7 @@ public static partial class AppUpdate
     public static void Swap(string exePath, string newExe)
     {
         var old = exePath + ".old";
-        DeleteFile(old);
+        MoveAsideOld(old);
         File.Move(exePath, old);
         try
         {
@@ -344,6 +318,21 @@ public static partial class AppUpdate
         {
             File.Move(old, exePath);
             throw;
+        }
+    }
+
+    /// <summary>Eine liegen gebliebene .old wegräumen. Lässt sie sich nicht löschen (z. B. läuft die alte Version noch oder ein
+    /// Virenscanner hält sie), wird sie auf einen eindeutigen Namen umbenannt, denn eine laufende EXE lässt sich umbenennen.
+    /// Sonst scheiterte jedes weitere Update an ihr. <see cref="CleanupOld"/> räumt solche Reste später weg.</summary>
+    private static void MoveAsideOld(string old)
+    {
+        try
+        {
+            DeleteFile(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            File.Move(old, old + "." + Guid.NewGuid().ToString("N")[..6]);
         }
     }
 
@@ -396,8 +385,10 @@ public static partial class AppUpdate
         // Reste abgebrochener Downloads (Absturz, Beenden während des Ladens). Eine gerade geschriebene Datei ist gesperrt und bleibt.
         try
         {
+            // dazu umbenannte alte Versionen („<exe>.old.xxxxxx“, siehe Swap), die damals noch gesperrt waren
             if (Path.GetDirectoryName(exePath) is { Length: > 0 } dir && Directory.Exists(dir))
-                foreach (var f in Directory.GetFiles(dir, ".gimbo-update-*").Concat(Directory.GetFiles(dir, ".gimbo-schreibtest-*")))
+                foreach (var f in Directory.GetFiles(dir, ".gimbo-update-*").Concat(Directory.GetFiles(dir, ".gimbo-schreibtest-*"))
+                                           .Concat(Directory.GetFiles(dir, Path.GetFileName(exePath) + ".old.*")))
                 {
                     try { DeleteFile(f); } catch { }
                 }

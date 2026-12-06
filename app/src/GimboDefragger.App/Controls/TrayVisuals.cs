@@ -249,7 +249,7 @@ internal static class TrayCard
             var lines = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             lines.Children.Add(TrayUi.Text(s.FilesText, 13, weight: FontWeights.SemiBold));
             var rest = s.RemainingText(now);
-            if (s.Phase == TrayPhase.Paused) rest = s.AutoPaused ? L.T("geht von selbst weiter, wenn der PC frei ist", "continues on its own when the PC is free") : L.T("angehalten, Fortsetzen im Menü", "on hold, resume from the menu");
+            if (s.Phase == TrayPhase.Paused) rest = s.BatteryPaused ? L.T("geht am Netz von selbst weiter", "continues on mains power") : s.AutoPaused ? L.T("geht von selbst weiter, wenn der PC frei ist", "continues on its own when the PC is free") : L.T("angehalten, Fortsetzen im Menü", "on hold, resume from the menu");
             else if (rest.Length == 0 && s.Slots.Count == 0 && s.Status.Length > 0) rest = s.Status;
             if (rest.Length > 0)
             {

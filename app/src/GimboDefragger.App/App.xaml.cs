@@ -87,8 +87,9 @@ public partial class App
             {
                 if (cmd.Action != CliAction.None)
                 {
-                    // Auftrag an das offene Gimbo übergeben (Befehlszeile, Explorer)
-                    bool sent = _single.SendCommand(args);
+                    // Auftrag an das offene Gimbo übergeben (Befehlszeile, Explorer); bei --files mit absoluten Pfaden,
+                    // sonst löste das laufende Gimbo relative Angaben gegen seinen eigenen Ordner auf
+                    bool sent = _single.SendCommand(CommandLine.ForwardArgs(cmd, args));
                     ConsoleOut.Write(sent ? L.T("Auftrag an das laufende Gimbo Defragger übergeben.", "Task handed to the running Gimbo Defragger.")
                                           : L.T("Auftrag konnte nicht übergeben werden.", "The task could not be handed over."));
                     Shutdown(sent ? 0 : 1);
@@ -169,6 +170,7 @@ public partial class App
         _notifier.Register();
         _tray = new TrayIcon(new AppTrayHost(this, _vm), _notifier) { Visible = _settings.TrayIcon };
         _tray.AvailableChanged += OnTrayAvailableChanged;
+        WarnBrokenSettings();
         // eingesteckte oder entfernte Laufwerke gleich zeigen, auch während eines Laufs
         if (!_vm.Demo) _drives = new DriveWatcher(() => { if (!_exiting) _vm.SyncDrives(); });
         _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")),
@@ -188,9 +190,23 @@ public partial class App
         if (!demo) ApplyStartOptions();
         if (!demo && _settings.ExplorerMenu)
         {
-            // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten)
+            // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten).
+            // Klappt das nicht, den Schalter an den echten Zustand angleichen, statt ein Menü zu versprechen, das fehlt.
             var exe = ExePath;
-            _ = Task.Run(() => { try { ExplorerMenu.Set(true, exe); } catch { } });
+            _ = Task.Run(() =>
+            {
+                try { return ExplorerMenu.Set(true, exe) == null && ExplorerMenu.IsInstalled(); }
+                catch { return false; }
+            }).ContinueWith(t =>
+            {
+                if (t.Result) return;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_exiting || !_settings.ExplorerMenu) return;
+                    _settings.ExplorerMenu = false;
+                    _settings.Save();
+                }, DispatcherPriority.Background);
+            }, TaskScheduler.Default);
         }
         AfterWingetStart(args);
         _ = UpdateLoopAsync();
@@ -234,6 +250,20 @@ public partial class App
         CultureInfo.DefaultThreadCurrentUICulture = L.Culture;
         Thread.CurrentThread.CurrentCulture = L.Culture;
         Thread.CurrentThread.CurrentUICulture = L.Culture;
+    }
+
+    /// <summary>Die Einstellungsdatei war unlesbar: einmal sagen, dass sie zurückgesetzt oder aus der Sicherung geholt wurde.</summary>
+    private void WarnBrokenSettings()
+    {
+        string? text = null;
+        if (_settings.RestoredFromBackup)
+            text = L.T("Die Einstellungen waren unlesbar und wurden aus der Sicherung geholt.", "The settings were unreadable and were restored from the backup.");
+        else if (_settings.LoadFailed || _settings.BrokenCopy != null)
+            text = L.T("Die Einstellungen waren unlesbar und wurden zurückgesetzt.", "The settings were unreadable and have been reset.")
+                   + (_settings.BrokenCopy is { } copy
+                       ? L.T(" Die alte Datei liegt als Kopie daneben: ", " The old file was kept as a copy: ") + copy
+                       : "");
+        if (text != null) ShowNotice(new Notice(NoticeKind.Warning, L.T("Einstellungen", "Settings"), text));
     }
 
     // ================= Fenster, Beenden =================
@@ -292,6 +322,7 @@ public partial class App
         _win?.Hide();
         await StopRunsAsync();
         _settings.Save();
+        await WaitForWindowsTasksAsync();
         _tray?.Dispose();
         _notifier?.Dispose();
         _drives?.Dispose();
@@ -308,6 +339,15 @@ public partial class App
         _vm.StopAll();
         for (int i = 0; i < 100 && _vm.Drives.Any(d => d.IsWorking); i++)
             await Task.Delay(100);
+    }
+
+    /// <summary>Vor dem Beenden kurz auf die Aufgabenplanung warten (Aufgabe „Fortsetzen“, Autostart): Ein mittendrin
+    /// abgebrochenes schtasks ließe die Aufgabe sonst halb angelegt oder stehen. Höchstens 20 s.</summary>
+    private async Task WaitForWindowsTasksAsync()
+    {
+        var pending = _vm == null ? _autostartChain : Task.WhenAll(_vm.ResumeTaskPending, _autostartChain);
+        try { await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(20))); }
+        catch { }
     }
 
     private async void Restart(string[] extra) => await RestartAsync(extra);
@@ -334,6 +374,7 @@ public partial class App
             await StopRunsAsync();
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
             _settings.Save();
+            await WaitForWindowsTasksAsync();
             Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
         }
         catch (Exception ex)
@@ -480,6 +521,9 @@ public partial class App
         if (_vm.Demo) return;
         // Windows erst zur Ruhe kommen lassen; beim normalen Start nicht sofort loslegen
         await Task.Delay(TimeSpan.FromSeconds(resumeStart ? 5 : 20));
+        // die Analyse beim Start abwarten: ein Laufwerk, das noch eingelesen wird, gilt als beschäftigt, und mit --resume
+        // würde sich das Programm sonst beenden, bevor der Lauf weitergehen konnte
+        for (int i = 0; i < 600 && !_exiting && _vm.Drives.Any(d => d.State == DriveState.Analyzing); i++) await Task.Delay(500);
         if (_exiting) return;
         await _vm.ResumePendingAsync();
         // nur für das Fortsetzen gestartet und nie geöffnet: nach getaner Arbeit leise beenden
@@ -512,33 +556,63 @@ public partial class App
     {
         if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
-        var action = _settings.After;
+        // für diesen Durchgang gewählt (Leiste, Infobereich), sonst die gespeicherte Einstellung, die nur für Automatik-Läufe gilt
+        var action = outcome.AfterThisRun ?? (outcome.Automatic && !outcome.IdleOnly ? _settings.After : AfterRunAction.Nothing);
         // nur wenn dieser Durchgang wirklich etwas erledigt hat (nicht nach Stopp oder „nichts zu tun“)
-        if (_vm.Demo || outcome.Completed == 0) action = AfterRunAction.Nothing;
+        if (_vm.Demo || outcome.Completed == 0 || outcome.Stopped) action = AfterRunAction.Nothing;
+        bool power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
+        // Leerlauf-Automatik, einzelne Dateien, Prüfen und TRIM schalten den PC nie aus (der Nutzer sitzt oft noch davor)
+        if (power && (outcome.IdleOnly || outcome.LightOnly)) action = AfterRunAction.Nothing;
+        else if (power && PcInUse(outcome.Started) is { } why)
+        {
+            ShowNotice(new Notice(NoticeKind.Warning, action switch
+            {
+                AfterRunAction.Sleep => L.T("Energiesparen ausgelassen", "Sleep skipped"),
+                AfterRunAction.Hibernate => L.T("Ruhezustand ausgelassen", "Hibernate skipped"),
+                _ => L.T("Herunterfahren ausgelassen", "Shutdown skipped"),
+            }, why));
+            action = AfterRunAction.Nothing;
+        }
         switch (action)
         {
             case AfterRunAction.CloseApp:
                 ExitApp();
                 return;
             case AfterRunAction.Sleep:
-                if (!Power.Sleep()) WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"));
+                if (!Power.Sleep()) WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false);
                 break;
             case AfterRunAction.Hibernate:
-                if (!Power.Hibernate()) WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"));
+                if (!Power.Hibernate()) WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true);
                 break;
             case AfterRunAction.Shutdown:
-                if (!Power.Shutdown()) WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"));
+                if (!Power.Shutdown()) WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false);
                 break;
         }
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
         if (automatic && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
     }
 
-    /// <summary>Windows hat Energiesparen, Ruhezustand oder Herunterfahren nach dem Lauf abgelehnt: sagen, warum der PC noch an ist.</summary>
-    private void WarnPower(string title) =>
-        ShowNotice(new Notice(NoticeKind.Warning, title,
-            L.T("Windows hat den Wunsch abgelehnt, z. B. weil der Ruhezustand abgeschaltet ist (powercfg /h on).",
-                "Windows refused the request, e.g. because hibernation is disabled (powercfg /h on).")));
+    /// <summary>Wird der PC gerade benutzt? Dann nicht ausschalten. Verlangt keine Eingabe seit Beginn des Durchgangs, höchstens aber
+    /// in den letzten 10 Minuten (wer „Danach“ kurz nach dem Start wählt, soll nicht ausgebremst werden), mindestens 2 Minuten.
+    /// Rückgabe: Grund für den Hinweis oder null.</summary>
+    private static string? PcInUse(DateTime started)
+    {
+        var since = started == default ? TimeSpan.Zero : DateTime.Now - started;
+        var need = TimeSpan.FromMinutes(Math.Clamp(since.TotalMinutes, 2, 10));
+        if (UserPresence.FullscreenApp(null) != null)
+            return L.T("Ein Programm läuft im Vollbild.", "A program is running full screen.");
+        if (UserPresence.IdleTime() < need)
+            return L.T("Der PC wurde während des Laufs benutzt.", "The PC was in use during the run.");
+        return null;
+    }
+
+    /// <summary>Windows hat Energiesparen, Ruhezustand oder Herunterfahren nach dem Lauf abgelehnt: sagen, warum der PC noch an ist.
+    /// Der Hinweis auf powercfg passt nur zum Ruhezustand.</summary>
+    private void WarnPower(string title, bool hibernate) =>
+        ShowNotice(new Notice(NoticeKind.Warning, title, hibernate
+            ? L.T("Windows hat den Wunsch abgelehnt, z. B. weil der Ruhezustand abgeschaltet ist (powercfg /h on).",
+                  "Windows refused the request, e.g. because hibernation is disabled (powercfg /h on).")
+            : L.T("Windows hat den Wunsch abgelehnt.", "Windows refused the request.")));
 
     // ================= Update =================
 
@@ -615,7 +689,7 @@ public partial class App
         }
         catch (Exception ex)
         {
-            if (manual) _vm.UpdateStatus = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + ex.Message;
+            if (manual) _vm.UpdateStatus = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + AppUpdate.Describe(ex);
         }
     }
 
@@ -660,8 +734,9 @@ public partial class App
             var progress = new Progress<double>(p => vm.UpdateStatus = L.T($"Lade Version {release.VersionText} … {p:P0}", $"Downloading version {release.VersionText} … {p:P0}"));
             var newExe = await AppUpdate.PrepareAsync(http, release, exe, progress);
             // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen
-            // (wird das Programm schon beendet, nicht mehr tauschen)
-            if (_exiting || (auto && vm.AnyRunning && !_stopConfirmed) || !ConfirmStopForUpdate(release))
+            // (wird das Programm schon beendet, nicht mehr tauschen). Auto-Update fragt nie: Läuft inzwischen etwas oder wartet ein
+            // Zeitplan-Lauf noch auf die Analyse, wird das Update nur wieder angeboten, sonst ginge der Lauf mit dem Neustart verloren.
+            if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
             {
                 try { File.Delete(newExe); } catch { }
                 OfferUpdateAgain(vm, release);
@@ -679,8 +754,8 @@ public partial class App
         {
             _stopConfirmed = false;
             vm.UpdateAvailable = true; // erneuter Versuch bleibt möglich
-            vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
-            ShowNotice(new Notice(NoticeKind.Error, L.T("Update fehlgeschlagen", "Update failed"), ex.Message));
+            vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + AppUpdate.Describe(ex);
+            ShowNotice(new Notice(NoticeKind.Error, L.T("Update fehlgeschlagen", "Update failed"), AppUpdate.Describe(ex)));
         }
     }
 
@@ -733,7 +808,7 @@ public partial class App
         catch (Exception ex)
         {
             _stopConfirmed = false;
-            _vm!.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
+            _vm!.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + AppUpdate.Describe(ex);
         }
     }
 
