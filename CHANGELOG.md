@@ -12,6 +12,35 @@
 
 </div>
 
+## 2.0.0
+
+- Neue, klarere Kartenfarben: „Optimiert“ hebt sich deutlich von „Große Dateien“ ab, dazu unter Einstellungen wahlweise eine farbenblind-freundliche Palette
+- Legende nach Dateien, System und freiem Platz gruppiert: Zeigen auf einen Eintrag hebt diese Art in der Karte hervor, ein Klick hält die Hervorhebung fest
+- Kopfzeile mit Überblick: Laufwerke mit Gesundheitswarnung auf einen Klick und der nächste geplante Lauf, der direkt zum Zeitplan führt
+- Ergebnis als übersichtliche Leiste mit Fragmentierung vorher → nachher, Dateien, Dauer und Übersprungenen, mit Knopf zum Schließen
+- Laufwerksliste aufgeräumt: Gesundheitspunkt am Laufwerkssymbol, Belegung als Text, „Alle analysieren“ ohne Auswahl und „Ausgewählte (n) pflegen“ nur bei Auswahl
+- Rechte Spalte aufgeräumt: Gesundheit direkt unter der Empfehlung, Wiederherstellungspunkte als kurze Zeile mit Details beim Zeigen, besser lesbare Kacheln und „Weitere Aktionen“
+- Verlauf mit Spalten für Fragmentierung vorher → nachher, Verschoben, Dauer und Hinweis sowie Filtern nach Art (Alle, Automatisch, Probleme) und Laufwerk
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-9.svg" alt="9 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | „Optimiert“ und „Große Dateien“ hatten in der Karte fast dieselbe Farbe und waren kaum zu unterscheiden |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die Legende war eine lange, ungeordnete Liste ohne Bezug zur Karte |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die Kacheln mit Zahlen hatten im hellen Modus wenig Kontrast, eine hohe Fragmentierung fiel dort nicht auf |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Das Ergebnis eines Laufs stand als langer Satz da und ließ sich bis zum nächsten Lauf nicht wegklicken |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-F59E0B?style=flat-square" alt="Laufwerke"></picture> | Der Hinweis unter der Laufwerksliste stand immer da, auch wenn nichts ausgewählt war |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-F59E0B?style=flat-square" alt="Laufwerke"></picture> | Ohne Auswahl gab es keinen schnellen Weg, alle Laufwerke auf einmal neu zu analysieren |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-EF4444?style=flat-square" alt="Gesundheit"></picture> | Die Gesundheit eines Laufwerks war erst nach dem Scrollen in der rechten Spalte zu sehen |
+| <picture><img src="https://img.shields.io/badge/Wiederherstellungspunkte-0EA5E9?style=flat-square" alt="Wiederherstellungspunkte"></picture> | Der Hinweis zu Wiederherstellungspunkten nahm als langer Kasten viel Platz ein, jetzt eine kurze Zeile mit Details beim Zeigen |
+| <picture><img src="https://img.shields.io/badge/Verlauf_und_Berichte-64748B?style=flat-square" alt="Verlauf und Berichte"></picture> | Im Verlauf standen alle Angaben eines Laufs in einem langen Text und Probleme waren schwer zu finden |
+
+</details>
+
 ## 1.2.0
 
 - Zeitplan geschützt: Gimbo pflegt nach Zeitplan nur noch, wenn laut Einstellungen wirklich ein Termin fällig ist, und trägt eine veraltete Windows-Aufgabe (andere Häufigkeit, Uhrzeit oder Programmpfad) von selbst neu ein

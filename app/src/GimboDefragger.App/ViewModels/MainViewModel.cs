@@ -19,11 +19,20 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.App.ViewModels;
 
-public sealed record StatRow(string Label, string Value, string? Hint = null);
+/// <summary>Kennzahl-Kachel; <paramref name="Alert"/>: Wert rot hervorheben (hier ist etwas zu tun).</summary>
+public sealed record StatRow(string Label, string Value, string? Hint = null, bool Alert = false);
 
 public sealed record LegendItem(ClusterKind Kind, string Name, string Percent, string Description)
 {
     public Brush Brush => Palette.BrushOf(Kind);
+
+    /// <summary>Gruppe in der Legende: 0 Dateien, 1 System, 2 Platz.</summary>
+    public int Group => Kind switch
+    {
+        ClusterKind.File or ClusterKind.Fragmented or ClusterKind.Large or ClusterKind.Optimized or ClusterKind.Boot => 0,
+        ClusterKind.Free => 2,
+        _ => 1,
+    };
 }
 
 public sealed record FragmentedRow(string Name, string Folder, int Fragments, string Size)
@@ -86,7 +95,9 @@ public sealed partial class MainViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(DrivesCountText));
             RaiseChecked();
+            RaiseSummary();
         };
+        Legend.CollectionChanged += (_, _) => SyncLegendGroups();
         // Schwelle der Automatik geändert: Linie im Diagramm und Prognose nachziehen
         PropertyChanged += (_, e) =>
         {
@@ -111,6 +122,34 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<StatRow> StatRows { get; } = new();
 
     public ObservableCollection<LegendItem> Legend { get; } = new();
+
+    /// <summary>Legende in Gruppen (Dateien, System, Platz), folgt <see cref="Legend"/>.</summary>
+    public ObservableCollection<LegendItem> LegendFiles { get; } = new();
+
+    public ObservableCollection<LegendItem> LegendSystem { get; } = new();
+
+    public ObservableCollection<LegendItem> LegendSpace { get; } = new();
+
+    /// <summary>In der Legende festgehaltene Kategorie: die Karte hebt sie hervor (null = keine).</summary>
+    [ObservableProperty] private ClusterKind? _legendPin;
+
+    private void SyncLegendGroups()
+    {
+        static void Sync(ObservableCollection<LegendItem> target, List<LegendItem> items)
+        {
+            if (target.Count == items.Count && target.Select(i => i.Kind).SequenceEqual(items.Select(i => i.Kind)))
+            {
+                for (int i = 0; i < items.Count; i++)
+                    if (target[i] != items[i]) target[i] = items[i];
+                return;
+            }
+            target.Clear();
+            foreach (var i in items) target.Add(i);
+        }
+        Sync(LegendFiles, Legend.Where(i => i.Group == 0).ToList());
+        Sync(LegendSystem, Legend.Where(i => i.Group == 1).ToList());
+        Sync(LegendSpace, Legend.Where(i => i.Group == 2).ToList());
+    }
 
     public ObservableCollection<FragmentedRow> TopFragmented { get; } = new();
 
@@ -198,6 +237,57 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasChecked));
         OnPropertyChanged(nameof(CheckedText));
         OnPropertyChanged(nameof(AllChecked));
+        OnPropertyChanged(nameof(MaintainCheckedLabel));
+        OnPropertyChanged(nameof(AnalyzeCheckedLabel));
+    }
+
+    /// <summary>„Ausgewählte (2) pflegen“ unter der Liste (nur sichtbar, wenn etwas angekreuzt ist).</summary>
+    public string MaintainCheckedLabel => L.T($"Ausgewählte ({CheckedCount}) pflegen", $"Maintain selected ({CheckedCount})");
+
+    /// <summary>Ohne Auswahl „Alle analysieren“, sonst „Ausgewählte analysieren“.</summary>
+    public string AnalyzeCheckedLabel => HasChecked ? L.T("Ausgewählte analysieren", "Analyse selected") : L.T("Alle analysieren", "Analyse all");
+
+    // ---------------- Kurzübersicht im Seitenkopf ----------------
+
+    /// <summary>Laufwerke mit auffälligen oder kritischen Gesundheitswerten.</summary>
+    public int FlaggedCount => Drives.Count(d => d.HealthStateValue is HealthState.Warning or HealthState.Bad);
+
+    public bool HasFlagged => FlaggedCount > 0;
+
+    public string FlaggedText => Drives.Any(d => d.HealthStateValue == HealthState.Bad)
+        ? L.T($"{FlaggedCount} mit Gesundheitsproblem", $"{FlaggedCount} with a health problem")
+        : L.T($"{FlaggedCount} auffällig", $"{FlaggedCount} with warnings");
+
+    public UiTone FlaggedTone => Drives.Any(d => d.HealthStateValue == HealthState.Bad) ? UiTone.Error : UiTone.Warn;
+
+    /// <summary>„Nächster Lauf: Mo 07.12. 03:00“ bzw. „Zeitplan aus“.</summary>
+    public string NextRunText
+    {
+        get
+        {
+            if (!Settings.ScheduleEnabled) return L.T("Zeitplan aus", "Schedule off");
+            var next = ScheduleCheck.NextOccurrence(Settings, DateTime.Now);
+            return L.T($"Nächster Lauf: {next.ToString("ddd dd.MM. HH:mm", L.Culture)}", $"Next run: {next.ToString("ddd MMM d, HH:mm", L.Culture)}");
+        }
+    }
+
+    private void RaiseSummary()
+    {
+        OnPropertyChanged(nameof(FlaggedCount));
+        OnPropertyChanged(nameof(HasFlagged));
+        OnPropertyChanged(nameof(FlaggedText));
+        OnPropertyChanged(nameof(FlaggedTone));
+        OnPropertyChanged(nameof(NextRunText));
+    }
+
+    /// <summary>Klick auf „n auffällig“: das erste betroffene Laufwerk zeigen (bei mehreren reihum).</summary>
+    [RelayCommand]
+    private void ShowFlagged()
+    {
+        var flagged = Drives.Where(d => d.HealthStateValue is HealthState.Warning or HealthState.Bad).ToList();
+        if (flagged.Count == 0) return;
+        int i = Selected != null ? flagged.IndexOf(Selected) : -1;
+        Selected = flagged[(i + 1) % flagged.Count];
     }
 
     public string RunningText
@@ -257,6 +347,26 @@ public sealed partial class MainViewModel : ObservableObject
         get => (int)MapStyleValue;
         set => MapStyleValue = (MapStyle)Math.Clamp(value, 0, 4);
     }
+
+    /// <summary>Kartenfarben: 0 Standard, 1 farbenblind-freundlich.</summary>
+    public int MapColorsIndex
+    {
+        get => Settings.ColorBlindMap ? 1 : 0;
+        set
+        {
+            bool on = value == 1;
+            if (Settings.ColorBlindMap == on) return;
+            Settings.ColorBlindMap = on;
+            Palette.ColorBlind = on;
+            Settings.Save();
+            OnPropertyChanged();
+            ThemeChanged();
+            PaletteChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Die Kartenfarben wurden umgestellt: Karte neu zeichnen.</summary>
+    public event Action? PaletteChanged;
 
     public bool PrimaryIsTrim => Selected?.CanTrim == true;
 
@@ -475,6 +585,7 @@ public sealed partial class MainViewModel : ObservableObject
                 UpdateShadowNote();
                 break;
             case nameof(DriveViewModel.Health):
+                RaiseSummary();
                 OnHealthLoaded(d);
                 if (d == Selected) RefreshHealth();
                 break;
@@ -496,6 +607,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void SettingsChanged()
     {
         UpdateShadowNote();
+        OnPropertyChanged(nameof(NextRunText));
         // Empfehlung hängt an Schonmodus und Lücken schließen
         if (Selected is { Model: not null, Blocked: false, Stats: { } s } d) SetVerdict(d, s);
     }
@@ -519,6 +631,22 @@ public sealed partial class MainViewModel : ObservableObject
         _ => L.T("etwa", "about"),
     };
 
+    /// <summary>Kurzfassung für die Zeile in der rechten Spalte (die ganze Erklärung steht in <see cref="ShadowTip"/>).</summary>
+    [ObservableProperty] private string _shadowShort = "";
+
+    /// <summary>Info; Warnung, wenn ein Lauf ältere Wiederherstellungspunkte verdrängen würde.</summary>
+    [ObservableProperty] private UiTone _shadowTone = UiTone.Info;
+
+    [ObservableProperty] private string _shadowTip = "";
+
+    /// <summary>„etwa“ → „~“, „mindestens“ → „≥ “, „bis zu“ → „≤ “ für die Kurzfassung.</summary>
+    private static string BoundSign(GrowthBound b) => b switch
+    {
+        GrowthBound.AtLeast => "≥ ",
+        GrowthBound.AtMost => "≤ ",
+        _ => "~",
+    };
+
     private void UpdateShadowNote()
     {
         static string Nb(long v) => Fmt.Bytes(v).Replace(' ', ' '); // Zahl und Einheit nicht trennen
@@ -526,30 +654,53 @@ public sealed partial class MainViewModel : ObservableObject
         if (d is not { Shadows: { Any: true } sh })
         {
             ShadowNote = "";
+            ShadowShort = "";
+            ShadowTip = "";
+            ShadowTone = UiTone.Info;
             return;
         }
-        var parts = new List<string> { sh.Text.Replace(Fmt.Bytes(sh.UsedBytes), Nb(sh.UsedBytes)) };
+        string head = sh.Text.Replace(Fmt.Bytes(sh.UsedBytes), Nb(sh.UsedBytes));
+        var parts = new List<string> { head };
+        var brief = new List<string> { head };
+        var tone = UiTone.Info;
         if (d.IsSsd)
         {
             parts.Add(L.T("TRIM lässt sie unberührt", "TRIM leaves them alone"));
             if (Growth(d, JobKind.Defragment) is { Bytes: > 0 } g)
+            {
                 parts.Add(L.T($"Defragmentieren lässt sie um {BoundText(g.Bound)} {Nb(g.Bytes)} wachsen", $"defragmenting grows them by {BoundText(g.Bound)} {Nb(g.Bytes)}"));
+                brief.Add(L.T($"Defragmentieren +{BoundSign(g.Bound)}{Nb(g.Bytes)}", $"defragmenting +{BoundSign(g.Bound)}{Nb(g.Bytes)}"));
+            }
         }
         else
         {
             bool gentle = d.Gentle(Settings, JobKind.Optimize);
             if (gentle)
+            {
                 parts.Add(L.T("Optimieren fügt nur zersplitterte Dateien zusammen und sortiert nichts um", "optimizing only joins fragmented files and rearranges nothing"));
+                brief.Add(L.T("schonend", "gentle"));
+            }
             if (Growth(d, JobKind.Optimize) is { } g)
             {
                 parts.Add(L.T($"sie wachsen dabei um {BoundText(g.Bound)} {Nb(g.Bytes)}", $"they grow by {BoundText(g.Bound)} {Nb(g.Bytes)}"));
+                brief.Add(L.T($"wachsen um {BoundSign(g.Bound)}{Nb(g.Bytes)}", $"grow by {BoundSign(g.Bound)}{Nb(g.Bytes)}"));
                 if (sh.Room is { } room && g.Bytes > room)
+                {
                     parts.Add(L.T($"nur noch {Nb(room)} Platz, ältere Punkte gehen verloren", $"only {Nb(room)} room left, older points will be lost"));
+                    brief.Add(L.T("ältere gehen verloren", "older ones get lost"));
+                    tone = UiTone.Warn;
+                }
             }
             else if (!gentle)
+            {
                 parts.Add(L.T("Optimieren kann ältere davon verdrängen", "optimizing may push out older ones"));
+                brief.Add(L.T("können verdrängt werden", "may be pushed out"));
+            }
         }
         ShadowNote = string.Join(" · ", parts);
+        ShadowShort = string.Join(" · ", brief);
+        ShadowTone = tone;
+        ShadowTip = ShadowNote + "\n\n" + ShadowWhy;
     }
 
     /// <summary>SMART gelesen: Messpunkt speichern, Verlauf zeigen und bei Verschlechterung warnen.</summary>
@@ -588,6 +739,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedChanged(DriveViewModel? value)
     {
         if (value != null) Settings.LastDrive = value.Letter;
+        LegendPin = null;
         OnPropertyChanged(nameof(PrimaryIsTrim));
         OnPropertyChanged(nameof(CanStartSelected));
         OnPropertyChanged(nameof(SelectedRunning));
@@ -673,7 +825,7 @@ public sealed partial class MainViewModel : ObservableObject
         var rows = new List<StatRow>
         {
             new(L.T("Dateien", "Files"), Fmt.Number(s.Files), L.T($"{Fmt.Number(s.Folders)} Ordner", $"{Fmt.Number(s.Folders)} folders")),
-            new(L.T("Fragmentiert", "Fragmented"), Fmt.Number(s.FragmentedFiles), Fmt.Bytes(s.Bytes(s.FragmentedClusters))),
+            new(L.T("Fragmentiert", "Fragmented"), Fmt.Number(s.FragmentedFiles), Fmt.Bytes(s.Bytes(s.FragmentedClusters)), VerdictTone == UiTone.Error),
             new(L.T("Überzählig", "Extra pieces"), Fmt.Number(s.ExcessFragments), L.T("Teile", "pieces")),
             new(L.T("Frei", "Free"), Fmt.Bytes(s.Bytes(s.FreeClusters)), Fmt.Percent((double)s.FreeClusters / Math.Max(1, model.TotalClusters), 0)),
             new(L.T("Freie Lücken", "Free gaps"), Fmt.Number(s.FreeGaps), L.T($"größte {Fmt.Bytes(s.Bytes(s.LargestGap))}", $"largest {Fmt.Bytes(s.Bytes(s.LargestGap))}")),
@@ -757,6 +909,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (c == 0 && k is ClusterKind.Optimized or ClusterKind.Boot or ClusterKind.MftZone or ClusterKind.Large) continue;
             items.Add(new LegendItem(k, ClusterKinds.Name(k), Fmt.Percent((double)c / Math.Max(1, model.TotalClusters)), ClusterKinds.Description(k)));
         }
+        // festgehaltene Kategorie gibt es auf diesem Laufwerk nicht (mehr): loslassen
+        if (LegendPin is { } pin && items.All(i => i.Kind != pin)) LegendPin = null;
         if (items.Count == Legend.Count && items.Select(i => i.Kind).SequenceEqual(Legend.Select(i => i.Kind)))
         {
             for (int i = 0; i < items.Count; i++)
@@ -840,6 +994,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private long _lastSecond, _lastStats, _lastOtherStats, _lastIdleCheck, _hiddenSince = -1;
     private bool _trimmed, _modelsReleased, _keepAwake;
+    private int _summaryTicks;
     /// <summary>Laufwerke, deren Karte im Infobereich freigegeben wurde (beim Öffnen des Fensters wieder einlesen).</summary>
     private readonly HashSet<string> _released = new(StringComparer.OrdinalIgnoreCase);
 
@@ -855,6 +1010,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (now - _lastSecond >= 950)
         {
             _lastSecond = now;
+            // nächster Zeitplan-Termin im Seitenkopf: nach dem Termin auf den folgenden springen
+            if (++_summaryTicks % 30 == 0) OnPropertyChanged(nameof(NextRunText));
             // Fenster versteckt (Infobereich): Statistik nur alle 10 s statt jede Sekunde neu rechnen
             if (WindowVisible || now - _lastStats >= 10_000)
             {
@@ -962,8 +1119,9 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task AnalyzeCheckedAsync()
     {
+        // nichts angekreuzt: alle Laufwerke neu einlesen, die gerade nicht arbeiten (der Knopf heißt dann „Alle analysieren“)
         var list = Drives.Where(d => d.IsChecked && d.Supported).ToList();
-        if (list.Count == 0 && Selected != null) list.Add(Selected);
+        if (list.Count == 0) list = Drives.Where(d => d.Supported && !d.IsWorking).ToList();
         await Task.WhenAll(list.Select(d => d.AnalyzeAsync(Settings)));
     }
 

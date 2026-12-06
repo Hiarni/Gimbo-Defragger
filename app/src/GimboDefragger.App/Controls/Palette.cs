@@ -5,7 +5,8 @@ namespace GimboDefragger.App.Controls;
 
 /// <summary>
 /// Farben der Kartenkategorien für helles und dunkles Design (Bedeutung wie überall: Blau Dateien, Rot fragmentiert,
-/// Gelb Ordner, Türkis groß, Violett Start, Magenta MFT, Grün optimiert) und feste Abzeichenfarben.
+/// Gelb Ordner, Türkis groß, Violett Start, Magenta MFT, Gelbgrün optimiert), wahlweise farbenblind-freundlich, und feste
+/// Abzeichenfarben.
 /// </summary>
 public static class Palette
 {
@@ -28,7 +29,39 @@ public static class Palette
 
     public static Color Of(ClusterKind k) => Of(k, Light);
 
-    public static Color Of(ClusterKind k, bool light) => (k, light) switch
+    /// <summary>
+    /// Farbenblind-freundliche Kartenfarben (nach Okabe-Ito: Blau, Orange, Gelb, Himmelblau, Blaugrün, Rotviolett) statt
+    /// Rot/Grün. Einstellung „Kartenfarben“; gilt für Karte, Legende, Tooltip und Berichte.
+    /// </summary>
+    public static bool ColorBlind { get; set; }
+
+    public static Color Of(ClusterKind k, bool light) => ColorBlind ? Accessible(k, light) : Standard(k, light);
+
+    private static Color Accessible(ClusterKind k, bool light) => (k, light) switch
+    {
+        (ClusterKind.Free, false) => Color.FromRgb(0x3A, 0x3D, 0x45),
+        (ClusterKind.Free, true) => Color.FromRgb(0xE1, 0xE4, 0xEA),
+        (ClusterKind.MftZone, false) => Color.FromRgb(0x4A, 0x45, 0x60),
+        (ClusterKind.MftZone, true) => Color.FromRgb(0xDC, 0xD6, 0xEC),
+        (ClusterKind.File, false) => Color.FromRgb(0x3D, 0x8F, 0xD6),
+        (ClusterKind.File, true) => Color.FromRgb(0x00, 0x72, 0xB2),
+        (ClusterKind.Fragmented, false) => Color.FromRgb(0xFF, 0x8A, 0x1F),
+        (ClusterKind.Fragmented, true) => Color.FromRgb(0xD5, 0x5E, 0x00),
+        (ClusterKind.Directory, false) => Color.FromRgb(0xF0, 0xE4, 0x42),
+        (ClusterKind.Directory, true) => Color.FromRgb(0xC9, 0xB8, 0x00),
+        (ClusterKind.Large, false) => Color.FromRgb(0x8F, 0xD3, 0xF7),
+        (ClusterKind.Large, true) => Color.FromRgb(0x56, 0xB4, 0xE9),
+        (ClusterKind.Boot, _) => Color.FromRgb(0xCC, 0x79, 0xA7),
+        (ClusterKind.Mft, false) => Color.FromRgb(0xE0, 0xA0, 0xC8),
+        (ClusterKind.Mft, true) => Color.FromRgb(0xA0, 0x50, 0x7F),
+        (ClusterKind.System, false) => Color.FromRgb(0x7A, 0x80, 0x92),
+        (ClusterKind.System, true) => Color.FromRgb(0x8E, 0x96, 0xA8),
+        (ClusterKind.Optimized, false) => Color.FromRgb(0x14, 0xB8, 0x8A),
+        (ClusterKind.Optimized, true) => Color.FromRgb(0x00, 0x9E, 0x73),
+        _ => Colors.Gray,
+    };
+
+    private static Color Standard(ClusterKind k, bool light) => (k, light) switch
     {
         (ClusterKind.Free, false) => Color.FromRgb(0x3A, 0x3D, 0x45),
         (ClusterKind.Free, true) => Color.FromRgb(0xE1, 0xE4, 0xEA),
@@ -48,16 +81,17 @@ public static class Palette
         (ClusterKind.Mft, true) => Color.FromRgb(0xC1, 0x3F, 0xD4),
         (ClusterKind.System, false) => Color.FromRgb(0x7A, 0x80, 0x92),
         (ClusterKind.System, true) => Color.FromRgb(0x8E, 0x96, 0xA8),
-        (ClusterKind.Optimized, false) => Color.FromRgb(0x3F, 0xD3, 0x8A),
-        (ClusterKind.Optimized, true) => Color.FromRgb(0x1C, 0xA8, 0x63),
+        // Gelbgrün: deutlich weg vom Türkis der großen Dateien (vorher lagen beide nur rund 25° auseinander)
+        (ClusterKind.Optimized, false) => Color.FromRgb(0x8A, 0xDB, 0x5A),
+        (ClusterKind.Optimized, true) => Color.FromRgb(0x4E, 0x9E, 0x1E),
         _ => Colors.Gray,
     };
 
-    private static readonly Dictionary<(ClusterKind, bool), SolidColorBrush> Brushes = new();
+    private static readonly Dictionary<(ClusterKind, bool, bool), SolidColorBrush> Brushes = new();
 
     public static SolidColorBrush BrushOf(ClusterKind k)
     {
-        var key = (k, Light);
+        var key = (k, Light, ColorBlind);
         if (!Brushes.TryGetValue(key, out var b))
         {
             b = new SolidColorBrush(Of(k, key.Item2));

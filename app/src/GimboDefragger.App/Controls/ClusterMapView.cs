@@ -49,6 +49,20 @@ public sealed class ClusterMapView : FrameworkElement
         set => SetValue(MapStyleProperty, value);
     }
 
+    public static readonly DependencyProperty HighlightKindProperty = DependencyProperty.Register(
+        nameof(HighlightKind), typeof(ClusterKind?), typeof(ClusterMapView),
+        new FrameworkPropertyMetadata(null, (d, _) => ((ClusterMapView)d).Redraw()));
+
+    /// <summary>
+    /// Hervorgehobene Kategorie (Maus über der Legende oder dort festgehalten): Kästchen, die etwas davon enthalten, zeigen
+    /// die Kategorie in voller Farbe, alle anderen treten zurück. null = normale Karte.
+    /// </summary>
+    public ClusterKind? HighlightKind
+    {
+        get => (ClusterKind?)GetValue(HighlightKindProperty);
+        set => SetValue(HighlightKindProperty, value);
+    }
+
     private const int Gap = 2;
     private WriteableBitmap? _bmp;
     private int _cols, _rows, _cellPx, _gapPx;
@@ -235,6 +249,8 @@ public sealed class ClusterMapView : FrameworkElement
                     new Span<uint>(basePtr + y * stride, _bmp.PixelWidth).Clear();
             }
             int version = map?.Version ?? 0;
+            var hk = HighlightKind;
+            var freeColor = Palette.Of(ClusterKind.Free);
             for (int i = 0; i < cells; i++)
             {
                 byte state;
@@ -250,7 +266,12 @@ public sealed class ClusterMapView : FrameworkElement
                 else
                 {
                     ClusterKind kind;
-                    lock (map.Sync) kind = map.Dominant(i, out fill);
+                    bool hit = false;
+                    lock (map.Sync)
+                    {
+                        kind = map.Dominant(i, out fill);
+                        if (hk is { } h) hit = map.Count(i, h) > 0;
+                    }
                     used = kind is not (ClusterKind.Free or ClusterKind.MftZone);
                     // Stufen der Belegung (Füllstand feiner), damit nur geänderte Kästchen neu gezeichnet werden
                     int level = !used ? 0 : MapStyle == MapStyle.Level ? (int)Math.Round(fill * 9) : (int)Math.Round(fill * 4);
@@ -258,7 +279,23 @@ public sealed class ClusterMapView : FrameworkElement
                     state = isBusy ? (byte)(200 + _pulse) : (byte)((int)kind * 10 + level);
                     color = Palette.Of(kind);
                     if (MapStyle != MapStyle.Level && level < 4 && used)
-                        color = Palette.Mix(Palette.Of(ClusterKind.Free), color, 0.55 + 0.45 * fill);
+                        color = Palette.Mix(freeColor, color, 0.55 + 0.45 * fill);
+                    if (hk is { } hl && !isBusy)
+                    {
+                        // Hervorheben: enthält das Kästchen die Kategorie, in ihrer Farbe voll zeigen, sonst stark zurücknehmen
+                        if (hit)
+                        {
+                            color = Palette.Of(hl);
+                            fill = 1;
+                            used = true;
+                            state = 100;
+                        }
+                        else
+                        {
+                            color = Palette.Mix(color, freeColor, 0.78);
+                            state = (byte)(110 + (int)kind);
+                        }
+                    }
                     if (isBusy) color = Palette.Mix(color, Highlight, 0.55 + 0.35 * Math.Abs(Math.Sin(_pulse * Math.PI / 12)));
                 }
                 if (i == _hoverCell) { color = Palette.Mix(color, Highlight, 0.45); state = 253; }

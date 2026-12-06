@@ -12,6 +12,35 @@
 
 </div>
 
+## 2.0.0
+
+- New, clearer map colours: “Optimized” now stands apart from “Large files”, plus an optional colour-blind friendly palette under Settings
+- Legend grouped into files, system and free space: pointing at an entry highlights that kind in the map, a click keeps the highlight
+- Header with an overview: drives with health warnings in one click and the next scheduled run, which leads straight to the schedule
+- Result shown as a clear bar with fragmentation before → after, files, duration and skipped items, with a button to close it
+- Tidier drive list: health dot on the drive icon, used space as text, “Analyse all” without a selection and “Maintain selected (n)” only with one
+- Tidier right column: health right below the recommendation, restore points as a short line with details on hover, easier to read tiles and “More actions”
+- History with columns for fragmentation before → after, moved, duration and note, plus filters by kind (All, Automatic, Problems) and drive
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-9.svg" alt="9 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | “Optimized” and “Large files” had almost the same colour in the map and were hard to tell apart |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The legend was a long, unordered list with no link to the map |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The number tiles had little contrast in light mode, and high fragmentation did not stand out there |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The result of a run was one long sentence and could not be dismissed until the next run |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | The hint below the drive list was always shown, even with nothing selected |
+| <picture><img src="https://img.shields.io/badge/Drives-F59E0B?style=flat-square" alt="Drives"></picture> | Without a selection there was no quick way to analyse all drives at once |
+| <picture><img src="https://img.shields.io/badge/Health-EF4444?style=flat-square" alt="Health"></picture> | A drive's health was only visible after scrolling down the right column |
+| <picture><img src="https://img.shields.io/badge/Restore_points-0EA5E9?style=flat-square" alt="Restore points"></picture> | The restore points note took up a lot of space as a long box, it is now a short line with details on hover |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | In the history all details of a run were one long text and problems were hard to find |
+
+</details>
+
 ## 1.2.0
 
 - Schedule protected: Gimbo only maintains on schedule when a run is really due according to the settings, and re-registers an outdated Windows task (other frequency, time or program path) on its own

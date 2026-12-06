@@ -25,11 +25,50 @@ public partial class DrivesView : UserControl
     {
         // Kästchengröße und -stil kommen über die Bindungen der Karte (BlockSize/MapStyle), kein eigenes Neuaufteilen hier,
         // sonst würde die Karte bei jedem Wechsel doppelt aufgebaut
-        if (_vm != null) _vm.MapChanged -= Map.SetMap;
+        if (_vm != null)
+        {
+            _vm.MapChanged -= Map.SetMap;
+            _vm.PaletteChanged -= Map.Redraw;
+            _vm.PropertyChanged -= OnVmChanged;
+        }
         _vm = vm;
         if (vm == null) return;
         vm.MapChanged += Map.SetMap;
+        vm.PaletteChanged += Map.Redraw;
+        vm.PropertyChanged += OnVmChanged;
         Map.SetMap(vm.Selected?.Model?.Map);
+    }
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        // festgehaltene Kategorie losgelassen (anderes Laufwerk, Kategorie verschwunden): Karte wieder normal
+        if (e.PropertyName == nameof(MainViewModel.LegendPin) && _hoverKind == null) Map.HighlightKind = _vm?.LegendPin;
+    }
+
+    // ================= Legende =================
+
+    private ClusterKind? _hoverKind;
+
+    private void OnLegendEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not ClusterKind k) return;
+        _hoverKind = k;
+        Map.HighlightKind = k;
+    }
+
+    private void OnLegendLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _hoverKind = null;
+        Map.HighlightKind = _vm?.LegendPin;
+    }
+
+    /// <summary>Klick hält die Kategorie fest (noch einmal: loslassen).</summary>
+    private void OnLegendClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_vm == null || (sender as FrameworkElement)?.Tag is not ClusterKind k) return;
+        _vm.LegendPin = _vm.LegendPin == k ? null : k;
+        Map.HighlightKind = _hoverKind ?? _vm.LegendPin;
+        e.Handled = true;
     }
 
     /// <summary>Menü „Weitere Aktionen“ unter dem Knopf.</summary>
@@ -74,6 +113,13 @@ public partial class DrivesView : UserControl
             L.T("Was hier anders sein soll: Lücken schließen, große Dateien nach hinten, eigene Ausschlüsse", "What should differ here: close gaps, large files to the end, own exclusions"),
             Wpf.Ui.Controls.SymbolRegular.Options24, _vm.ShowRulesCommand));
         menu.IsOpen = true;
+    }
+
+    /// <summary>Gesundheits-Chip beim Ring: zur SMART-Karte rollen.</summary>
+    private void OnHealthChip(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        HealthCard.BringIntoView();
+        e.Handled = true;
     }
 
     /// <summary>Für Screenshots: rechte Spalte nach unten bzw. oben rollen.</summary>

@@ -86,6 +86,29 @@ public sealed record RunReport
     public TimeSpan Duration { get; init; }
     public List<string> Notes { get; init; } = new();
 
+    /// <summary>Ergebnis in einem Wort für das Banner: „Fertig“, „Abgebrochen“ oder „Probelauf“.</summary>
+    public string SummaryTitle => Cancelled ? L.T("Abgebrochen", "Stopped") : DryRun ? L.T("Probelauf", "Dry run") : L.T("Fertig", "Done");
+
+    /// <summary>Die Zahlen hinter <see cref="SummaryTitle"/>, je ein Chip: Fragmentierung vorher → nachher, Dateien und Größe, Dauer, übersprungen.</summary>
+    public List<string> SummaryParts
+    {
+        get
+        {
+            var parts = new List<string>();
+            string files = Plural.Of(FilesMoved, "Datei", "Dateien", "file", "files");
+            if (!Cancelled && !DryRun && FragMeasured && Job is not (JobKind.Retrim or JobKind.Check))
+                parts.Add($"{Fmt.Percent(FragmentationBefore)} → {Fmt.Percent(FragmentationAfter)}");
+            if (DryRun)
+                parts.Add(L.T($"{files} {(FilesMoved == 1 ? "würde" : "würden")} verschoben · {Fmt.Bytes(BytesMoved)}", $"{files} would be moved · {Fmt.Bytes(BytesMoved)}"));
+            else if (FilesMoved > 0 || !Cancelled)
+                parts.Add($"{files} · {Fmt.Bytes(BytesMoved)}");
+            if (!DryRun && (FilesMoved > 0 || !Cancelled)) parts.Add(Fmt.Duration(Duration));
+            if (FilesSkipped > 0 && !Cancelled)
+                parts.Add(L.T($"{Fmt.Number(FilesSkipped)} übersprungen", $"{Fmt.Number(FilesSkipped)} skipped"));
+            return parts;
+        }
+    }
+
     public string Summary
     {
         get

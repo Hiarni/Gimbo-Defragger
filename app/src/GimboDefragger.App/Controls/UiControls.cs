@@ -187,8 +187,15 @@ public sealed class UiInfoBar : Border
     public static readonly DependencyProperty AlwaysVisibleProperty = DependencyProperty.Register(nameof(AlwaysVisible), typeof(bool), typeof(UiInfoBar),
         new PropertyMetadata(false, (d, _) => ((UiInfoBar)d).Update()));
 
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(UiInfoBar),
+        new PropertyMetadata("", (d, _) => ((UiInfoBar)d).Update()));
+
+    public static readonly DependencyProperty PartsProperty = DependencyProperty.Register(nameof(Parts), typeof(IReadOnlyList<string>), typeof(UiInfoBar),
+        new PropertyMetadata(null, (d, _) => ((UiInfoBar)d).Update()));
+
     private readonly UiIconBadge _badge = new() { Size = 28, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
     private readonly System.Windows.Controls.TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
+    private readonly WrapPanel _rich = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 2) };
     private readonly ContentPresenter _action = new() { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
 
     public UiInfoBar()
@@ -204,9 +211,11 @@ public sealed class UiInfoBar : Border
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_text, 1);
+        Grid.SetColumn(_rich, 1);
         Grid.SetColumn(_action, 2);
         grid.Children.Add(_badge);
         grid.Children.Add(_text);
+        grid.Children.Add(_rich);
         grid.Children.Add(_action);
         Child = grid;
         Update();
@@ -229,10 +238,35 @@ public sealed class UiInfoBar : Border
 
     public bool AlwaysVisible { get => (bool)GetValue(AlwaysVisibleProperty); set => SetValue(AlwaysVisibleProperty, value); }
 
+    /// <summary>Kurzes Ergebnis fett vorn (z. B. „Fertig“); ist es gesetzt, ersetzt es zusammen mit <see cref="Parts"/> den Text.</summary>
+    public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
+
+    /// <summary>Zahlen und Einzelheiten hinter dem Titel als ruhige Chips (brechen bei wenig Platz um).</summary>
+    public IReadOnlyList<string>? Parts { get => (IReadOnlyList<string>?)GetValue(PartsProperty); set => SetValue(PartsProperty, value); }
+
     private void Update()
     {
-        Visibility = AlwaysVisible || !string.IsNullOrWhiteSpace(Text) ? Visibility.Visible : Visibility.Collapsed;
+        bool rich = !string.IsNullOrWhiteSpace(Title);
+        Visibility = AlwaysVisible || rich || !string.IsNullOrWhiteSpace(Text) ? Visibility.Visible : Visibility.Collapsed;
         _text.Text = Text;
+        _text.Visibility = rich ? Visibility.Collapsed : Visibility.Visible;
+        _rich.Visibility = rich ? Visibility.Visible : Visibility.Collapsed;
+        _rich.Children.Clear();
+        if (rich)
+        {
+            var title = new System.Windows.Controls.TextBlock { Text = Title, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 10, 2) };
+            title.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            _rich.Children.Add(title);
+            foreach (var p in Parts ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(p)) continue;
+                var t = new System.Windows.Controls.TextBlock { Text = p, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                t.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+                var chip = new Border { Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 2, 6, 2), Child = t, VerticalAlignment = VerticalAlignment.Center };
+                chip.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
+                _rich.Children.Add(chip);
+            }
+        }
         _action.Content = Action;
         _action.Visibility = Action is null ? Visibility.Collapsed : Visibility.Visible;
         _badge.Tone = Tone;

@@ -36,11 +36,12 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 | Bereich | Was es tut |
 |---|---|
-| **Kästchen-Karte** | Das ganze Laufwerk als farbige Kästchen: Dateien, fragmentiert, Ordner, große Dateien, Startdateien, MFT, MFT-Reserve, System, frei. Während des Laufs leuchten die bewegten Bereiche, Verschobenes wird grün. Beim Darüberfahren zeigt jedes Kästchen Lage, Anteile und die Dateien darin, ein Klick bietet sie an: im Explorer zeigen, zusammenfügen, Ordner nach vorn holen, nie verschieben. Stil wählbar (flach, weich, Füllstand, Punkte, klassisch) |
+| **Kästchen-Karte** | Das ganze Laufwerk als farbige Kästchen: Dateien, fragmentiert, Ordner, große Dateien, Startdateien, MFT, MFT-Reserve, System, frei. Während des Laufs leuchten die bewegten Bereiche, Verschobenes wird grün. Beim Darüberfahren zeigt jedes Kästchen Lage, Anteile und die Dateien darin, ein Klick bietet sie an: im Explorer zeigen, zusammenfügen, Ordner nach vorn holen, nie verschieben. Die Legende ist nach Dateien, System und freiem Platz gruppiert: Zeigen auf einen Eintrag hebt diese Art in der Karte hervor, ein Klick hält sie fest. Stil wählbar (flach, weich, Füllstand, Punkte, klassisch), Farben wahlweise farbenblind-freundlich |
 | **Optimieren (HDD)** | Fügt zersplitterte Dateien zusammen, holt Startdateien von Windows und Ordner nach vorn in die schnellste Zone, schiebt große, lange nicht geänderte Dateien nach hinten und schließt die Lücken, bis der freie Platz am Stück liegt |
 | **Weitere Aktionen** | Nur defragmentieren · Freien Platz zusammenfassen · **Boot-Optimierung** (Windows erstellt das Start-Layout neu, die Startdateien kommen in Ladereihenfolge an den Anfang) · **MFT optimieren** (Master File Table zusammenfügen) · **Laufwerk prüfen** (Dateisystem mit `chkdsk /scan`, auf Wunsch einmal vor dem ersten Optimieren) · **Regeln für dieses Laufwerk** (eigene Einstellungen und Ausschlüsse) |
 | **SSD** | TRIM über die Laufwerksoptimierung von Windows. Defragmentiert werden nur sehr zersplitterte Dateien (Grenze einstellbar), das schont die SSD |
-| **Mehrere Laufwerke** | Liste kompakt, normal oder ausführlich, mit Zustand und Fortschritt je Laufwerk. Ankreuzen und **Pflegen** macht je Laufwerk das Richtige. Verschiedene Platten laufen gleichzeitig, Laufwerke auf derselben Platte nacheinander. Eingesteckte Laufwerke erscheinen sofort, auch während eines Laufs, und lassen sich gleich dazustarten |
+| **Mehrere Laufwerke** | Liste kompakt, normal oder ausführlich, mit Zustand, Belegung, Gesundheitspunkt und Fortschritt je Laufwerk. Ohne Auswahl analysiert ein Klick alle Laufwerke, ankreuzen und **Ausgewählte pflegen** macht je Laufwerk das Richtige. Die Kopfzeile zeigt Laufwerke mit Gesundheitswarnung und den nächsten geplanten Lauf. Verschiedene Platten laufen gleichzeitig, Laufwerke auf derselben Platte nacheinander. Eingesteckte Laufwerke erscheinen sofort, auch während eines Laufs, und lassen sich gleich dazustarten |
+| **Ergebnis** | Nach jedem Lauf eine kurze Leiste: Fragmentierung vorher → nachher, Dateien und Datenmenge, Dauer und Übersprungenes, mit Knopf zum Schließen |
 | **Fortschritt** | Prozent, Laufzeit, Tempo, geschätzte Restzeit und „fertig gegen“, je Laufwerk und gesamt, auch in der Karte am Infobereich. Pause und Stopp jederzeit, „Danach“ wählbar (Programm beenden, Energie sparen, Ruhezustand, Herunterfahren). Endet ein Lauf durch Herunterfahren, Neustart, Update oder Absturz, macht Gimbo beim nächsten Start weiter |
 | **Gesundheit (SMART)** | Alle Werte direkt von der Platte: bei SATA die komplette Attributtabelle (Wert, Tiefstwert, Grenze, Rohwert), bei NVMe das Health-Protokoll (Verschleiß, geschrieben, Reserve, unsichere Abschaltungen, Medienfehler …). Jeder Wert erklärt beim Darüberfahren, was er bedeutet. Bei auffälligen Werten fragt Gimbo vor dem Optimieren nach. Die Werte werden täglich gemerkt: Kommen defekte Sektoren oder Hitze dazu, warnt Gimbo einmal |
 | **Einzelne Dateien** | Dateien und Ordner ins Fenster ziehen oder im Explorer per Rechtsklick zusammenfügen (Schalter in den Einstellungen) |
@@ -50,7 +51,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows und gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
 | **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML zum Ansehen, Drucken oder Weitergeben, auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
 | **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp und „Danach“ |
-| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe (Zeitraum wählbar, auf Wunsch nach X Tagen automatisch gelöscht), Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
+| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe mit Spalten für Fragmentierung, Verschobenes, Dauer und Hinweis, Filter nach Art und Laufwerk (Zeitraum wählbar, auf Wunsch nach X Tagen automatisch gelöscht), Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
 | **Analyse** | NTFS wird direkt aus der MFT gelesen: Hunderttausende Dateien in wenigen Sekunden. FAT32 und exFAT über die Ordner. Erkennt HDD, SSD, Anschluss (NVMe, SATA, USB) und TRIM selbst. Laufwerke, auf denen Windows Fremdprogramme sperrt (z. B. Xbox-Spielelaufwerke), pflegt Gimbo über die Windows-Laufwerksoptimierung |
 
 ## Darauf ist Verlass
@@ -74,8 +75,10 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | <picture><img src="https://img.shields.io/badge/-%20-E06CF0?style=flat-square" alt="E06CF0"></picture> | MFT, das Inhaltsverzeichnis von NTFS |
 | <picture><img src="https://img.shields.io/badge/-%20-4A3F6B?style=flat-square" alt="4A3F6B"></picture> | MFT-Reserve (frei, aber für die MFT freigehalten) |
 | <picture><img src="https://img.shields.io/badge/-%20-7A8092?style=flat-square" alt="7A8092"></picture> | System, fest (Auslagerung, Ruhezustand, gesperrt) |
-| <picture><img src="https://img.shields.io/badge/-%20-3FD38A?style=flat-square" alt="3FD38A"></picture> | In diesem Lauf optimiert |
+| <picture><img src="https://img.shields.io/badge/-%20-8ADB5A?style=flat-square" alt="8ADB5A"></picture> | In diesem Lauf optimiert |
 | <picture><img src="https://img.shields.io/badge/-%20-3A3D45?style=flat-square" alt="3A3D45"></picture> | Frei |
+
+Unter *Einstellungen → Kartenfarben* gibt es eine farbenblind-freundliche Palette (Blau und Orange statt Rot und Grün).
 
 ## Screenshots
 
@@ -98,7 +101,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/berichte.png" alt="Berichte"><br><sub><b>Berichte · Gesamt, Laufwerk, Läufe</b></sub></td>
-<td width="50%"><img src="docs/screenshots/verlauf.png" alt="Verlauf"><br><sub><b>Verlauf aller Läufe</b></sub></td>
+<td width="50%"><img src="docs/screenshots/verlauf.png" alt="Verlauf"><br><sub><b>Verlauf aller Läufe · Filter nach Art und Laufwerk</b></sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/verlauf-diagramm.png" alt="Fragmentierung im Verlauf"><br><sub><b>Fragmentierung im Verlauf · Prognose</b></sub></td>

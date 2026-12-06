@@ -49,6 +49,36 @@ public static class ScheduleCheck
         }
     }
 
+    /// <summary>Nächster planmäßiger Termin nach <paramref name="now"/> (für die Anzeige „Nächster Lauf“).</summary>
+    public static DateTime NextOccurrence(AppSettings s, DateTime now)
+    {
+        var time = TimeOf(s).ToTimeSpan();
+        switch (s.ScheduleFrequency)
+        {
+            case ScheduleFrequency.Daily:
+            {
+                var d = now.Date + time;
+                return d > now ? d : d.AddDays(1);
+            }
+            case ScheduleFrequency.Monthly:
+            {
+                int day = Math.Clamp(s.ScheduleMonthDay, 1, 28);
+                var d = new DateTime(now.Year, now.Month, day) + time;
+                return d > now ? d : d.AddMonths(1);
+            }
+            default:
+            {
+                var days = s.ScheduleDays.Count > 0 ? s.ScheduleDays : [0];
+                for (int i = 0; i <= 7; i++)
+                {
+                    var d = now.Date.AddDays(i) + time;
+                    if (d > now && days.Contains((int)d.DayOfWeek)) return d;
+                }
+                return now.Date.AddDays(7) + time;
+            }
+        }
+    }
+
     /// <summary>
     /// Ist ein Zeitplan-Lauf jetzt fällig? Ja, wenn seit dem letzten planmäßigen Termin noch keiner lief. Ein verpasster Termin
     /// (PC war aus) wird so nachgeholt, ein zu häufiger Start der Aufgabe aber nicht.

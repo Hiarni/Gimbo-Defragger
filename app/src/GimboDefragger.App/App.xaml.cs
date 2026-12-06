@@ -123,6 +123,7 @@ public partial class App
         };
 
         ThemeBrushes.Ensure();
+        Controls.Palette.ColorBlind = _settings.ColorBlindMap;
         ApplyTheme();
 
         if (helpOnly)

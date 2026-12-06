@@ -183,6 +183,9 @@ public sealed class AppSettings
     /// <summary>Aussehen der Kästchen (0 klassisch, 1 flach, 2 weich, 3 Füllstand, 4 Punkte).</summary>
     public int MapStyle { get; set; } = 1;
 
+    /// <summary>Kartenfarben farbenblind-freundlich (Blau/Orange statt Rot/Grün).</summary>
+    public bool ColorBlindMap { get; set; }
+
     /// <summary>Laufwerksliste: 0 kompakt (nur Name), 1 normal, 2 ausführlich.</summary>
     public int DriveListMode { get; set; } = 1;
 

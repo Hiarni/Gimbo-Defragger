@@ -89,4 +89,18 @@ public class ScheduleCheckTests
         Assert.False(ScheduleCheck.Matches(xml, s, @"D:\anders\Gimbo Defragger.exe"));
         Assert.False(ScheduleCheck.Matches("kaputt", s, exe));
     }
+
+    [Fact]
+    public void Next_occurrence_for_the_header()
+    {
+        var m = Monthly(5, "21:15");
+        Assert.Equal(new DateTime(2026, 12, 5, 21, 15, 0), ScheduleCheck.NextOccurrence(m, new DateTime(2026, 12, 5, 21, 0, 0)));
+        Assert.Equal(new DateTime(2027, 1, 5, 21, 15, 0), ScheduleCheck.NextOccurrence(m, new DateTime(2026, 12, 5, 21, 15, 0)));
+        var w = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Weekly, ScheduleDays = [1, 4], ScheduleTime = "03:00" };
+        // So 6.12.2026 → Mo 7.12.; Mo nach dem Termin → Do 10.12.
+        Assert.Equal(new DateTime(2026, 12, 7, 3, 0, 0), ScheduleCheck.NextOccurrence(w, new DateTime(2026, 12, 6, 20, 0, 0)));
+        Assert.Equal(new DateTime(2026, 12, 10, 3, 0, 0), ScheduleCheck.NextOccurrence(w, new DateTime(2026, 12, 7, 3, 0, 0)));
+        var d = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "03:00" };
+        Assert.Equal(new DateTime(2026, 12, 7, 3, 0, 0), ScheduleCheck.NextOccurrence(d, new DateTime(2026, 12, 6, 3, 0, 1)));
+    }
 }

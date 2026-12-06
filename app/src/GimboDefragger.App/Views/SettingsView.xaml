@@ -52,6 +52,12 @@
                         <ComboBoxItem Content="{l:T 'Punkte', 'Dots'}" />
                     </ComboBox>
                 </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Farbenblind-freundlich: Blau und Orange statt Rot und Grün, gut unterscheidbar auch bei Rot-Grün-Schwäche.', 'Colour-blind friendly: blue and orange instead of red and green, easy to tell apart with red-green deficiency.'}" Header="{l:T 'Kartenfarben', 'Map colours'}" Icon="Color24" Tone="Orange">
+                    <ComboBox Width="190" SelectedIndex="{Binding MapColorsIndex}">
+                        <ComboBoxItem Content="{l:T 'Standard', 'Standard'}" />
+                        <ComboBoxItem Content="{l:T 'Farbenblind-freundlich', 'Colour-blind friendly'}" />
+                    </ComboBox>
+                </c:SettingCard>
                 <c:SettingCard Description="{l:T 'Gilt nach einem Neustart des Programms.', 'Applies after restarting the program.'}" Header="{l:T 'Sprache', 'Language'}" Icon="LocalLanguage24" Tone="Info">
                     <StackPanel Orientation="Horizontal">
                         <ui:Button Margin="0,0,8,0" Command="{Binding RestartCommand}" Content="{l:T 'Neu starten', 'Restart'}" Icon="{ui:SymbolIcon ArrowClockwise24}" Visibility="{Binding LanguageChanged, Converter={StaticResource Vis}}" />

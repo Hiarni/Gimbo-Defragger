@@ -40,6 +40,21 @@ public static class UiConverters
     /// <summary>Sichtbar bei 0 (z. B. Hinweis „noch nichts da“ über einer leeren Liste), sonst ausgeblendet.</summary>
     public static readonly IValueConverter ZeroVisible = new Fn((v, _) => v is 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
 
+    /// <summary>Sichtbar ab 1 (z. B. eine Gruppe der Legende nur, wenn sie Einträge hat).</summary>
+    public static readonly IValueConverter NonZeroVisible = new Fn((v, _) => v is int n && n > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
+
+    /// <summary>Farbe des Gesundheitspunkts am Laufwerkssymbol (unbekannt: durchsichtig; Parameter „text“: normale Schrift).</summary>
+    public static readonly IValueConverter HealthBrush = new Fn((v, p) => v switch
+    {
+        HealthState.Good => ThemeBrushes.Ok,
+        HealthState.Warning => ThemeBrushes.Warn,
+        HealthState.Bad => ThemeBrushes.Err,
+        _ => p is "text" ? ThemeBrushes.TextPrimary : System.Windows.Media.Brushes.Transparent,
+    });
+
+    /// <summary>Wahr, wenn alle Werte gleich sind (z. B. Legendeneintrag = festgehaltene Kategorie).</summary>
+    public static readonly IMultiValueConverter Same = new MultiFn(v => v.Length >= 2 && v.Skip(1).All(x => Equals(x, v[0])));
+
     /// <summary>Sichtbar, wenn ein Text da ist.</summary>
     public static readonly IValueConverter NotEmptyVisible = new Fn((v, _) => v is string { Length: > 0 } ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
 
@@ -96,6 +111,13 @@ public static class UiConverters
         HealthState.Unknown => L.T("unbekannt", "unknown"),
         _ => value?.ToString() ?? "",
     };
+
+    private sealed class MultiFn(Func<object?[], object> convert) : IMultiValueConverter
+    {
+        public object Convert(object?[] values, Type targetType, object? parameter, CultureInfo culture) => convert(values);
+
+        public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) => [];
+    }
 
     private sealed class Fn(Func<object?, object?, object> convert) : IValueConverter
     {

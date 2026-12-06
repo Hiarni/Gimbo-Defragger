@@ -57,6 +57,21 @@ public sealed partial class DriveViewModel : ObservableObject
     [ObservableProperty] private GimboDefragger.App.Controls.UiTone _resultTone = GimboDefragger.App.Controls.UiTone.Ok;
     [ObservableProperty] private RunReport? _lastReport;
 
+    /// <summary>Ergebnis für das Banner in Kurzform: Titel fett, Zahlen als Chips. Leer: das Banner zeigt <see cref="ResultText"/>.</summary>
+    [ObservableProperty] private string _resultTitle = "";
+    [ObservableProperty] private IReadOnlyList<string> _resultParts = [];
+
+    // jeder neue Ergebnistext ersetzt die Kurzform; der Lauf setzt sie danach wieder, wenn er eine hat
+    partial void OnResultTextChanged(string value)
+    {
+        ResultTitle = "";
+        ResultParts = [];
+    }
+
+    /// <summary>Banner schließen.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ClearResult() => ResultText = "";
+
     /// <summary>Letzter bekannter Stand aus einer früheren Analyse (wird gezeigt, solange das Laufwerk nicht neu eingelesen ist).</summary>
     [ObservableProperty] private KnownDrive? _known;
 
@@ -192,11 +207,35 @@ public sealed partial class DriveViewModel : ObservableObject
         }
     }
 
+    /// <summary>Werte hinter dem farbigen Gesundheitswort in der ausführlichen Liste.</summary>
+    public string HealthLineSep => " · " + HealthLine;
+
+    /// <summary>Punkt am Laufwerkssymbol nur, wenn die Gesundheit bekannt ist.</summary>
+    public bool HasHealthDot => HealthStateValue != HealthState.Unknown;
+
+    /// <summary>Tooltip am Laufwerkssymbol: Zustand, Werte und Auffälliges.</summary>
+    public string HealthTip
+    {
+        get
+        {
+            var h = Health;
+            if (h == null) return "";
+            string tip = $"{HealthText} · {HealthLine}";
+            return h.Notes.Count > 0 ? tip + Environment.NewLine + string.Join(" ", h.Notes) : tip;
+        }
+    }
+
+    /// <summary>Beschriftung des Balkens: „58 % belegt“.</summary>
+    public string UsedText => L.T($"{Fmt.Percent(UsedFraction, 0)} belegt", $"{Fmt.Percent(UsedFraction, 0)} used");
+
     partial void OnHealthChanged(DriveHealth? value)
     {
         OnPropertyChanged(nameof(HealthStateValue));
         OnPropertyChanged(nameof(HealthText));
         OnPropertyChanged(nameof(HealthLine));
+        OnPropertyChanged(nameof(HealthLineSep));
+        OnPropertyChanged(nameof(HasHealthDot));
+        OnPropertyChanged(nameof(HealthTip));
     }
 
     /// <summary>Für die Automatik wirksame Einstellungen dieses Laufwerks: Laufwerksregel und schonender Modus beim Optimieren.</summary>
@@ -209,6 +248,7 @@ public sealed partial class DriveViewModel : ObservableObject
         OnPropertyChanged(nameof(FragUnknown));
         OnPropertyChanged(nameof(SpaceText));
         OnPropertyChanged(nameof(UsedFraction));
+        OnPropertyChanged(nameof(UsedText));
         OnPropertyChanged(nameof(Fragmentation));
         OnPropertyChanged(nameof(ModelLine));
     }
@@ -621,6 +661,10 @@ public sealed partial class DriveViewModel : ObservableObject
                 }
             }
             ResultTone = report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Ok;
+            var chips = report.SummaryParts;
+            if (report.Notes.LastOrDefault() is { } lastNote && ResultText.EndsWith(" · " + lastNote, StringComparison.Ordinal)) chips.Add(lastNote);
+            ResultTitle = report.SummaryTitle;
+            ResultParts = chips;
             EndRun(report.Cancelled ? DriveState.Idle : DriveState.Done, wrote: !report.DryRun);
             RunHistory.Add(new HistoryEntry
             {
@@ -998,5 +1042,6 @@ public sealed partial class DriveViewModel : ObservableObject
         OnPropertyChanged(nameof(LongDetail));
         OnPropertyChanged(nameof(SpaceText));
         OnPropertyChanged(nameof(UsedFraction));
+        OnPropertyChanged(nameof(UsedText));
     }
 }

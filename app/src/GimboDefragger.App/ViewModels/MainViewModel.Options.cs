@@ -27,6 +27,38 @@ public sealed record HistoryRow(HistoryEntry Entry)
         JobKind.Check => L.T("Laufwerk prüfen", "Drive check"),
         _ => L.T("Analyse", "Analysis"),
     };
+    /// <summary>Spalte „Fragmentierung“: vorher → nachher (leer bei TRIM, Prüfen, Fehlern und ohne Messung).</summary>
+    public string FragBefore => ShowsFrag ? Fmt.Percent(Entry.FragmentationBefore) + " →" : "";
+
+    public string FragAfter => ShowsFrag ? Fmt.Percent(Entry.FragmentationAfter) : "–";
+
+    /// <summary>Nachher-Wert grün, wenn gut (unter 2 %), sonst gelb; ohne Messung neutral.</summary>
+    public UiTone FragTone => !ShowsFrag ? UiTone.Neutral : Entry.FragmentationAfter < 0.02 ? UiTone.Ok : UiTone.Warn;
+
+    private bool ShowsFrag => Entry.Job is not (JobKind.Retrim or JobKind.Check) && !Entry.Failed && Entry.FragMeasured;
+
+    /// <summary>Spalte „Verschoben“: „1 639 · 57,7 GB“.</summary>
+    public string Moved => Entry.FilesMoved > 0 ? $"{Fmt.Number(Entry.FilesMoved)} · {Fmt.Bytes(Entry.BytesMoved)}" : "–";
+
+    public string DurationText => Entry.Duration > TimeSpan.Zero ? Fmt.Duration(Entry.Duration) : "–";
+
+    /// <summary>Spalte „Hinweis“: automatisch gestartet, Prüfergebnis, Bemerkungen des Laufs.</summary>
+    public string Note
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Entry.Automatic) parts.Add(L.T("automatisch", "automatic"));
+            if (Entry.Job == JobKind.Check && !Entry.Failed && !Entry.Cancelled && (Entry.Text.Length == 0 || IsPhrase(Entry.Text, NoProblems)))
+                parts.Add(L.T(NoProblems.De, NoProblems.En));
+            else if (Entry.Text.Length > 0) parts.Add(Localize(Entry.Text));
+            return string.Join(" · ", parts);
+        }
+    }
+
+    /// <summary>Gehört zum Filter „Probleme“: Fehler oder gestoppt.</summary>
+    public bool IsProblem => Entry.Failed || Entry.Cancelled;
+
     public string Outcome => Entry.Failed ? L.T("Fehler", "Error") : Entry.Cancelled ? L.T("gestoppt", "stopped") : Entry.DryRun ? L.T("Probelauf", "dry run") : L.T("fertig", "done");
     public UiTone Tone => Entry.Failed ? UiTone.Error : Entry.Cancelled ? UiTone.Warn : Entry.DryRun ? UiTone.Purple : UiTone.Ok;
     public string Detail
@@ -912,17 +944,63 @@ public sealed partial class MainViewModel
     /// <summary>Neuester Lauf unabhängig vom gewählten Zeitraum des Verlaufs (für den Infobereich).</summary>
     public HistoryRow? LastRun { get; private set; }
 
+    /// <summary>Schnellfilter im Verlauf: 0 alle, 1 nur automatische Läufe, 2 nur Probleme (Fehler, gestoppt).</summary>
+    [ObservableProperty] private int _historyKindIndex;
+
+    partial void OnHistoryKindIndexChanged(int value) => LoadHistory();
+
+    /// <summary>Laufwerksfilter im Verlauf: Eintrag 0 „Alle Laufwerke“, danach jeder Laufwerksbuchstabe aus dem Verlauf.</summary>
+    public ObservableCollection<string> HistoryDriveOptions { get; } = new();
+
+    [ObservableProperty] private int _historyDriveIndex;
+
+    partial void OnHistoryDriveIndexChanged(int value)
+    {
+        if (!_loadingHistory) LoadHistory();
+    }
+
+    private bool _loadingHistory;
+
     public void LoadHistory()
     {
         RunHistory.Prune();
         var all = RunHistory.Load();
         int days = HistoryRanges[Math.Clamp(HistoryRangeIndex, 0, HistoryRanges.Length - 1)];
         var since = days > 0 ? DateTime.Now.AddDays(-days) : DateTime.MinValue;
+        // Laufwerksauswahl neu aufbauen, die gewählte behalten (gibt es sie nicht mehr: alle)
+        string? drive = HistoryDriveIndex > 0 && HistoryDriveIndex < HistoryDriveOptions.Count ? HistoryDriveOptions[HistoryDriveIndex] : null;
+        _loadingHistory = true;
+        try
+        {
+            var letters = all.Select(e => e.Drive).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            HistoryDriveOptions.Clear();
+            HistoryDriveOptions.Add(L.T("Alle Laufwerke", "All drives"));
+            foreach (var l in letters) HistoryDriveOptions.Add(l);
+            int idx = drive == null ? 0 : HistoryDriveOptions.IndexOf(drive);
+            HistoryDriveIndex = idx < 0 ? 0 : idx;
+            // ComboBox setzt beim Leeren der Liste die Auswahl auf -1: Bindung neu melden
+            OnPropertyChanged(nameof(HistoryDriveIndex));
+            if (idx < 0) drive = null;
+        }
+        finally
+        {
+            _loadingHistory = false;
+        }
         History.Clear();
         // ohne Obergrenze: der Verlauf hat höchstens 500 Einträge und die Liste virtualisiert, so fehlt nichts stillschweigend
-        foreach (var e in all.Where(e => e.Time >= since)) History.Add(new HistoryRow(e));
+        foreach (var e in all.Where(e => e.Time >= since))
+        {
+            if (drive != null && !string.Equals(e.Drive, drive, StringComparison.OrdinalIgnoreCase)) continue;
+            var row = new HistoryRow(e);
+            if (HistoryKindIndex == 1 && !e.Automatic) continue;
+            if (HistoryKindIndex == 2 && !row.IsProblem) continue;
+            History.Add(row);
+        }
         LastRun = all.Count > 0 ? new HistoryRow(all[0]) : null;
-        HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet") : L.T("Keine Läufe in diesem Zeitraum", "No runs in this period");
+        bool filtered = drive != null || HistoryKindIndex != 0;
+        HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet")
+            : filtered ? L.T("Keine passenden Läufe", "No matching runs")
+            : L.T("Keine Läufe in diesem Zeitraum", "No runs in this period");
     }
 
     [RelayCommand]

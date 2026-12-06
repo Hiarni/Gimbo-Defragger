@@ -35,11 +35,12 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 | Area | What it does |
 |---|---|
-| **Block map** | The whole drive as coloured blocks: files, fragmented, folders, large files, boot files, MFT, MFT reserve, system, free. During a run the areas being moved light up and moved data turns green. Hovering a block shows its position, shares and the files in it, a click offers them: show in Explorer, defragment, move the folder to the front, never move. Style selectable (flat, soft, fill level, dots, classic) |
+| **Block map** | The whole drive as coloured blocks: files, fragmented, folders, large files, boot files, MFT, MFT reserve, system, free. During a run the areas being moved light up and moved data turns green. Hovering a block shows its position, shares and the files in it, a click offers them: show in Explorer, defragment, move the folder to the front, never move. The legend is grouped into files, system and free space: pointing at an entry highlights that kind in the map, a click keeps it. Style selectable (flat, soft, fill level, dots, classic), colours optionally colour-blind friendly |
 | **Optimize (HDD)** | Joins split files, moves Windows boot files and folders to the fastest zone at the front, moves large files that have not changed for a long time to the end and closes gaps until free space is in one piece |
 | **More actions** | Defragment only · Consolidate free space · **Boot optimization** (Windows rebuilds the boot layout, boot files move to the front in load order) · **Optimize the MFT** (join the Master File Table) · **Check drive** (file system with `chkdsk /scan`, optionally once before the first optimization) · **Rules for this drive** (own settings and exclusions) |
 | **SSD** | TRIM through the Windows drive optimizer. Only heavily split files get defragmented (limit adjustable), sparing the SSD |
-| **Several drives** | Compact, normal or detailed list with status and progress per drive. Tick and **Maintain** does the right thing per drive. Different disks run at the same time, drives on the same disk one after another. Plugged-in drives appear at once, even during a run, and can be started right away |
+| **Several drives** | Compact, normal or detailed list with status, used space, health dot and progress per drive. Without a selection one click analyses all drives, tick and **Maintain selected** does the right thing per drive. The header shows drives with health warnings and the next scheduled run. Different disks run at the same time, drives on the same disk one after another. Plugged-in drives appear at once, even during a run, and can be started right away |
+| **Result** | After every run a short bar: fragmentation before → after, files and amount of data, duration and skipped items, with a button to close it |
 | **Progress** | Percent, running time, speed, estimated time left and "done around", per drive and overall, also in the notification area card. Pause and stop at any time, "afterwards" selectable (exit, sleep, hibernate, shut down). If a run ends because of shutdown, restart, an update or a crash, Gimbo continues it at the next start |
 | **Health (SMART)** | All values straight from the drive: the full attribute table for SATA (value, worst, threshold, raw), the health log for NVMe (wear, data written, spare, unsafe shutdowns, media errors …). Every value explains its meaning on hover. With bad values Gimbo asks before optimizing. The values are recorded daily: if bad sectors or heat appear, Gimbo warns once |
 | **Single files** | Drop files and folders onto the window or defragment them by right-clicking in Explorer (switch in the settings) |
@@ -49,7 +50,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Other defragmenters** | Windows' scheduled drive optimization and tasks or services of other defragmenters can be turned off so several programs do not work against each other |
 | **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML to view, print or share, saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
 | **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on click, double-click opens the window, menu with pause, stop and "afterwards" |
-| **More** | Windows notifications with the result, history of all runs (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
+| **More** | Windows notifications with the result, history of all runs with columns for fragmentation, moved data, duration and note, filters by kind and drive (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
 | **Analysis** | NTFS is read directly from the MFT: hundreds of thousands of files in a few seconds. FAT32 and exFAT through the folders. Detects HDD, SSD, connection (NVMe, SATA, USB) and TRIM by itself. Drives on which Windows blocks third-party tools (e.g. Xbox game drives) are maintained through the Windows drive optimizer |
 
 ## What you can rely on
@@ -73,8 +74,10 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | <picture><img src="https://img.shields.io/badge/-%20-E06CF0?style=flat-square" alt="E06CF0"></picture> | MFT, the NTFS index |
 | <picture><img src="https://img.shields.io/badge/-%20-4A3F6B?style=flat-square" alt="4A3F6B"></picture> | MFT reserve (free, but kept for the MFT) |
 | <picture><img src="https://img.shields.io/badge/-%20-7A8092?style=flat-square" alt="7A8092"></picture> | System, fixed (page file, hibernation, locked) |
-| <picture><img src="https://img.shields.io/badge/-%20-3FD38A?style=flat-square" alt="3FD38A"></picture> | Optimized during this run |
+| <picture><img src="https://img.shields.io/badge/-%20-8ADB5A?style=flat-square" alt="8ADB5A"></picture> | Optimized during this run |
 | <picture><img src="https://img.shields.io/badge/-%20-3A3D45?style=flat-square" alt="3A3D45"></picture> | Free |
+
+*Settings → Map colours* offers a colour-blind friendly palette (blue and orange instead of red and green).
 
 ## Screenshots
 
@@ -97,7 +100,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/en/berichte.png" alt="Reports"><br><sub><b>Reports · overall, drive, runs</b></sub></td>
-<td width="50%"><img src="docs/screenshots/en/verlauf.png" alt="History"><br><sub><b>History of all runs</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/verlauf.png" alt="History"><br><sub><b>History of all runs · filters by kind and drive</b></sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/en/verlauf-diagramm.png" alt="Fragmentation over time"><br><sub><b>Fragmentation over time · forecast</b></sub></td>
