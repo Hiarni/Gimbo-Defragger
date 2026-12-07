@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.1.1
+
+- New “Original size” button under *Settings → General → Startup and window*: puts the window back to 1320 × 860, centred on the screen it is on, also from the maximized state
+
 ## 2.1.0
 
 - Settings tidied up: five tabs (General, Optimize, Safety, Advanced, About), Gimbo remembers the last one you opened

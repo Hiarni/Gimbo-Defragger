@@ -15,6 +15,7 @@ public partial class MainWindow
         DataContext = vm;
         Vm = vm;
         vm.NavigateRequested += ShowPage;
+        vm.ResetWindowRequested += ResetPlacement;
         IsVisibleChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         StateChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         // Start im Infobereich: das Fenster erscheint nie, die Ereignisse oben kämen nicht (sonst rechnete der Takt wie bei offenem Fenster)
@@ -103,15 +104,7 @@ public partial class MainWindow
     private void FitToWorkArea(bool place)
     {
         if (App.ScreenshotFolder != null) return; // Screenshots liegen absichtlich außerhalb des Bildschirms
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero || PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return;
-        Rect wa = SystemParameters.WorkArea;
-        if (Services.TrayNative.WorkAreaOf(hwnd) is { } px)
-        {
-            var m = target.TransformFromDevice;
-            wa = new Rect(m.Transform(new Point(px.Left, px.Top)), m.Transform(new Point(px.Right, px.Bottom)));
-        }
-        if (wa.Width < 200 || wa.Height < 200) return;
+        if (WorkArea() is not { } wa) return;
         MinWidth = Math.Min(BaseMinWidth, wa.Width);
         MinHeight = Math.Min(BaseMinHeight, wa.Height);
         if (!place) return;
@@ -127,6 +120,36 @@ public partial class MainWindow
         }
         Left = Math.Max(wa.Left, Math.Min(Left, wa.Right - Width));
         Top = Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height));
+    }
+
+    /// <summary>Arbeitsbereich (ohne Taskleiste) des Bildschirms, auf dem das Fenster liegt, in WPF-Einheiten.</summary>
+    private Rect? WorkArea()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return null;
+        Rect wa = SystemParameters.WorkArea;
+        if (Services.TrayNative.WorkAreaOf(hwnd) is { } px)
+        {
+            var m = target.TransformFromDevice;
+            wa = new Rect(m.Transform(new Point(px.Left, px.Top)), m.Transform(new Point(px.Right, px.Bottom)));
+        }
+        return wa.Width < 200 || wa.Height < 200 ? null : wa;
+    }
+
+    /// <summary>
+    /// „Ursprüngliche Größe“: nicht mehr maximiert, Größe wie beim ersten Start (auf kleinen Bildschirmen höchstens der
+    /// Arbeitsbereich) und mittig auf dem Bildschirm, auf dem das Fenster gerade liegt. Gespeichert wird wie sonst beim Schließen.
+    /// </summary>
+    public void ResetPlacement()
+    {
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        var wa = WorkArea() ?? SystemParameters.WorkArea;
+        Width = Math.Max(MinWidth, Math.Min(Core.Settings.AppSettings.DefaultWindowWidth, wa.Width));
+        Height = Math.Max(MinHeight, Math.Min(Core.Settings.AppSettings.DefaultWindowHeight, wa.Height));
+        Left = wa.Left + (wa.Width - Width) / 2;
+        Top = wa.Top + (wa.Height - Height) / 2;
+        SavePlacement();
+        Vm.Settings.Save();
     }
 
     private void RestorePlacement()

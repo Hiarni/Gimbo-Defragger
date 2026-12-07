@@ -2101,6 +2101,12 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void Navigate(string page) => NavigateRequested?.Invoke(page);
 
+    /// <summary>Fenster auf die ursprüngliche Größe und mittig auf seinen Bildschirm zurücksetzen (erledigt das Fenster).</summary>
+    public event Action? ResetWindowRequested;
+
+    [RelayCommand]
+    private void ResetWindow() => ResetWindowRequested?.Invoke();
+
     // ================= Akku, PC-Nutzung, Leerlauf =================
 
     [StructLayout(LayoutKind.Sequential)]

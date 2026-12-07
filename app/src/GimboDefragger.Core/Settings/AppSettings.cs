@@ -284,8 +284,11 @@ public sealed class AppSettings
 
     public double WindowLeft { get; set; } = double.NaN;
     public double WindowTop { get; set; } = double.NaN;
-    public double WindowWidth { get; set; } = 1320;
-    public double WindowHeight { get; set; } = 860;
+    /// <summary>Ursprüngliche Fenstergröße (erster Start, „Ursprüngliche Größe“ in den Einstellungen).</summary>
+    public const double DefaultWindowWidth = 1320, DefaultWindowHeight = 860;
+
+    public double WindowWidth { get; set; } = DefaultWindowWidth;
+    public double WindowHeight { get; set; } = DefaultWindowHeight;
     public bool WindowMaximized { get; set; }
 
     /// <summary>

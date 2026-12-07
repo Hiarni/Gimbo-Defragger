@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.1.1
+
+- Neuer Knopf „Ursprüngliche Größe“ unter *Einstellungen → Allgemein → Start und Fenster*: setzt das Fenster wieder auf 1320 × 860 und mittig auf den Bildschirm, auf dem es gerade liegt, auch aus dem maximierten Zustand
+
 ## 2.1.0
 
 - Einstellungen aufgeräumt: fünf Reiter (Allgemein, Optimieren, Sicherheit, Erweitert, Über), Gimbo merkt sich den zuletzt geöffneten
