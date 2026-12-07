@@ -28,23 +28,26 @@
         <ScrollViewer Grid.Row="2" Margin="24,0,12,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,12,0">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Optimieren auf diesem Laufwerk', 'Optimizing on this drive'}" />
-                <c:SettingCard x:Name="BootCard" Header="{l:T 'Startdateien und Ordner nach vorn', 'Boot files and folders to the front'}" Icon="ArrowUp24" Tone="Ok">
-                    <ComboBox x:Name="BootBox" Width="210" />
-                </c:SettingCard>
-                <c:SettingCard x:Name="LargeCard" Header="{l:T 'Große, selten genutzte Dateien nach hinten', 'Large, rarely used files to the end'}" Icon="ArrowDown24" Tone="Ok">
-                    <ComboBox x:Name="LargeBox" Width="210" />
-                </c:SettingCard>
-                <c:SettingCard x:Name="GapsCard" Header="{l:T 'Lücken schließen', 'Close gaps'}" Icon="ArrowMinimizeVertical24" Tone="Ok">
-                    <ComboBox x:Name="GapsBox" Width="210" />
-                </c:SettingCard>
-                <c:SettingCard
-                    Description="{l:T 'Ein Pfad oder Muster je Zeile, zusätzlich zu den allgemeinen Ausschlüssen. Diese Dateien werden auf diesem Laufwerk nie verschoben.', 'One path or pattern per line, in addition to the general exclusions. These files are never moved on this drive.'}"
-                    Header="{l:T 'Nur hier ausschließen', 'Exclude only here'}"
-                    Icon="Prohibited24"
-                    Tone="Neutral"
-                    Wide="True">
-                    <TextBox x:Name="ExclusionsBox" MinHeight="90" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" />
-                </c:SettingCard>
+                <!--  ein Gruppenkasten wie in den Einstellungen: Zeilen mit Trennlinie, graue Symbole  -->
+                <c:SettingGroup>
+                    <c:SettingCard x:Name="BootCard" Header="{l:T 'Startdateien und Ordner nach vorn', 'Boot files and folders to the front'}" Icon="ArrowUp24" Tone="Ok">
+                        <ComboBox x:Name="BootBox" Width="210" />
+                    </c:SettingCard>
+                    <c:SettingCard x:Name="LargeCard" Header="{l:T 'Große, selten genutzte Dateien nach hinten', 'Large, rarely used files to the end'}" Icon="ArrowDown24" Tone="Ok">
+                        <ComboBox x:Name="LargeBox" Width="210" />
+                    </c:SettingCard>
+                    <c:SettingCard x:Name="GapsCard" Header="{l:T 'Lücken schließen', 'Close gaps'}" Icon="ArrowMinimizeVertical24" Tone="Ok">
+                        <ComboBox x:Name="GapsBox" Width="210" />
+                    </c:SettingCard>
+                    <c:SettingCard
+                        Description="{l:T 'Ein Pfad oder Muster je Zeile, zusätzlich zu den allgemeinen Ausschlüssen. Diese Dateien werden auf diesem Laufwerk nie verschoben.', 'One path or pattern per line, in addition to the general exclusions. These files are never moved on this drive.'}"
+                        Header="{l:T 'Nur hier ausschließen', 'Exclude only here'}"
+                        Icon="Prohibited24"
+                        Tone="Neutral"
+                        Wide="True">
+                        <TextBox x:Name="ExclusionsBox" MinHeight="90" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" />
+                    </c:SettingCard>
+                </c:SettingGroup>
                 <TextBlock x:Name="Note" Margin="2,10,0,0" Style="{StaticResource Muted}" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>

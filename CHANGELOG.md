@@ -12,7 +12,9 @@
 
 </div>
 
-## 2.1.2
+## 2.1.3
+
+- Der Dialog „Regeln für dieses Laufwerk“ im selben ruhigen Stil wie die Einstellungen: ein Kasten mit Trennlinien und grauen Symbolen
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>

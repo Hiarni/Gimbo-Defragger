@@ -1055,6 +1055,23 @@ public partial class App
             ApplyTheme();
             await Task.Delay(900);
             Save(win, Path.Combine(folder, "start-hell.png"));
+            // helle Kontrollbilder (nicht für die README): Einstellungen und Regeln-Dialog
+            win.ShowPage("settings");
+            win.SettingsPage.ShowTab(0);
+            await Task.Delay(600);
+            Save(win, Path.Combine(folder, "einstellungen-hell.png"));
+            var rwLight = new Views.DriveRulesWindow(_settings, vm.Drives.First(d => d.Letter == "D:"))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -32000,
+                Top = -32000,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+            };
+            rwLight.Show();
+            await Task.Delay(700);
+            Save(rwLight, Path.Combine(folder, "regeln-hell.png"));
+            rwLight.Close();
         }
         catch (Exception ex)
         {

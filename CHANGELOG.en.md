@@ -12,7 +12,9 @@
 
 </div>
 
-## 2.1.2
+## 2.1.3
+
+- The “Rules for this drive” dialog in the same calm style as the settings: one box with dividers and grey icons
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
