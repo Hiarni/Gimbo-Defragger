@@ -48,13 +48,23 @@ public sealed record HistoryRow(HistoryEntry Entry)
         get
         {
             var parts = new List<string>();
-            if (Entry.Automatic) parts.Add(L.T("automatisch", "automatic"));
+            if (Entry.Automatic) parts.Add(TriggerName(Entry.Trigger));
+            if (!string.IsNullOrEmpty(Entry.Reason)) parts.Add(Entry.Reason);
             if (Entry.Job == JobKind.Check && !Entry.Failed && !Entry.Cancelled && (Entry.Text.Length == 0 || IsPhrase(Entry.Text, NoProblems)))
                 parts.Add(L.T(NoProblems.De, NoProblems.En));
             else if (Entry.Text.Length > 0) parts.Add(Localize(Entry.Text));
             return string.Join(" · ", parts);
         }
     }
+
+    /// <summary>„Zeitplan“, „Leerlauf“ oder (ältere Einträge, Fortsetzen) „automatisch“.</summary>
+    public static string TriggerName(string? trigger) => trigger switch
+    {
+        "schedule" => L.T("Zeitplan", "schedule"),
+        "idle" => L.T("Leerlauf", "idle"),
+        "manual" or "tray" => L.T("von Hand", "by hand"),
+        _ => L.T("automatisch", "automatic"),
+    };
 
     /// <summary>Gehört zum Filter „Probleme“: Fehler oder gestoppt.</summary>
     public bool IsProblem => Entry.Failed || Entry.Cancelled;
@@ -77,7 +87,8 @@ public sealed record HistoryRow(HistoryEntry Entry)
                 parts.Add($"{files}, {Fmt.Bytes(Entry.BytesMoved)}");
             }
             if (Entry.Duration > TimeSpan.Zero) parts.Add(Fmt.Duration(Entry.Duration));
-            if (Entry.Automatic) parts.Add(L.T("automatisch", "automatic"));
+            if (Entry.Automatic) parts.Add(TriggerName(Entry.Trigger));
+            if (!string.IsNullOrEmpty(Entry.Reason)) parts.Add(Entry.Reason);
             if (Entry.Job == JobKind.Check && !Entry.Failed && !Entry.Cancelled && (Entry.Text.Length == 0 || IsPhrase(Entry.Text, NoProblems)))
                 parts.Add(L.T(NoProblems.De, NoProblems.En));
             else if (Entry.Text.Length > 0) parts.Add(Localize(Entry.Text));
@@ -816,7 +827,22 @@ public sealed partial class MainViewModel
 
     public string LastAutoRunText => Settings.LastAutoRun == default
         ? L.T("noch nie", "never")
-        : Settings.LastAutoRun.ToString(L.German ? "dd.MM.yyyy HH:mm" : "MMM dd, yyyy HH:mm", L.Culture);
+        : Settings.LastAutoRun.ToString(L.German ? "dd.MM.yyyy HH:mm" : "MMM dd, yyyy HH:mm", L.Culture)
+          + (string.IsNullOrEmpty(Settings.LastAutoTrigger) ? "" : " · " + HistoryRow.TriggerName(Settings.LastAutoTrigger));
+
+    /// <summary>Pflege im Leerlauf höchstens: 0 täglich, 1 wöchentlich, 2 monatlich.</summary>
+    public int IdleFrequencyIndex
+    {
+        get => (int)Settings.IdleFrequency;
+        set
+        {
+            var v = (IdleFrequency)Math.Clamp(value, 0, 2);
+            if (Settings.IdleFrequency == v) return;
+            Settings.IdleFrequency = v;
+            Settings.Save();
+            OnPropertyChanged();
+        }
+    }
 
     // Eintragen in die Aufgabenplanung: nacheinander, nur der neueste Stand wird eingetragen und angezeigt
     private int _scheduleSeq;

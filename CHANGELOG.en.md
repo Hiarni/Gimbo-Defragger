@@ -12,6 +12,26 @@
 
 </div>
 
+## 2.0.2
+
+- Idle maintenance optionally at most once a day, a week or a month, counted from the last automatic run
+- The history shows whether an automatic run came from the schedule or from idle maintenance, as does “Last automatic run” under Schedule
+- If automation optimizes an HDD below the set fragmentation because its free space is heavily scattered, the history and the result name that reason
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | Idle maintenance ran every day right after midnight even when the schedule was set to monthly; the description did not say that it runs in addition to the schedule |
+| <picture><img src="https://img.shields.io/badge/Automation-14B8A6?style=flat-square" alt="Automation"></picture> | The description of “Optimize HDDs from” did not mention that an HDD with heavily scattered free space is optimized too |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | The history did not show whether an automatic run came from the schedule or from idle maintenance |
+| <picture><img src="https://img.shields.io/badge/History_and_reports-64748B?style=flat-square" alt="History and reports"></picture> | An HDD with 0% fragmentation was optimized automatically without the history or the result naming the reason |
+
+</details>
+
 ## 2.0.1
 
 - The switch for the Windows drive optimizer is now only under Schedule, shows “running” or “turned off” and explains, matching Gimbo's automation, who is maintaining your drives

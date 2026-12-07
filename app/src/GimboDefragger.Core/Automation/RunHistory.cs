@@ -24,6 +24,10 @@ public sealed record HistoryEntry
     public long BytesMoved { get; init; }
     public TimeSpan Duration { get; init; }
     public string Text { get; init; } = "";
+    /// <summary>Auslöser eines automatischen Laufs: "schedule" oder "idle" (null: von Hand oder ältere Einträge).</summary>
+    public string? Trigger { get; init; }
+    /// <summary>Warum die Automatik das Laufwerk gepflegt hat, wenn es nicht die Fragmentierung war (z. B. zersplitterter freier Platz).</summary>
+    public string? Reason { get; init; }
 }
 
 /// <summary>Verlauf aller Läufe (höchstens 500 Einträge) in %APPDATA%\GimboDefragger\history.json.</summary>

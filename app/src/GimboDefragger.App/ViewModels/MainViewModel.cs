@@ -899,6 +899,13 @@ public sealed partial class MainViewModel : ObservableObject
         return AutoPlan.Choose(d.Info, act, Settings, Settings.ForDrive(d.Letter, d.Gentle(Settings, JobKind.Optimize)));
     }
 
+    /// <summary>Grund für das Optimieren, wenn die Fragmentierung unter der Grenze lag (sonst null).</summary>
+    private string? ChooseReason(DriveViewModel d, VolumeStats? s)
+    {
+        var act = s is { MovableFragmentedClusters: { } movable } ? s with { FragmentedClusters = movable } : s;
+        return AutoPlan.Reason(d.Info, act, Settings, Settings.ForDrive(d.Letter, d.Gentle(Settings, JobKind.Optimize)));
+    }
+
     private void UpdateLegend(VolumeModel model)
     {
         var totals = model.Map?.Totals() ?? new long[ClusterKinds.Count];
@@ -1357,7 +1364,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _hotPostponed = false;
         AutomaticRun = unattended;
+        _autoTrigger = unattended ? reason : null;
         Settings.LastAutoRun = DateTime.Now;
+        Settings.LastAutoTrigger = reason;
         Settings.Save();
         // auch geplante und Leerlauf-Läufe frischen die Seite Zeitplan auf
         OnPropertyChanged(nameof(LastAutoRunText));
@@ -1375,8 +1384,12 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             AutomaticRun = false;
+            _autoTrigger = null;
         }
     }
+
+    /// <summary>Auslöser des laufenden unbeaufsichtigten Laufs ("schedule"/"idle"), für Verlauf und Grund je Laufwerk.</summary>
+    private string? _autoTrigger;
 
     /// <summary>Wechseldatenträger pflegt die Automatik nur, wenn sie in der Auswahl ausdrücklich angehakt sind (nicht bei „alle“).</summary>
     private bool AutoRemovableOk(DriveViewModel d) => !d.Info.Removable || Settings.AutoDrives.Count > 0;
@@ -1431,6 +1444,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (d.Model == null && !d.Blocked && !d.IsSsd) { unread.Add(d); continue; }
             var job = ChooseJob(d, d.Stats);
             if (job == null && force) job = d.CanTrim ? JobKind.Retrim : d.IsSsd ? null : JobKind.Optimize;
+            d.RunTrigger = automatic ? _autoTrigger : null;
+            d.RunReason = automatic && !force && job == JobKind.Optimize ? ChooseReason(d, d.Stats) : null;
             if (job is { } j) jobs.Add((d, j));
             else d.ResultText = L.T("Nichts zu tun: alles in Ordnung", "Nothing to do: all fine");
         }
@@ -1569,6 +1584,8 @@ public sealed partial class MainViewModel : ObservableObject
                     else if (j.Drive.Vanished && !ShuttingDown && !_leftovers.Contains(p)) _leftovers.Add(p);
                 }
                 _batchDone++;
+                j.Drive.RunTrigger = null;
+                j.Drive.RunReason = null;
                 lock (_batchResults) _batchResults.Add((j.Drive, j.Job, report));
                 _autoJobs.Remove(j.Drive);
                 if (j.Drive == Selected) RefreshSelected();
@@ -2188,7 +2205,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void CheckIdleAutomation()
     {
         if (!Settings.IdleAutomation || Demo || !CanWork || AnyRunning) return;
-        if (Settings.LastAutoRun.Date == DateTime.Today) return;
+        if (!ScheduleCheck.IdleDue(Settings, DateTime.Now)) return;
         if (OnBattery()) return;
         if (UserPresence.IdleTime() < TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes))) return;
         if (Settings.PauseOnFullscreen && UserPresence.FullscreenApp(null) != null) return;

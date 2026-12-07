@@ -57,6 +57,12 @@ public sealed partial class DriveViewModel : ObservableObject
     [ObservableProperty] private GimboDefragger.App.Controls.UiTone _resultTone = GimboDefragger.App.Controls.UiTone.Ok;
     [ObservableProperty] private RunReport? _lastReport;
 
+    /// <summary>Auslöser des laufenden automatischen Laufs ("schedule"/"idle") für den Verlauf; setzt und leert die Automatik.</summary>
+    public string? RunTrigger { get; set; }
+
+    /// <summary>Warum die Automatik dieses Laufwerk pflegt, wenn es nicht die Fragmentierung war (für Verlauf und Ergebnis).</summary>
+    public string? RunReason { get; set; }
+
     /// <summary>Ergebnis für das Banner in Kurzform: Titel fett, Zahlen als Chips. Leer: das Banner zeigt <see cref="ResultText"/>.</summary>
     [ObservableProperty] private string _resultTitle = "";
     [ObservableProperty] private IReadOnlyList<string> _resultParts = [];
@@ -663,6 +669,8 @@ public sealed partial class DriveViewModel : ObservableObject
             ResultTone = report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Ok;
             var chips = report.SummaryParts;
             if (report.Notes.LastOrDefault() is { } lastNote && ResultText.EndsWith(" · " + lastNote, StringComparison.Ordinal)) chips.Add(lastNote);
+            // automatisch optimiert, obwohl die Fragmentierung unter der Grenze lag: warum
+            if (automatic && !string.IsNullOrEmpty(RunReason)) chips.Add(RunReason);
             ResultTitle = report.SummaryTitle;
             ResultParts = chips;
             EndRun(report.Cancelled ? DriveState.Idle : DriveState.Done, wrote: !report.DryRun);
@@ -672,7 +680,7 @@ public sealed partial class DriveViewModel : ObservableObject
                 Drive = Letter,
                 Label = Title,
                 Job = job,
-                Automatic = automatic,
+                Automatic = automatic, Trigger = automatic ? RunTrigger : null, Reason = automatic ? RunReason : null,
                 Cancelled = report.Cancelled,
                 DryRun = report.DryRun,
                 FragmentationBefore = report.FragmentationBefore,
@@ -698,7 +706,7 @@ public sealed partial class DriveViewModel : ObservableObject
             State = DriveState.Failed;
             ResultTone = GimboDefragger.App.Controls.UiTone.Error;
             ResultText = L.T($"Fehler: {ex.Message}", $"Error: {ex.Message}");
-            RunHistory.Add(new HistoryEntry { Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Failed = true, Text = ex.Message });
+            RunHistory.Add(new HistoryEntry { Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Trigger = automatic ? RunTrigger : null, Failed = true, Text = ex.Message });
             return null;
         }
         finally
@@ -754,7 +762,7 @@ public sealed partial class DriveViewModel : ObservableObject
         // TRIM ändert die Fragmentierung nicht und braucht keine Analyse: keine Werte dafür im Verlauf
         RunHistory.Add(new HistoryEntry
         {
-            Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Retrim, Automatic = automatic,
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Retrim, Automatic = automatic, Trigger = automatic ? RunTrigger : null,
             Cancelled = report.Cancelled, Failed = !ok && !report.Cancelled, Duration = sw.Elapsed, Text = ok || report.Cancelled ? "" : LastLine(output),
         });
         Progress = 0;
@@ -845,7 +853,7 @@ public sealed partial class DriveViewModel : ObservableObject
         Progress = 0;
         RunHistory.Add(new HistoryEntry
         {
-            Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Check, Automatic = automatic, Cancelled = cancelled,
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = JobKind.Check, Automatic = automatic, Trigger = automatic ? RunTrigger : null, Cancelled = cancelled,
             Failed = !result.Ok && !cancelled, Duration = sw.Elapsed,
             // „keine Probleme“ und „abgebrochen“ erzeugt der Verlauf selbst in der jeweils eingestellten Sprache
             Text = cancelled || (result.Ok && !result.Problems) ? "" : result.Summary,
@@ -914,7 +922,7 @@ public sealed partial class DriveViewModel : ObservableObject
         Progress = 0;
         RunHistory.Add(new HistoryEntry
         {
-            Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Cancelled = cancelled,
+            Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Trigger = automatic ? RunTrigger : null, Reason = automatic ? RunReason : null, Cancelled = cancelled,
             Failed = !ok && !cancelled, Duration = sw.Elapsed, FragmentationBefore = report.FragmentationBefore, FragmentationAfter = report.FragmentationAfter,
             FragMeasured = measured,
             // bei einem Fehlschlag den Grund mitspeichern

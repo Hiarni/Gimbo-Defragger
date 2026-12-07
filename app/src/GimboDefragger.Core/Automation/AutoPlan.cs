@@ -25,6 +25,18 @@ public static class AutoPlan
         return fragmented || scatteredFree ? JobKind.Optimize : null;
     }
 
+    /// <summary>
+    /// Grund für <see cref="JobKind.Optimize"/> einer HDD, wenn es nicht die Fragmentierung war: zersplitterter freier Platz
+    /// (für Verlauf und Ergebnis). null, wenn die Fragmentierung reicht oder nichts zu tun ist.
+    /// </summary>
+    public static string? Reason(VolumeInfo info, VolumeStats? stats, AppSettings s, AppSettings? effective = null)
+    {
+        if (!info.Supported || info.Media == MediaKind.Ssd || stats == null) return null;
+        if (stats.ActionableFragmentation * 100 >= s.AutoMinFragmentation) return null;
+        if (Choose(info, stats, s, effective) != JobKind.Optimize) return null;
+        return Util.L.T($"freier Platz zersplittert ({stats.FreeGaps:N0} Lücken)", $"free space scattered ({stats.FreeGaps:N0} gaps)");
+    }
+
     /// <summary>Gehört das Laufwerk zur Automatik (leere Liste = alle)?</summary>
     public static bool Includes(AppSettings s, string letter) =>
         s.AutoDrives.Count == 0 || s.AutoDrives.Any(d => d.TrimEnd('\\').Equals(letter.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));

@@ -12,6 +12,26 @@
 
 </div>
 
+## 2.0.2
+
+- Pflege im Leerlauf wahlweise höchstens einmal am Tag, pro Woche oder im Monat, gezählt ab dem letzten automatischen Lauf
+- Der Verlauf zeigt, ob ein automatischer Lauf vom Zeitplan oder vom Leerlauf kam, ebenso „Letzter automatischer Lauf“ unter Zeitplan
+- Optimiert die Automatik eine HDD unter der eingestellten Fragmentierung, weil der freie Platz stark zersplittert ist, nennen Verlauf und Ergebnis diesen Grund
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Die Pflege im Leerlauf lief jeden Tag gleich nach Mitternacht, auch wenn der Zeitplan nur monatlich pflegen sollte; die Beschreibung sagte nicht, dass sie zusätzlich zum Zeitplan läuft |
+| <picture><img src="https://img.shields.io/badge/Automatik-14B8A6?style=flat-square" alt="Automatik"></picture> | Die Beschreibung von „HDDs optimieren ab“ verschwieg, dass auch eine HDD mit stark zersplittertem freiem Platz optimiert wird |
+| <picture><img src="https://img.shields.io/badge/Verlauf_und_Berichte-64748B?style=flat-square" alt="Verlauf und Berichte"></picture> | Im Verlauf ließ sich nicht erkennen, ob ein automatischer Lauf vom Zeitplan oder vom Leerlauf kam |
+| <picture><img src="https://img.shields.io/badge/Verlauf_und_Berichte-64748B?style=flat-square" alt="Verlauf und Berichte"></picture> | Eine HDD mit 0 % Fragmentierung wurde automatisch optimiert, ohne dass Verlauf oder Ergebnis den Grund nannten |
+
+</details>
+
 ## 2.0.1
 
 - Der Schalter für die Windows-Laufwerksoptimierung steht nur noch unter Zeitplan, zeigt „läuft“ oder „abgeschaltet“ und erklärt passend zu Gimbos Automatik, wer gerade pflegt

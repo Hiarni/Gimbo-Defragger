@@ -20,6 +20,14 @@ public enum ThemeChoice
     Dark,
 }
 
+/// <summary>Wie oft die Pflege im Leerlauf höchstens läuft (gezählt ab dem letzten automatischen Lauf).</summary>
+public enum IdleFrequency
+{
+    Daily,
+    Weekly,
+    Monthly,
+}
+
 public enum ScheduleFrequency
 {
     Daily,
@@ -123,6 +131,12 @@ public sealed class AppSettings
     public bool BackgroundPriority { get; set; } = true;
 
     public DateTime LastAutoRun { get; set; }
+
+    /// <summary>Was den letzten automatischen Lauf ausgelöst hat: "schedule", "idle", "manual" oder "tray" (leer: unbekannt).</summary>
+    public string LastAutoTrigger { get; set; } = "";
+
+    /// <summary>Pflege im Leerlauf höchstens täglich, wöchentlich oder monatlich.</summary>
+    public IdleFrequency IdleFrequency { get; set; } = IdleFrequency.Daily;
 
     /// <summary>Wann der letzte Lauf über den Zeitplan begann; schützt vor zu häufigen Starts einer veralteten Aufgabe.</summary>
     public DateTime LastScheduledRun { get; set; }
@@ -456,6 +470,8 @@ public sealed class AppSettings
         if (!Enum.IsDefined(Language)) Language = UiLanguage.Auto;
         if (!Enum.IsDefined(Theme)) Theme = ThemeChoice.System;
         if (!Enum.IsDefined(ScheduleFrequency)) ScheduleFrequency = ScheduleFrequency.Weekly;
+        if (!Enum.IsDefined(IdleFrequency)) IdleFrequency = IdleFrequency.Daily;
+        LastAutoTrigger ??= "";
         if (!Enum.IsDefined(After)) After = AfterRunAction.Nothing;
 
         // "null" in der Datei (Handbearbeitung) setzt Sammlungen auf null: wieder leer anlegen

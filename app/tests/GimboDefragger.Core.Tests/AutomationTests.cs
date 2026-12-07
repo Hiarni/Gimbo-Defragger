@@ -59,6 +59,44 @@ public class AutomationTests
     }
 
     [Fact]
+    public void AutoPlan_names_the_reason_when_fragmentation_is_below_the_limit()
+    {
+        var s = new AppSettings { AutoMinFragmentation = 3 };
+        // fragmentiert genug: kein eigener Grund nötig
+        Assert.Null(AutoPlan.Reason(Info(MediaKind.Hdd), Stats(0.05), s));
+        // unter der Grenze, aber freier Platz stark zersplittert: Grund nennen
+        Assert.NotNull(AutoPlan.Reason(Info(MediaKind.Hdd), Stats(0.0, gaps: 5000, largest: 100), s));
+        // „Lücken schließen“ aus: dann wird gar nicht optimiert und es gibt keinen Grund
+        var noGaps = new AppSettings { AutoMinFragmentation = 3, HddConsolidate = false };
+        Assert.Null(AutoPlan.Choose(Info(MediaKind.Hdd), Stats(0.0, gaps: 5000, largest: 100), noGaps));
+        Assert.Null(AutoPlan.Reason(Info(MediaKind.Hdd), Stats(0.0, gaps: 5000, largest: 100), noGaps));
+        // nichts zu tun und SSD: kein Grund
+        Assert.Null(AutoPlan.Reason(Info(MediaKind.Hdd), Stats(0.01), s));
+        Assert.Null(AutoPlan.Reason(Info(MediaKind.Ssd), Stats(0.0, gaps: 5000, largest: 100), s));
+    }
+
+    [Fact]
+    public void Idle_maintenance_respects_its_frequency()
+    {
+        var last = new DateTime(2026, 12, 7, 0, 10, 0);
+        var s = new AppSettings { LastAutoRun = last };
+        // täglich: am selben Tag nicht mehr, ab Mitternacht wieder
+        Assert.False(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 7, 23, 59, 0)));
+        Assert.True(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 8, 0, 5, 0)));
+        // wöchentlich
+        s.IdleFrequency = IdleFrequency.Weekly;
+        Assert.False(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 13, 22, 0, 0)));
+        Assert.True(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 14, 0, 5, 0)));
+        // monatlich
+        s.IdleFrequency = IdleFrequency.Monthly;
+        Assert.False(ScheduleCheck.IdleDue(s, new DateTime(2027, 1, 6, 23, 0, 0)));
+        Assert.True(ScheduleCheck.IdleDue(s, new DateTime(2027, 1, 7, 0, 5, 0)));
+        // noch nie gelaufen oder Uhr zurückgestellt: fällig
+        Assert.True(ScheduleCheck.IdleDue(new AppSettings { IdleFrequency = IdleFrequency.Monthly }, last));
+        Assert.True(ScheduleCheck.IdleDue(s, last.AddDays(-3)));
+    }
+
+    [Fact]
     public void AutoPlan_drive_selection()
     {
         var s = new AppSettings();
@@ -75,12 +113,15 @@ public class AutomationTests
         RunHistory.OverridePath = file;
         try
         {
-            RunHistory.Add(new HistoryEntry { Drive = "D:", Job = JobKind.Optimize, FragmentationBefore = 0.2, Time = DateTime.Now });
+            RunHistory.Add(new HistoryEntry { Drive = "D:", Job = JobKind.Optimize, FragmentationBefore = 0.2, Time = DateTime.Now, Automatic = true, Trigger = "idle", Reason = "x" });
             RunHistory.Add(new HistoryEntry { Drive = "C:", Job = JobKind.Retrim, Time = DateTime.Now });
             var list = RunHistory.Load();
             Assert.Equal(2, list.Count);
             Assert.Equal("C:", list[0].Drive);
             Assert.Equal(JobKind.Optimize, list[1].Job);
+            Assert.Equal("idle", list[1].Trigger);
+            Assert.Equal("x", list[1].Reason);
+            Assert.Null(list[0].Trigger);
         }
         finally
         {

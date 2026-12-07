@@ -49,6 +49,23 @@ public static class ScheduleCheck
         }
     }
 
+    /// <summary>
+    /// Darf die Pflege im Leerlauf heute laufen? Gezählt ab dem letzten automatischen Lauf (auch nach Zeitplan):
+    /// täglich = anderer Kalendertag, wöchentlich = 7 Tage später, monatlich = einen Kalendermonat später.
+    /// Eine zurückgestellte Uhr (letzter Lauf in der Zukunft) blockiert nicht.
+    /// </summary>
+    public static bool IdleDue(AppSettings s, DateTime now)
+    {
+        var last = s.LastAutoRun;
+        if (last == default || last > now) return true;
+        return s.IdleFrequency switch
+        {
+            IdleFrequency.Weekly => now.Date >= last.Date.AddDays(7),
+            IdleFrequency.Monthly => now.Date >= last.Date.AddMonths(1),
+            _ => now.Date > last.Date,
+        };
+    }
+
     /// <summary>Nächster planmäßiger Termin nach <paramref name="now"/> (für die Anzeige „Nächster Lauf“).</summary>
     public static DateTime NextOccurrence(AppSettings s, DateTime now)
     {

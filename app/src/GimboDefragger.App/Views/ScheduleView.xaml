@@ -36,7 +36,7 @@
             <!--  Linke Spalte: wann gepflegt wird  -->
             <StackPanel Grid.Row="1" Grid.Column="0">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Zeitplan', 'Schedule'}" />
-                <c:SettingCard Description="{l:T 'Gimbo pflegt zur gewählten Zeit die Laufwerke unten: HDDs optimieren, SSDs per TRIM. Läuft über die Windows-Aufgabenplanung, auch wenn Gimbo geschlossen ist. War der PC aus, wird der Termin beim nächsten Start nachgeholt; im Akkubetrieb startet nichts.', 'At the chosen time Gimbo maintains the drives below: optimizing HDDs, TRIM for SSDs. Runs through Windows Task Scheduler, even when Gimbo is closed. If the PC was off, the run is made up at the next start; nothing starts on battery.'}" Header="{l:T 'Nach Zeitplan pflegen', 'Maintain on schedule'}" Icon="CalendarClock24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Gimbo pflegt zur gewählten Zeit die ausgewählten Laufwerke: HDDs optimieren, SSDs per TRIM. Läuft über die Windows-Aufgabenplanung, auch wenn Gimbo geschlossen ist. War der PC aus, wird der Termin beim nächsten Start nachgeholt; im Akkubetrieb startet nichts.', 'At the chosen time Gimbo maintains the selected drives: optimizing HDDs, TRIM for SSDs. Runs through Windows Task Scheduler, even when Gimbo is closed. If the PC was off, the run is made up at the next start; nothing starts on battery.'}" Header="{l:T 'Nach Zeitplan pflegen', 'Maintain on schedule'}" Icon="CalendarClock24" Tone="Accent">
                     <ui:ToggleSwitch IsChecked="{Binding ScheduleEnabled}" />
                 </c:SettingCard>
                 <c:SettingCard Header="{l:T 'Wie oft', 'How often'}" Icon="ArrowRepeatAll24" IsEnabled="{Binding ScheduleEnabled}" Tone="Info">
@@ -74,8 +74,15 @@
                 <c:UiInfoBar Margin="0,2,0,4" Symbol="Warning24" Text="{Binding MaintenanceGapText}" Tone="Warn" />
 
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Im Leerlauf', 'When idle'}" />
-                <c:SettingCard Description="{l:T 'Wird der PC eine Weile nicht benutzt, pflegt Gimbo die Laufwerke unten. Höchstens einmal am Tag, nur am Netzteil und nicht während Spielen oder Filmen im Vollbild. Gimbo muss dafür laufen, etwa im Infobereich.', 'When the PC has not been used for a while, Gimbo maintains the drives below. At most once a day, only on mains power and not while games or videos run full screen. Gimbo has to be running for this, for example in the notification area.'}" Header="{l:T 'Automatisch pflegen, wenn der PC nicht benutzt wird', 'Maintain automatically when the PC is not in use'}" Icon="Sleep24" Tone="Purple">
+                <c:SettingCard Description="{l:T 'Zusätzlich zum Zeitplan: Ist der PC eine Weile unbenutzt, pflegt Gimbo die ausgewählten Laufwerke, höchstens so oft wie darunter eingestellt. Nur am Netzteil und nicht während Spielen oder Filmen im Vollbild. Gimbo muss dafür laufen, etwa im Infobereich.', 'In addition to the schedule: when the PC has not been used for a while, Gimbo maintains the selected drives, at most as often as set below. Only on mains power and not while games or videos run full screen. Gimbo has to be running for this, for example in the notification area.'}" Header="{l:T 'Automatisch pflegen, wenn der PC nicht benutzt wird', 'Maintain automatically when the PC is not in use'}" Icon="Sleep24" Tone="Purple">
                     <ui:ToggleSwitch IsChecked="{Binding IdleAutomation}" />
+                </c:SettingCard>
+                <c:SettingCard Description="{l:T 'Gezählt ab dem letzten automatischen Lauf, auch einem nach Zeitplan.', 'Counted from the last automatic run, including one on schedule.'}" Header="{l:T 'Im Leerlauf höchstens', 'When idle, at most'}" Icon="ArrowRepeatAll24" IsEnabled="{Binding IdleAutomation}" Tone="Purple">
+                    <ComboBox Width="190" SelectedIndex="{Binding IdleFrequencyIndex}">
+                        <ComboBoxItem Content="{l:T 'Einmal am Tag', 'Once a day'}" />
+                        <ComboBoxItem Content="{l:T 'Einmal pro Woche', 'Once a week'}" />
+                        <ComboBoxItem Content="{l:T 'Einmal im Monat', 'Once a month'}" />
+                    </ComboBox>
                 </c:SettingCard>
                 <c:SettingCard Header="{l:T 'Leerlauf ab', 'Idle after'}" Icon="Timer24" IsEnabled="{Binding IdleAutomation}" Tone="Purple">
                     <StackPanel Orientation="Horizontal">
@@ -88,7 +95,7 @@
             <!--  Rechte Spalte: was die Automatik tut  -->
             <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="2">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Was die Automatik tut', 'What automation does'}" />
-                <c:SettingCard Description="{l:T 'Ist eine HDD weniger fragmentiert, lässt die Automatik sie in Ruhe. Das spart unnötiges Schreiben.', 'If an HDD is less fragmented, automation leaves it alone. This avoids needless writing.'}" Header="{l:T 'HDDs optimieren ab', 'Optimize HDDs from'}" Icon="Flash24" Tone="Accent">
+                <c:SettingCard Description="{l:T 'Darunter lässt die Automatik eine HDD in Ruhe, außer ihr freier Platz ist stark zersplittert (über 200 Lücken) und unter Einstellungen ist „Lücken schließen“ an. Der Verlauf nennt dann den Grund.', 'Below this, automation leaves an HDD alone, unless its free space is heavily scattered (over 200 gaps) and “Close gaps” is on under Settings. The history then names the reason.'}" Header="{l:T 'HDDs optimieren ab', 'Optimize HDDs from'}" Icon="Flash24" Tone="Accent">
                     <StackPanel Orientation="Horizontal">
                         <TextBox Style="{StaticResource Num}" Text="{Binding AutoMinFragmentation, UpdateSourceTrigger=LostFocus}" />
                         <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T '% Fragmentierung', '% fragmentation'}" />
