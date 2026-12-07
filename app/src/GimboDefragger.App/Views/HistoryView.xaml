@@ -37,7 +37,7 @@
                 <StackPanel Margin="0,40" HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="{Binding History.Count, Converter={x:Static c:UiConverters.ZeroVisible}}">
                     <c:UiIconBadge HorizontalAlignment="Center" Size="56" Symbol="History24" Tone="Neutral" />
                     <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" Style="{StaticResource H2}" Text="{Binding HistoryEmptyText}" />
-                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Nach dem ersten Optimieren oder TRIM steht hier, was passiert ist.', 'After the first optimization or TRIM, this shows what happened.'}" />
+                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding HistoryEmptyHint}" />
                 </StackPanel>
                 <DockPanel>
                     <!-- Spaltenköpfe (gleiche Breiten wie die Zeilen) -->

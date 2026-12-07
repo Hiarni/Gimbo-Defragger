@@ -12,6 +12,28 @@
 
 </div>
 
+## 2.1.4
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-10.svg" alt="10 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If idle maintenance could not run (drive too warm, none connected, not readable), it still counted: with “weekly” or “monthly” maintenance then paused for the whole period. Now it tries again after two hours |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | The hint about the Windows drive optimizer promised TRIM for SSDs even when “Maintain SSDs with TRIM” was off |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “At most” for idle maintenance now explains that automatic runs started by hand count too |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Group boxes showed a double line when the first row was hidden, and an empty frame when all rows were hidden |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Greyed-out options did not show their detailed explanation (ⓘ), exactly where it says why the option is off |
+| <picture><img src="https://img.shields.io/badge/Drive_map-10B981?style=flat-square" alt="Drive map"></picture> | Highlighting “Free” or “MFT reserve” in the legend turned the whole map grey instead of showing the space |
+| <picture><img src="https://img.shields.io/badge/Drive_map-10B981?style=flat-square" alt="Drive map"></picture> | With a pinned legend entry the dimmed cells kept their old state during a run |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | In the history a filter without matches suggested running a first optimization; now it suggests changing the filter or period |
+| <picture><img src="https://img.shields.io/badge/Texts-64748B?style=flat-square" alt="Texts"></picture> | The message when changing it during a run said “Large files from” instead of “Large from” |
+| <picture><img src="https://img.shields.io/badge/Texts-64748B?style=flat-square" alt="Texts"></picture> | References to the settings (“Rules” dialog, schedule) now name the tab the option is on |
+
+</details>
+
 ## 2.1.3
 
 - The “Rules for this drive” dialog in the same calm style as the settings: one box with dividers and grey icons

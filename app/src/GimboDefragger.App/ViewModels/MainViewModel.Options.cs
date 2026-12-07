@@ -421,7 +421,7 @@ public sealed partial class MainViewModel
             int v = Math.Clamp(value, 1, 1024 * 1024);
             if (v != Settings.LargeFileMb && Drives.Any(d => d.IsWorking))
             {
-                Dialog.Info(L.T("„Große Dateien ab“ lässt sich während eines Laufs nicht ändern.", "“Large files from” cannot be changed during a run."));
+                Dialog.Info(L.T("„Groß ab“ lässt sich während eines Laufs nicht ändern.", "“Large from” cannot be changed during a run."));
                 v = Settings.LargeFileMb;
             }
             if (v != Settings.LargeFileMb)
@@ -731,8 +731,11 @@ public sealed partial class MainViewModel
     /// <summary>Beschreibung der Windows-Laufwerksoptimierung, passend zum Zustand von Windows und Gimbos Automatik.</summary>
     public string WindowsDefragHint => (WindowsDefragOn, GimboAutomatic) switch
     {
-        (true, true) => L.T("Im Moment pflegen Windows und Gimbo beide. Abschalten, damit nicht doppelt geschrieben wird; Gimbo erledigt dann auch TRIM für SSDs. Wieder einschalten geht jederzeit.",
-                            "Right now Windows and Gimbo both maintain your drives. Turn it off so nothing is written twice; Gimbo then also handles TRIM for SSDs. You can turn it back on any time."),
+        (true, true) => Settings.AutoTrimSsd
+            ? L.T("Im Moment pflegen Windows und Gimbo beide. Abschalten, damit nicht doppelt geschrieben wird; Gimbo erledigt dann auch TRIM für SSDs. Wieder einschalten geht jederzeit.",
+                  "Right now Windows and Gimbo both maintain your drives. Turn it off so nothing is written twice; Gimbo then also handles TRIM for SSDs. You can turn it back on any time.")
+            : L.T("Im Moment pflegen Windows und Gimbo beide. Abschalten, damit nicht doppelt geschrieben wird; schalte dann unter „Was die Automatik tut“ auch TRIM für SSDs ein. Wieder einschalten geht jederzeit.",
+                  "Right now Windows and Gimbo both maintain your drives. Turn it off so nothing is written twice; then also turn on TRIM for SSDs under “What automation does”. You can turn it back on any time."),
         (true, false) => L.T("Im Moment pflegt nur Windows. Das passt, solange du Gimbo nur von Hand nutzt. Schaltest du oben den Zeitplan oder unten den Leerlauf ein, kannst du Windows hier abschalten.",
                              "Right now only Windows maintains your drives. That is fine as long as you use Gimbo by hand. Once you turn on the schedule above or idle maintenance below, you can turn Windows off here."),
         (false, true) => Settings.AutoTrimSsd
@@ -1065,6 +1068,9 @@ public sealed partial class MainViewModel
     /// <summary>Text, wenn die Liste leer ist: noch nie gelaufen oder nur im gewählten Zeitraum nichts.</summary>
     [ObservableProperty] private string _historyEmptyText = "";
 
+    /// <summary>Zweite Zeile im Leerzustand: nur ohne jeden Lauf der Hinweis aufs erste Optimieren, bei Filtern ein Tipp.</summary>
+    [ObservableProperty] private string _historyEmptyHint = "";
+
     /// <summary>Neuester Lauf unabhängig vom gewählten Zeitraum des Verlaufs (für den Infobereich).</summary>
     public HistoryRow? LastRun { get; private set; }
 
@@ -1125,6 +1131,8 @@ public sealed partial class MainViewModel
         HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet")
             : filtered ? L.T("Keine passenden Läufe", "No matching runs")
             : L.T("Keine Läufe in diesem Zeitraum", "No runs in this period");
+        HistoryEmptyHint = all.Count == 0 ? L.T("Nach dem ersten Optimieren oder TRIM steht hier, was passiert ist.", "After the first optimization or TRIM, this shows what happened.")
+            : L.T("Oben einen anderen Filter oder Zeitraum wählen.", "Choose a different filter or period above.");
     }
 
     [RelayCommand]

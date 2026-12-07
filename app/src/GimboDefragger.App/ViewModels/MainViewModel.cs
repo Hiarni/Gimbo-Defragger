@@ -1363,8 +1363,13 @@ public sealed partial class MainViewModel : ObservableObject
             Settings.LastScheduledRun = now;
         }
         _hotPostponed = false;
+        _maintainSettled = false;
         AutomaticRun = unattended;
         _autoTrigger = unattended ? reason : null;
+        // fällt die Pflege ganz aus (zu warm, kein Laufwerk da, nicht lesbar), zählt der Lauf nicht für den Leerlauf:
+        // sonst sperrte ein verschobener Lauf bei „wöchentlich“/„monatlich“ die Pflege für die ganze Frist
+        var prevAutoRun = Settings.LastAutoRun;
+        var prevAutoTrigger = Settings.LastAutoTrigger;
         Settings.LastAutoRun = DateTime.Now;
         Settings.LastAutoTrigger = reason;
         Settings.Save();
@@ -1380,6 +1385,15 @@ public sealed partial class MainViewModel : ObservableObject
                 Settings.LastScheduledRun = prev;
                 Settings.Save();
             }
+            if (!started && !_maintainSettled && !ShuttingDown)
+            {
+                Settings.LastAutoRun = prevAutoRun;
+                Settings.LastAutoTrigger = prevAutoTrigger;
+                Settings.Save();
+                OnPropertyChanged(nameof(LastAutoRunText));
+                // der Leerlauf versucht es frühestens in zwei Stunden wieder (nicht in jedem Takt, nicht ständig Meldungen)
+                if (reason == "idle") _idleRetryAfter = DateTime.Now.AddHours(2);
+            }
         }
         finally
         {
@@ -1387,6 +1401,12 @@ public sealed partial class MainViewModel : ObservableObject
             _autoTrigger = null;
         }
     }
+
+    /// <summary>
+    /// Die letzte Pflege ist erledigt: gestartet, geprüft und nichts zu tun, oder vom Nutzer gestoppt. Falsch, wenn sie
+    /// ausfiel (zu warm, kein Laufwerk verfügbar, Analyse gescheitert, Start abgelehnt).
+    /// </summary>
+    private bool _maintainSettled;
 
     /// <summary>Auslöser des laufenden unbeaufsichtigten Laufs ("schedule"/"idle"), für Verlauf und Grund je Laufwerk.</summary>
     private string? _autoTrigger;
@@ -1432,6 +1452,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (ShuttingDown) return false; // Programm endet gerade: nichts mehr starten, keine Meldung
         if (stopped)
         {
+            _maintainSettled = true;
             StatusLine = L.T("Gestoppt", "Stopped");
             FinishEmpty(new BatchOutcome(automatic, 0, Stopped: true, IdleOnly: idle));
             return false;
@@ -1451,6 +1472,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (jobs.Count == 0)
         {
+            _maintainSettled = unread.Count == 0;
             Notify?.Invoke(unread.Count > 0
                 ? new Notice(NoticeKind.Warning, L.T("Pflege nicht möglich", "Maintenance not possible"),
                     string.Join("\n", unread.Select(d => $"{d.Name}: {(d.ResultText.Length > 0 ? d.ResultText : L.T("nicht eingelesen", "not read"))}")))
@@ -1459,7 +1481,9 @@ public sealed partial class MainViewModel : ObservableObject
             FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
             return false;
         }
-        if (await StartBatchAsync(jobs, automatic, idle: idle)) return true;
+        if (await StartBatchAsync(jobs, automatic, idle: idle)) return _maintainSettled = true;
+        // nur „zu warm“ holt die Pflege später nach; übersprungen wegen Gesundheit oder abgelehnt gilt als erledigt
+        _maintainSettled = !_hotPostponed;
         FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
         return false;
     }
@@ -2207,10 +2231,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Im Leerlauf höchstens einmal am Tag automatisch pflegen.</summary>
+    /// <summary>Ausgefallene Leerlauf-Pflege (zu warm, kein Laufwerk) nicht vor diesem Zeitpunkt neu versuchen.</summary>
+    private DateTime _idleRetryAfter;
+
+    /// <summary>Im Leerlauf höchstens so oft wie eingestellt (täglich, wöchentlich, monatlich) automatisch pflegen.</summary>
     private void CheckIdleAutomation()
     {
         if (!Settings.IdleAutomation || Demo || !CanWork || AnyRunning) return;
+        if (DateTime.Now < _idleRetryAfter) return;
         if (!ScheduleCheck.IdleDue(Settings, DateTime.Now)) return;
         if (OnBattery()) return;
         if (UserPresence.IdleTime() < TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes))) return;

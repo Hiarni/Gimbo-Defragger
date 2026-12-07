@@ -443,6 +443,10 @@
                             <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="Plain" Property="Visibility" Value="Collapsed" />
                         </Trigger>
+                        <!--  erste sichtbare Zeile eines Gruppenkastens: keine Trennlinie (setzt die SettingGroup)  -->
+                        <Trigger Property="c:SettingGroup.IsFirstRow" Value="True">
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="0" />
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
                         </Trigger>
@@ -452,7 +456,10 @@
         </Setter>
     </Style>
 
-    <!--  Gruppenkasten: ein Rahmen um mehrere Einstellungszeilen. Die Trennlinie der ersten Zeile liegt unter dem Rahmen.  -->
+    <!--
+        Gruppenkasten: ein Rahmen um mehrere Einstellungszeilen. Die erste sichtbare Zeile hat keine Trennlinie; sind alle Zeilen
+        ausgeblendet, verschwindet auch der Rahmen (beides setzt die SettingGroup selbst, wie in Gimbo Backup).
+    -->
     <Style TargetType="c:SettingGroup">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -461,13 +468,19 @@
             <Setter.Value>
                 <ControlTemplate TargetType="c:SettingGroup">
                     <Border
+                        x:Name="Box"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         ClipToBounds="True"
                         CornerRadius="8">
-                        <ItemsPresenter Margin="0,-1,0,0" />
+                        <ItemsPresenter />
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasRows" Value="False">
+                            <Setter TargetName="Box" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

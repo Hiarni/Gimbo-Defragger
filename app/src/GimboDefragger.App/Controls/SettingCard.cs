@@ -95,6 +95,8 @@ public sealed class SettingCard : ContentControl
             };
             ToolTipService.SetShowDuration(card, 60000);
             ToolTipService.SetInitialShowDelay(card, 350);
+            // gerade ausgegraute (abhängige) Zeilen erklären im Tooltip, warum sie aus sind
+            ToolTipService.SetShowOnDisabled(card, true);
         }
         else card.ClearValue(ToolTipProperty);
     }

@@ -73,7 +73,7 @@
                     <c:SettingCard Description="{l:T 'Zusätzlich zum Zeitplan, nur am Netzteil und wenn Gimbo läuft.', 'In addition to the schedule, only on mains power and while Gimbo runs.'}" Header="{l:T 'Pflegen, wenn der PC nicht benutzt wird', 'Maintain when the PC is not in use'}" Help="{l:T 'Ist der PC eine Weile unbenutzt, pflegt Gimbo die ausgewählten Laufwerke, höchstens so oft wie darunter eingestellt. Nicht während Spielen oder Filmen im Vollbild. Gimbo muss dafür laufen, etwa im Infobereich.', 'When the PC has not been used for a while, Gimbo maintains the selected drives, at most as often as set below. Not while games or videos run full screen. Gimbo has to be running for this, for example in the notification area.'}" Icon="Sleep24">
                         <ui:ToggleSwitch IsChecked="{Binding IdleAutomation}" />
                     </c:SettingCard>
-                    <c:SettingCard Description="{l:T 'Gezählt ab dem letzten automatischen Lauf, auch einem nach Zeitplan.', 'Counted from the last automatic run, including one on schedule.'}" Header="{l:T 'Höchstens', 'At most'}" IsEnabled="{Binding IdleAutomation}" Sub="True">
+                    <c:SettingCard Description="{l:T 'Gezählt ab der letzten Pflege durch die Automatik, auch nach Zeitplan oder von Hand gestartet.', 'Counted from the last automatic maintenance, including one on schedule or started by hand.'}" Header="{l:T 'Höchstens', 'At most'}" IsEnabled="{Binding IdleAutomation}" Sub="True">
                         <ComboBox Width="190" SelectedIndex="{Binding IdleFrequencyIndex}">
                             <ComboBoxItem Content="{l:T 'Einmal am Tag', 'Once a day'}" />
                             <ComboBoxItem Content="{l:T 'Einmal pro Woche', 'Once a week'}" />
@@ -104,7 +104,7 @@
             <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="2">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Margin="2,4,0,8" Text="{l:T 'Was die Automatik tut', 'What automation does'}" />
                 <c:SettingGroup>
-                    <c:SettingCard Description="{l:T 'Darunter bleibt eine HDD in Ruhe, außer ihr freier Platz ist stark zersplittert.', 'Below this an HDD is left alone, unless its free space is heavily scattered.'}" Header="{l:T 'HDDs optimieren ab', 'Optimize HDDs from'}" Help="{l:T 'Stark zersplittert heißt: über 200 Lücken, und unter Einstellungen ist „Lücken schließen“ an. Der Verlauf nennt dann den Grund.', 'Heavily scattered means: over 200 gaps, and “Close gaps” is on under Settings. The history then names the reason.'}" Icon="Flash24">
+                    <c:SettingCard Description="{l:T 'Darunter bleibt eine HDD in Ruhe, außer ihr freier Platz ist stark zersplittert.', 'Below this an HDD is left alone, unless its free space is heavily scattered.'}" Header="{l:T 'HDDs optimieren ab', 'Optimize HDDs from'}" Help="{l:T 'Stark zersplittert heißt: über 200 Lücken, und unter Einstellungen › Optimieren ist „Lücken schließen“ an. Der Verlauf nennt dann den Grund.', 'Heavily scattered means: over 200 gaps, and “Close gaps” is on under Settings › Optimize. The history then names the reason.'}" Icon="Flash24">
                         <StackPanel Orientation="Horizontal">
                             <TextBox Style="{StaticResource Num}" Text="{Binding AutoMinFragmentation, UpdateSourceTrigger=LostFocus}" />
                             <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T '% Fragmentierung', '% fragmentation'}" />

@@ -270,7 +270,10 @@ public sealed class ClusterMapView : FrameworkElement
                     lock (map.Sync)
                     {
                         kind = map.Dominant(i, out fill);
-                        if (hk is { } h) hit = map.Count(i, h) > 0;
+                        // Frei und MFT-Reserve stecken in fast jedem Kästchen ein wenig: dort zählt erst die Hälfte
+                        if (hk is { } h) hit = h is ClusterKind.Free or ClusterKind.MftZone
+                            ? map.Count(i, h) * 2 >= Math.Max(1, map.CellLength(i))
+                            : map.Count(i, h) > 0;
                     }
                     used = kind is not (ClusterKind.Free or ClusterKind.MftZone);
                     // Stufen der Belegung (Füllstand feiner), damit nur geänderte Kästchen neu gezeichnet werden
@@ -285,7 +288,8 @@ public sealed class ClusterMapView : FrameworkElement
                         // Hervorheben: enthält das Kästchen die Kategorie, in ihrer Farbe voll zeigen, sonst stark zurücknehmen
                         if (hit)
                         {
-                            color = Palette.Of(hl);
+                            // Frei/MFT-Reserve haben fast die Hintergrundfarbe: dort in der Hervorhebungsfarbe zeigen
+                            color = hl is ClusterKind.Free or ClusterKind.MftZone ? Palette.Mix(Palette.Of(hl), Highlight, 0.6) : Palette.Of(hl);
                             fill = 1;
                             used = true;
                             state = 100;
@@ -293,7 +297,8 @@ public sealed class ClusterMapView : FrameworkElement
                         else
                         {
                             color = Palette.Mix(color, freeColor, 0.78);
-                            state = (byte)(110 + (int)kind);
+                            // Füllstand gehört zum Zustand, sonst bleiben abgedunkelte Kästchen während eines Laufs stehen
+                            state = (byte)(101 + (int)kind * 10 + level); // 101…200, getrennt vom Treffer (100)
                         }
                     }
                     if (isBusy) color = Palette.Mix(color, Highlight, 0.55 + 0.35 * Math.Abs(Math.Sin(_pulse * Math.PI / 12)));

@@ -12,6 +12,28 @@
 
 </div>
 
+## 2.1.4
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-10.svg" alt="10 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Fiel die Pflege im Leerlauf aus (Laufwerk zu warm, keines angeschlossen, nicht lesbar), zählte sie trotzdem: bei „wöchentlich“ oder „monatlich“ ruhte die Pflege dann die ganze Frist. Jetzt folgt nach zwei Stunden ein neuer Versuch |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Der Hinweis zur Windows-Laufwerksoptimierung versprach TRIM für SSDs, auch wenn „SSDs per TRIM pflegen“ aus war |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Höchstens“ im Leerlauf erklärt jetzt, dass auch von Hand gestartete Automatik-Läufe mitzählen |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Gruppenkästen zeigten eine doppelte Linie, wenn die erste Zeile ausgeblendet war, und einen leeren Rahmen, wenn alle Zeilen ausgeblendet waren |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Ausgegraute Optionen zeigten ihre ausführliche Erklärung (ⓘ) nicht, gerade dort, wo sie sagt, warum die Option aus ist |
+| <picture><img src="https://img.shields.io/badge/Laufwerkskarte-10B981?style=flat-square" alt="Laufwerkskarte"></picture> | „Frei“ oder „MFT-Reserve“ in der Legende hervorzuheben färbte die ganze Karte grau, statt den Platz zu zeigen |
+| <picture><img src="https://img.shields.io/badge/Laufwerkskarte-10B981?style=flat-square" alt="Laufwerkskarte"></picture> | Mit festgehaltener Legende blieben die abgedunkelten Kästchen während eines Laufs auf dem alten Stand |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Im Verlauf riet ein Filter ohne Treffer dazu, erst einmal zu optimieren; jetzt kommt der Tipp, Filter oder Zeitraum zu ändern |
+| <picture><img src="https://img.shields.io/badge/Texte-64748B?style=flat-square" alt="Texte"></picture> | Die Meldung beim Ändern während eines Laufs nannte „Große Dateien ab“ statt „Groß ab“ |
+| <picture><img src="https://img.shields.io/badge/Texte-64748B?style=flat-square" alt="Texte"></picture> | Verweise auf die Einstellungen (Dialog „Regeln“, Zeitplan) nennen jetzt den Reiter, in dem die Option steht |
+
+</details>
+
 ## 2.1.3
 
 - Der Dialog „Regeln für dieses Laufwerk“ im selben ruhigen Stil wie die Einstellungen: ein Kasten mit Trennlinien und grauen Symbolen
