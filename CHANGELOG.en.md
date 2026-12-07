@@ -12,6 +12,19 @@
 
 </div>
 
+## 2.1.2
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Settings opened on the last used tab after a restart instead of on “General” |
+
+</details>
+
 ## 2.1.1
 
 - New “Original size” button under *Settings → General → Startup and window*: puts the window back to 1320 × 860, centred on the screen it is on, also from the maximized state

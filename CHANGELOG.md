@@ -12,6 +12,19 @@
 
 </div>
 
+## 2.1.2
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die Einstellungen öffneten nach einem Neustart beim zuletzt benutzten Reiter statt bei „Allgemein“ |
+
+</details>
+
 ## 2.1.1
 
 - Neuer Knopf „Ursprüngliche Größe“ unter *Einstellungen → Allgemein → Start und Fenster*: setzt das Fenster wieder auf 1320 × 860 und mittig auf den Bildschirm, auf dem es gerade liegt, auch aus dem maximierten Zustand
