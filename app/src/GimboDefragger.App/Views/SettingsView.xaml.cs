@@ -4,7 +4,7 @@ namespace GimboDefragger.App.Views;
 
 /// <summary>
 /// Einstellungen in fünf Reitern (Allgemein, Optimieren, Sicherheit, Erweitert, Über), je eine Spalte mit Gruppenkästen.
-/// Gimbo merkt sich den zuletzt geöffneten Reiter (Bindung an <c>SettingsTab</c>).
+/// Der offene Reiter bleibt, solange Gimbo läuft (Bindung an <c>SettingsTab</c>); nach dem Start immer „Allgemein“.
 /// </summary>
 public partial class SettingsView : UserControl
 {
@@ -12,7 +12,6 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         // Viele Schalter und Felder binden direkt an die Einstellungen: nach jeder Änderung sofort sichern
-        // (auch der Reiterwechsel, damit der zuletzt geöffnete Reiter erhalten bleibt)
         PageLayout.AutoSave(this);
     }
 

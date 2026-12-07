@@ -375,14 +375,20 @@ public sealed partial class MainViewModel
         var n => L.T($"{n} Einträge", $"{n} entries"),
     };
 
-    /// <summary>Zuletzt geöffneter Reiter der Einstellungen; gesichert wird beim Wechseln (AutoSave).</summary>
+    private int _settingsTab;
+
+    /// <summary>
+    /// Offener Reiter der Einstellungen. Bleibt nur, solange Gimbo läuft (Seitenwechsel), wird nicht gespeichert:
+    /// nach jedem Start beginnen die Einstellungen bei „Allgemein“ (wie im Gimbo Converter).
+    /// </summary>
     public int SettingsTab
     {
-        get => Math.Clamp(Settings.SettingsTab, 0, 4);
+        get => _settingsTab;
         set
         {
-            if (Settings.SettingsTab == value) return;
-            Settings.SettingsTab = Math.Clamp(value, 0, 4);
+            value = Math.Clamp(value, 0, 4);
+            if (_settingsTab == value) return;
+            _settingsTab = value;
             OnPropertyChanged();
         }
     }
