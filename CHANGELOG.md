@@ -12,6 +12,26 @@
 
 </div>
 
+## 2.1.0
+
+- Einstellungen aufgeräumt: fünf Reiter (Allgemein, Optimieren, Sicherheit, Erweitert, Über), Gimbo merkt sich den zuletzt geöffneten
+- Optionen stehen in ruhigen Gruppenkästen mit je einem kurzen Satz; die ausführliche Erklärung erscheint, wenn die Maus über der Zeile steht (kleines ⓘ)
+- Abhängige Optionen sind eingerückt und ausgegraut, solange ihr Schalter aus ist; „Schnelle Ordner“ und „Nie verschieben“ sind zugeklappt und zeigen die Anzahl
+- Zeitplan und Automatik im selben Stil
+- Alle Seiten wachsen nur bis zu einer Höchstbreite mit und stehen auf großen und Breitbild-Monitoren mittig, wie im Gimbo Backup
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Auf breiten Monitoren zogen sich Laufwerke, Verlauf, Berichte und Einstellungen über die ganze Fensterbreite, Schalter standen weit weg von ihrem Text |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | In der Auswahl der MFT-Reserve war „etwa 200 MB (Standard)“ abgeschnitten |
+
+</details>
+
 ## 2.0.2
 
 - Pflege im Leerlauf wahlweise höchstens einmal am Tag, pro Woche oder im Monat, gezählt ab dem letzten automatischen Lauf

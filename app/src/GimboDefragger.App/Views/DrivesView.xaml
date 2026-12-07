@@ -10,7 +10,7 @@
     xmlns:vm="clr-namespace:GimboDefragger.App.ViewModels"
     d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
     mc:Ignorable="d">
-    <DockPanel Margin="0,0,18,16">
+    <DockPanel MaxWidth="{StaticResource PageWidth.Wide}" Margin="0,0,18,16">
     <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{Binding RunningText}" Symbol="Storage24" Title="{l:T 'Laufwerke', 'Drives'}" Tone="Accent">
         <StackPanel Orientation="Horizontal">
             <StackPanel Orientation="Horizontal" Visibility="{Binding AnyRunning, Converter={StaticResource Vis}}">

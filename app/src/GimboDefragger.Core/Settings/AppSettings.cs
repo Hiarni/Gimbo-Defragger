@@ -138,6 +138,9 @@ public sealed class AppSettings
     /// <summary>Pflege im Leerlauf höchstens täglich, wöchentlich oder monatlich.</summary>
     public IdleFrequency IdleFrequency { get; set; } = IdleFrequency.Daily;
 
+    /// <summary>Zuletzt geöffneter Reiter der Einstellungen (0 Allgemein … 4 Über).</summary>
+    public int SettingsTab { get; set; }
+
     /// <summary>Wann der letzte Lauf über den Zeitplan begann; schützt vor zu häufigen Starts einer veralteten Aufgabe.</summary>
     public DateTime LastScheduledRun { get; set; }
 
@@ -471,6 +474,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(Theme)) Theme = ThemeChoice.System;
         if (!Enum.IsDefined(ScheduleFrequency)) ScheduleFrequency = ScheduleFrequency.Weekly;
         if (!Enum.IsDefined(IdleFrequency)) IdleFrequency = IdleFrequency.Daily;
+        SettingsTab = Math.Clamp(SettingsTab, 0, 4);
         LastAutoTrigger ??= "";
         if (!Enum.IsDefined(After)) After = AfterRunAction.Nothing;
 

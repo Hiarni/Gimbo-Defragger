@@ -323,6 +323,7 @@ public sealed partial class MainViewModel
             if (!list.SequenceEqual(Settings.Exclusions))
             {
                 Settings.Exclusions = list;
+                OnPropertyChanged(nameof(ExclusionsCount));
                 Settings.Save();
                 Reclassify();
             }
@@ -350,10 +351,39 @@ public sealed partial class MainViewModel
             if (!list.SequenceEqual(Settings.FastFolders))
             {
                 Settings.FastFolders = list;
+                OnPropertyChanged(nameof(FastFoldersCount));
                 Settings.Save();
                 Reclassify();
             }
             if (value.ReplaceLineEndings() != FastFoldersText.ReplaceLineEndings()) OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Kurzfassung für die zugeklappte Liste: „3 Ordner“ oder „noch keine“.</summary>
+    public string FastFoldersCount => Settings.FastFolders.Count switch
+    {
+        0 => L.T("noch keine", "none yet"),
+        1 => L.T("1 Ordner", "1 folder"),
+        var n => L.T($"{n} Ordner", $"{n} folders"),
+    };
+
+    /// <summary>Kurzfassung für die zugeklappte Liste der Ausnahmen.</summary>
+    public string ExclusionsCount => Settings.Exclusions.Count switch
+    {
+        0 => L.T("noch keine", "none yet"),
+        1 => L.T("1 Eintrag", "1 entry"),
+        var n => L.T($"{n} Einträge", $"{n} entries"),
+    };
+
+    /// <summary>Zuletzt geöffneter Reiter der Einstellungen; gesichert wird beim Wechseln (AutoSave).</summary>
+    public int SettingsTab
+    {
+        get => Math.Clamp(Settings.SettingsTab, 0, 4);
+        set
+        {
+            if (Settings.SettingsTab == value) return;
+            Settings.SettingsTab = Math.Clamp(value, 0, 4);
+            OnPropertyChanged();
         }
     }
 
@@ -728,6 +758,11 @@ public sealed partial class MainViewModel
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(WindowsDefragHint)));
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(MaintenanceGapText)));
         }
+        // Zähler der zugeklappten Listen in den Einstellungen
+        if (e.PropertyName is nameof(FastFoldersText) or null or "")
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(FastFoldersCount)));
+        if (e.PropertyName is nameof(ExclusionsText) or null or "")
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ExclusionsCount)));
     }
 
     // ---------------- Zeitplan ----------------

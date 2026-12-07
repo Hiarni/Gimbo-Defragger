@@ -10,7 +10,7 @@
     xmlns:vm="clr-namespace:GimboDefragger.App.ViewModels"
     d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
     mc:Ignorable="d">
-    <DockPanel Margin="0,0,24,20">
+    <DockPanel MaxWidth="{StaticResource PageWidth.Normal}" Margin="0,0,24,20">
         <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{l:T 'Zustand und Ergebnisse als HTML-Seite: zum Ansehen im Browser, Drucken oder Weitergeben.', 'Status and results as an HTML page: to view in a browser, print or share.'}" Symbol="DocumentBulletList24" Title="{l:T 'Berichte', 'Reports'}" Tone="Info">
             <ui:Button Command="{Binding OpenReportFolderCommand}" Content="{l:T 'Ordner öffnen', 'Open folder'}" Icon="{ui:SymbolIcon FolderOpen24}" />
         </c:UiPageHeader>

@@ -12,6 +12,26 @@
 
 </div>
 
+## 2.1.0
+
+- Settings tidied up: five tabs (General, Optimize, Safety, Advanced, About), Gimbo remembers the last one you opened
+- Options sit in calm group boxes with one short sentence each; the detailed explanation appears when the mouse is over the row (small ⓘ)
+- Dependent options are indented and greyed out while their switch is off; “Fast folders” and “Never move” are collapsed and show the count
+- Schedule and automation in the same style
+- All pages grow only up to a maximum width and stay centred on large and widescreen monitors, as in Gimbo Backup
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | On wide monitors Drives, History, Reports and Settings stretched across the whole window, switches sat far away from their text |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | In the MFT reserve choice “about 200 MB (default)” was cut off |
+
+</details>
+
 ## 2.0.2
 
 - Idle maintenance optionally at most once a day, a week or a month, counted from the last automatic run

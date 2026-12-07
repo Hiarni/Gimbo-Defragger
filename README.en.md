@@ -47,7 +47,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Fast folders** | On hard disks, chosen folders (e.g. games) go to the fast start and never count as "rarely used" |
 | **History and forecast** | Fragmentation chart per hard disk with all optimizations and an estimate of when the next optimization pays off |
 | **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up; at startup Gimbo checks the task against the settings and only maintains when a run is really due. Plus maintenance when idle (at most daily, weekly or monthly), pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
-| **Other defragmenters** | Windows' scheduled drive optimization can be turned off under Schedule, where Gimbo tells you who is maintaining your drives and warns you if nobody does any more. Tasks or services of other defragmenters can be turned off under Settings so several programs do not work against each other |
+| **Other defragmenters** | Windows' scheduled drive optimization can be turned off under Schedule, where Gimbo tells you who is maintaining your drives and warns you if nobody does any more. Tasks or services of other defragmenters can be turned off under *Settings → Advanced* so several programs do not work against each other |
 | **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML to view, print or share, saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
 | **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on click, double-click opens the window, menu with pause, stop and "afterwards" |
 | **More** | Windows notifications with the result, history of all runs with columns for fragmentation, moved data, duration and note, filters by kind and drive (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
@@ -77,7 +77,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | <picture><img src="https://img.shields.io/badge/-%20-8ADB5A?style=flat-square" alt="8ADB5A"></picture> | Optimized during this run |
 | <picture><img src="https://img.shields.io/badge/-%20-3A3D45?style=flat-square" alt="3A3D45"></picture> | Free |
 
-*Settings → Map colours* offers a colour-blind friendly palette (blue and orange instead of red and green).
+*Settings → General → Map colours* offers a colour-blind friendly palette (blue and orange instead of red and green).
 
 ## Screenshots
 
@@ -134,6 +134,6 @@ there, moving data would only cause needless wear.
 
 ## License and legal
 
-- [MIT License](LICENSE) © 2026 Hiarni. Libraries used and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also in the program under *Settings → About and legal*.
+- [MIT License](LICENSE) © 2026 Hiarni. Libraries used and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also in the program under *Settings → About*.
 - Provided without warranty. Gimbo only moves data through the Windows interface; still, back up your data before optimizing important drives.
 - Microsoft, Windows, Xbox and NTFS are trademarks of the Microsoft group of companies. Gimbo Defragger is not affiliated with Microsoft.

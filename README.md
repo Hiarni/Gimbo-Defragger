@@ -48,7 +48,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Schnelle Ordner** | Auf Festplatten kommen gewählte Ordner (z. B. Spiele) an den schnellen Anfang und gelten nie als „selten genutzt“ |
 | **Verlauf und Prognose** | Diagramm der Fragmentierung je Festplatte mit allen Optimierungen und der Schätzung, wann sich das nächste Optimieren lohnt |
 | **Automatik** | Zeitplan (täglich, wöchentlich, monatlich) über die Windows-Aufgabenplanung, ohne Rückfrage nach Administratorrechten, verpasste Termine werden nachgeholt; Gimbo gleicht die Aufgabe beim Start mit den Einstellungen ab und pflegt nur, wenn wirklich ein Termin fällig ist. Dazu Pflege im Leerlauf (höchstens täglich, wöchentlich oder monatlich), Pause bei PC-Nutzung und Vollbild, schonende Hintergrund-Priorität, nur wo es nötig ist |
-| **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows lässt sich unter Zeitplan abschalten, Gimbo sagt dort, wer gerade pflegt, und warnt, wenn danach niemand mehr automatisch pflegt. Gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich unter Einstellungen abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
+| **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows lässt sich unter Zeitplan abschalten, Gimbo sagt dort, wer gerade pflegt, und warnt, wenn danach niemand mehr automatisch pflegt. Gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich unter *Einstellungen → Erweitert* abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
 | **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML zum Ansehen, Drucken oder Weitergeben, auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
 | **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp und „Danach“ |
 | **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe mit Spalten für Fragmentierung, Verschobenes, Dauer und Hinweis, Filter nach Art und Laufwerk (Zeitraum wählbar, auf Wunsch nach X Tagen automatisch gelöscht), Update von GitHub (auf Wunsch automatisch, mit Prüfsumme), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb |
@@ -78,7 +78,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | <picture><img src="https://img.shields.io/badge/-%20-8ADB5A?style=flat-square" alt="8ADB5A"></picture> | In diesem Lauf optimiert |
 | <picture><img src="https://img.shields.io/badge/-%20-3A3D45?style=flat-square" alt="3A3D45"></picture> | Frei |
 
-Unter *Einstellungen → Kartenfarben* gibt es eine farbenblind-freundliche Palette (Blau und Orange statt Rot und Grün).
+Unter *Einstellungen → Allgemein → Kartenfarben* gibt es eine farbenblind-freundliche Palette (Blau und Orange statt Rot und Grün).
 
 ## Screenshots
 
@@ -135,6 +135,6 @@ TRIM die eigentliche Pflege, Verschieben wäre nur unnötiger Verschleiß.
 
 ## Lizenz und Rechtliches
 
-- [MIT-Lizenz](LICENSE) © 2026 Hiarni. Verwendete Bibliotheken und ihre Lizenzen: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), auch im Programm unter *Einstellungen → Über und Rechtliches*.
+- [MIT-Lizenz](LICENSE) © 2026 Hiarni. Verwendete Bibliotheken und ihre Lizenzen: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), auch im Programm unter *Einstellungen → Über*.
 - Bereitgestellt ohne Gewähr. Gimbo verschiebt nur über die Schnittstelle von Windows, trotzdem gilt: Vor dem Optimieren wichtiger Laufwerke Daten sichern.
 - Microsoft, Windows, Xbox und NTFS sind Marken der Microsoft-Unternehmensgruppe. Gimbo Defragger steht in keiner Verbindung zu Microsoft.

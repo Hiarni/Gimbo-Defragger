@@ -1011,22 +1011,42 @@ public partial class App
             await Task.Delay(400);
 
             win.ShowPage("settings");
+            win.SettingsPage.ShowTab(0);
             await Task.Delay(500);
             Save(win, Path.Combine(folder, "einstellungen.png"));
-            // Schmales Fenster: eine Spalte
+            // die übrigen Reiter (einstellungen-unten.png ist seit 2.1 der Reiter Optimieren, für die README)
+            string[] tabShots = ["einstellungen-unten.png", "einstellungen-sicherheit.png", "einstellungen-erweitert.png", "einstellungen-ueber.png"];
+            for (int i = 0; i < tabShots.Length; i++)
+            {
+                win.SettingsPage.ShowTab(i + 1);
+                await Task.Delay(450);
+                Save(win, Path.Combine(folder, tabShots[i]));
+            }
+            // Schmales Fenster
             win.Width = 1040;
             win.Height = 800;
+            win.SettingsPage.ShowTab(1);
             await Task.Delay(700);
             Save(win, Path.Combine(folder, "einstellungen-schmal.png"));
             win.SettingsPage.ScrollToEnd();
             await Task.Delay(400);
             Save(win, Path.Combine(folder, "einstellungen-schmal-unten.png"));
+            // Breitbild: Seiten stehen ab ihrer Höchstbreite mittig (nur zur Kontrolle, nicht für die README)
+            win.SettingsPage.ShowTab(0);
+            win.Width = 2400;
+            win.Height = 1000;
+            await Task.Delay(700);
+            Save(win, Path.Combine(folder, "breit-einstellungen.png"));
+            foreach (var (page, shot) in new[] { ("schedule", "breit-zeitplan.png"), ("history", "breit-verlauf.png"), ("drives", "breit-laufwerke.png") })
+            {
+                win.ShowPage(page);
+                await Task.Delay(600);
+                Save(win, Path.Combine(folder, shot));
+            }
+            win.ShowPage("settings");
             win.Width = 1440;
             win.Height = 900;
             await Task.Delay(500);
-            win.SettingsPage.ScrollToEnd();
-            await Task.Delay(400);
-            Save(win, Path.Combine(folder, "einstellungen-unten.png"));
 
             // Helles Design
             win.ShowPage("drives");

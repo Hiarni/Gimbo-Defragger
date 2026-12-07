@@ -10,7 +10,7 @@
     xmlns:vm="clr-namespace:GimboDefragger.App.ViewModels"
     d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
     mc:Ignorable="d">
-    <DockPanel Margin="0,0,24,20">
+    <DockPanel MaxWidth="{StaticResource PageWidth.Normal}" Margin="0,0,24,20">
         <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{l:T 'Alle Läufe, neueste oben: was gemacht wurde und was es gebracht hat.', 'All runs, latest first: what was done and what it achieved.'}" Symbol="History24" Title="{l:T 'Verlauf', 'History'}" Tone="Purple">
             <StackPanel Orientation="Horizontal">
                 <!-- Schnellfilter: alle, nur automatische, nur Probleme -->

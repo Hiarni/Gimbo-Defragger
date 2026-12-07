@@ -9,9 +9,18 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:c="clr-namespace:GimboDefragger.App.Controls"
     xmlns:l="clr-namespace:GimboDefragger.App"
+    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
 
     <l:TextVisibilityConverter x:Key="UiTextVis" />
+
+    <!--
+        Höchstbreiten der Seiten (gleich wie im Gimbo Backup): Bis dahin füllt eine Seite das Fenster, darüber steht sie mittig.
+        So bleibt alles auch auf Breitbild-Monitoren lesbar und zusammen im Blick.
+    -->
+    <sys:Double x:Key="PageWidth.Column">1000</sys:Double>
+    <sys:Double x:Key="PageWidth.Normal">1480</sys:Double>
+    <sys:Double x:Key="PageWidth.Wide">1760</sys:Double>
 
     <!--  Seitenkopf  -->
     <Style TargetType="c:UiPageHeader">
@@ -339,7 +348,7 @@
         <Setter Property="CornerRadius" Value="8" />
     </Style>
 
-    <!--  Einstellungskarte mit Symbol im farbigen Kreis (ersetzt für Seiten mit diesem Wörterbuch das Aussehen aus App.xaml)  -->
+    <!--  Einstellungskarte mit Symbol im farbigen Kreis; in einer SettingGroup als ruhige Zeile mit Trennlinie und grauem Symbol  -->
     <Style TargetType="c:SettingCard">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Margin" Value="0,0,0,4" />
@@ -347,6 +356,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="c:SettingCard">
                     <Border
+                        x:Name="Bd"
                         MinHeight="64"
                         Padding="14,11,16,11"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
@@ -370,12 +380,25 @@
                                 Size="34"
                                 Symbol="{TemplateBinding Icon}"
                                 Tone="{TemplateBinding Tone}" />
-                            <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
+                            <ui:SymbolIcon
+                                x:Name="Plain"
+                                Width="20"
+                                Margin="2,0,16,0"
+                                VerticalAlignment="Center"
+                                FontSize="20"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Symbol="{TemplateBinding Icon}"
+                                Visibility="Collapsed" />
+                            <StackPanel x:Name="Texts" Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
                                 <TextBlock
                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                    Text="{TemplateBinding Header}"
                                     TextWrapping="Wrap"
-                                    Visibility="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UiTextVis}}" />
+                                    Visibility="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UiTextVis}}"><Run Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" /><InlineUIContainer BaselineAlignment="Center"><ui:SymbolIcon
+                                            Margin="6,0,0,0"
+                                            FontSize="13"
+                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                            Symbol="Info16"
+                                            Visibility="{Binding Help, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UiTextVis}}" /></InlineUIContainer></TextBlock>
                                 <TextBlock
                                     Margin="0,2,0,0"
                                     FontSize="12"
@@ -394,14 +417,134 @@
                             <Setter TargetName="Part" Property="Grid.ColumnSpan" Value="2" />
                             <Setter TargetName="Part" Property="Margin" Value="0,10,0,0" />
                             <Setter TargetName="Badge" Property="VerticalAlignment" Value="Top" />
+                            <Setter TargetName="Plain" Property="VerticalAlignment" Value="Top" />
+                            <Setter TargetName="Plain" Property="Margin" Value="2,2,16,0" />
+                        </Trigger>
+                        <!--  Zeile in einem Gruppenkasten: kein eigener Rahmen, Trennlinie oben, graues Symbol ohne Kreis  -->
+                        <Trigger Property="Grouped" Value="True">
+                            <Setter Property="Margin" Value="0" />
+                            <Setter TargetName="Bd" Property="MinHeight" Value="58" />
+                            <Setter TargetName="Bd" Property="Padding" Value="16,10,16,10" />
+                            <Setter TargetName="Bd" Property="Background" Value="Transparent" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="0,1,0,0" />
+                            <Setter TargetName="Bd" Property="CornerRadius" Value="0" />
+                            <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Plain" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="Icon" Value="Empty">
                             <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Plain" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <!--  abhängige Einstellung: eingerückt unter die Schrift der Zeile darüber, ohne Symbol  -->
+                        <Trigger Property="Sub" Value="True">
+                            <Setter TargetName="Bd" Property="MinHeight" Value="50" />
+                            <Setter TargetName="Bd" Property="Padding" Value="54,8,16,8" />
+                            <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Plain" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.55" />
+                            <Setter Property="Opacity" Value="0.5" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  Gruppenkasten: ein Rahmen um mehrere Einstellungszeilen. Die Trennlinie der ersten Zeile liegt unter dem Rahmen.  -->
+    <Style TargetType="c:SettingGroup">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:SettingGroup">
+                    <Border
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True"
+                        CornerRadius="8">
+                        <ItemsPresenter Margin="0,-1,0,0" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  Reiter oben auf einer Seite (wie im Gimbo Converter): Text mit Akzentstrich unter dem gewählten  -->
+    <Style x:Key="UiPageTab" TargetType="TabItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border
+                        x:Name="Bd"
+                        Margin="0,0,2,0"
+                        Padding="14,8"
+                        Background="Transparent"
+                        Cursor="Hand"
+                        CornerRadius="5">
+                        <Grid>
+                            <ContentPresenter
+                                x:Name="Hd"
+                                HorizontalAlignment="Center"
+                                ContentSource="Header"
+                                TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <Border
+                                x:Name="Line"
+                                Height="3"
+                                Margin="6,0,6,-8"
+                                VerticalAlignment="Bottom"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                CornerRadius="1.5"
+                                Visibility="Hidden" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Hd" Property="TextElement.Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter TargetName="Hd" Property="TextElement.FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="UiPageTabs" TargetType="TabControl">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource UiPageTab}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <!--  Tag = Höchstbreite der Seitenspalte: Reiter und Linie stehen dann mittig über dem Inhalt  -->
+                        <ScrollViewer
+                            MaxWidth="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue=Infinity}"
+                            Margin="{TemplateBinding Padding}"
+                            HorizontalScrollBarVisibility="Auto"
+                            VerticalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,0,6" IsItemsHost="True" Orientation="Horizontal" />
+                        </ScrollViewer>
+                        <Border
+                            Grid.Row="1"
+                            Height="1"
+                            MaxWidth="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue=Infinity}"
+                            Margin="{TemplateBinding Padding}"
+                            Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                        <ContentPresenter Grid.Row="2" Margin="0,8,0,0" ContentSource="SelectedContent" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
