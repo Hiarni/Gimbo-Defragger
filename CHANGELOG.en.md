@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.2.1
+
+- Setup fixed: “Launch Gimbo Defragger” at the end of the installation failed because the program was started without administrator rights; it now starts right away
+
 ## 2.2.0
 
 - New main download: a **setup** that installs Gimbo Defragger to “Program Files”, with a Start menu entry, an optional desktop icon and an entry under “Apps” for removal

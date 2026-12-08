@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.2.1
+
+- Setup repariert: „Gimbo Defragger starten“ am Ende der Installation schlug fehl, weil das Programm ohne Administratorrechte gestartet wurde; jetzt startet es gleich
+
 ## 2.2.0
 
 - Neu als Hauptdownload: ein **Setup**, das Gimbo Defragger unter „Programme“ installiert, mit Startmenü-Eintrag, wahlweise Desktop-Symbol und Eintrag unter „Apps“ zum Entfernen
