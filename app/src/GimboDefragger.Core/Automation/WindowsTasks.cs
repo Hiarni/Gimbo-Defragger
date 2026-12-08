@@ -58,6 +58,24 @@ public static class WindowsTasks
         return "";
     }
 
+    /// <summary>Beim Deinstallieren: alle Aufgaben von Gimbo (Zeitplan, Autostart, Fortsetzen) und ihren Ordner entfernen.</summary>
+    public static void RemoveAll()
+    {
+        foreach (var name in new[] { ScheduleName, AutostartName, ResumeName })
+            try { Delete(name); } catch { }
+        try
+        {
+            // leeren Ordner in der Aufgabenplanung wegräumen (schtasks kann keine Ordner löschen)
+            dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+            service.Connect();
+            service.GetFolder("\\").DeleteFolder(Folder.Trim('\\'), 0);
+        }
+        catch
+        {
+            // Ordner bleibt (leer) stehen
+        }
+    }
+
     private static string? Delete(string name)
     {
         if (!Exists(name)) return null;

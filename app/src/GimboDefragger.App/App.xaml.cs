@@ -78,10 +78,20 @@ public partial class App
     /// <summary>Screenshots: Laufwerke wie nach dem Start ohne Analyse fotografieren (nur zwei Bilder).</summary>
     private bool _noAnalysis;
 
+    /// <summary>Auftrag des Deinstallierens an das laufende Gimbo: sicher anhalten und beenden, ohne Rückfrage.</summary>
+    public const string QuitArg = "--beenden-fuer-deinstallation";
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         var args = e.Args;
+        if (Has(args, "--deinstallieren"))
+        {
+            // vom Setup beim Entfernen gestartet: ohne Fenster aufräumen
+            InstallInfo.Cleanup();
+            Shutdown(0);
+            return;
+        }
         bool demo = Has(args, "--demo");
         bool auto = Has(args, "--auto");
         bool tray = Has(args, "--tray");
@@ -214,6 +224,14 @@ public partial class App
             }),
             a => Dispatcher.BeginInvoke(() =>
             {
+                // das Deinstallieren bittet ums Beenden: Läufe sicher anhalten (bleiben nicht zum Fortsetzen stehen)
+                if (a.Contains(QuitArg))
+                {
+                    _stopConfirmed = true;
+                    ClearLateRequests();
+                    ExitApp();
+                    return;
+                }
                 if (_exiting) _lateCommand = a;
                 else _ = RunCommandAsync(CommandLine.Parse(a), startedByIt: false);
             }));
@@ -253,6 +271,8 @@ public partial class App
             }, TaskScheduler.Default);
         }
         AfterWingetStart(args);
+        // installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen
+        if (!_vm.Demo) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, MainViewModel.AppVersion));
         _ = UpdateLoopAsync();
     }
 

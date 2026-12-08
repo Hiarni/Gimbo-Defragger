@@ -12,7 +12,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 [Download](../../releases) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
-<sub>Windows 10/11 (64-bit) · ZIP or winget · NTFS, FAT32, exFAT · English and German · light and dark</sub>
+<sub>Windows 10/11 (64-bit) · setup, portable ZIP or winget · NTFS, FAT32, exFAT · English and German · light and dark</sub>
 
 </div>
 
@@ -23,8 +23,9 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 ## Quick start
 
-1. Unzip the ZIP from [Releases](../../releases) and run `Gimbo Defragger.exe`. It asks for administrator rights, which every defragmenter needs.
-   Or with winget: `winget install Hiarni.GimboDefragger`, then run `gimbo-defragger` (Win+R); the first start creates a Start menu entry, updates then come through winget. The package is being submitted to Microsoft and becomes available once approved.
+1. **Setup** (recommended): run `Gimbo-Defragger-Setup-….exe` from [Releases](../../releases). It installs to “Program Files”, adds a Start menu entry and can be removed again under “Apps” (this also removes the schedule, autostart and Explorer menu; settings are kept).
+   **Portable**: unzip the ZIP and run `Gimbo Defragger.exe`, no installation. Both ask for administrator rights, which every defragmenter needs.
+   Or with winget: `winget install Hiarni.GimboDefragger` (installs the setup). The package is being submitted to Microsoft and becomes available once approved.
 2. Pick a drive on the left and press **Analyse**: the map shows its state. Drives are only read when you ask (spares sleeping disks); until then the list shows the last known state. Optionally Gimbo analyses all drives at startup (Settings).
 3. **Optimize** (hard disk) or **Run TRIM** (SSD). Several at once: tick them and press **Maintain**. More actions under **More …**.
 4. Under **Schedule**, let Gimbo take care of maintenance by itself and optionally turn off Windows' own drive optimizer.
@@ -110,7 +111,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 ## Command line
 
-For scripts and shortcuts (installed with winget the command is `gimbo-defragger`, otherwise `"Gimbo Defragger.exe"`):
+For scripts and shortcuts. The examples use the short `gimbo-defragger`: after installing it works via Win+R and `Start-Process`; in the command prompt and in scripts use the full path (`"C:\Program Files\Gimbo Defragger\Gimbo Defragger.exe"` or the unzipped EXE):
 
 | Command | What happens |
 |---|---|

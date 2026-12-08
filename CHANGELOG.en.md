@@ -12,6 +12,14 @@
 
 </div>
 
+## 2.2.0
+
+- New main download: a **setup** that installs Gimbo Defragger to “Program Files”, with a Start menu entry, an optional desktop icon and an entry under “Apps” for removal
+- The **portable version** stays: the same ZIP as before, unzip and run, no installation
+- **winget** now installs the setup (`winget install Hiarni.GimboDefragger`); `gimbo-defragger` keeps working via Win+R after installing
+- **Uninstalling** cleans up: a running Gimbo stops its runs safely, the schedule, autostart and Explorer menu are removed, and Windows' own drive optimization is turned back on; settings and history are kept for later
+- An update from within the app also records the new version under “Apps”, so Windows and winget see the right version
+
 ## 2.1.5
 
 <details>

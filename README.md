@@ -12,7 +12,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 [Download](../../releases) · [Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Änderungen](CHANGELOG.md)
 
-<sub>Windows 10/11 (64 Bit) · ZIP oder winget · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel</sub>
+<sub>Windows 10/11 (64 Bit) · Setup, portable ZIP oder winget · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel</sub>
 
 </div>
 
@@ -24,8 +24,9 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 ## Schnellstart
 
-1. ZIP aus [Releases](../../releases) entpacken und `Gimbo Defragger.exe` starten. Es fragt nach Administratorrechten, die braucht jedes Defragmentierprogramm.
-   Oder mit winget: `winget install Hiarni.GimboDefragger`, dann `gimbo-defragger` starten (Win+R); beim ersten Start entsteht ein Startmenü-Eintrag, Updates kommen dann über winget. Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
+1. **Setup** (empfohlen): `Gimbo-Defragger-Setup-….exe` aus [Releases](../../releases) ausführen. Es installiert unter „Programme“, legt einen Startmenü-Eintrag an und lässt sich unter „Apps“ wieder entfernen (dabei verschwinden auch Zeitplan, Autostart und Explorer-Menü; Einstellungen bleiben).
+   **Portabel**: die ZIP entpacken und `Gimbo Defragger.exe` starten, ohne Installation. Beide fragen nach Administratorrechten, die braucht jedes Defragmentierprogramm.
+   Oder mit winget: `winget install Hiarni.GimboDefragger` (installiert das Setup). Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
 2. Links ein Laufwerk wählen und **Analysieren**: Die Karte zeigt seinen Zustand. Gelesen wird erst auf Knopfdruck (schont schlafende Platten); bis dahin zeigt die Liste den letzten bekannten Stand. Auf Wunsch analysiert Gimbo beim Start alle Laufwerke (Einstellungen).
 3. **Optimieren** (Festplatte) oder **TRIM ausführen** (SSD). Mehrere auf einmal: ankreuzen und **Pflegen**. Weitere Aktionen unter **Mehr …**.
 4. Unter **Zeitplan** einstellen, dass Gimbo die Pflege künftig selbst erledigt, und auf Wunsch die Windows-eigene Laufwerksoptimierung abschalten.
@@ -111,7 +112,7 @@ Unter *Einstellungen → Allgemein → Kartenfarben* gibt es eine farbenblind-fr
 
 ## Befehlszeile
 
-Für Skripte und Verknüpfungen (über winget heißt der Befehl `gimbo-defragger`, sonst `"Gimbo Defragger.exe"`):
+Für Skripte und Verknüpfungen. In den Beispielen steht kurz `gimbo-defragger`: nach der Installation funktioniert das über Win+R und `Start-Process`, in der Eingabeaufforderung und in Skripten den vollen Pfad nehmen (`"C:\Program Files\Gimbo Defragger\Gimbo Defragger.exe"` bzw. die entpackte EXE):
 
 | Befehl | Was passiert |
 |---|---|
