@@ -69,7 +69,9 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-d
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-defragger.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Gimbo verlangt Administratorrechte: mit den Rechten des Setups starten. Als urspruenglicher Benutzer (Vorgabe bei
+; postinstall) scheiterte der Start mit Fehler 740 ("Der angeforderte Vorgang erfordert erhoehte Rechte").
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
 ; laufendes Gimbo sicher beenden, Aufgaben (Zeitplan, Autostart, Fortsetzen) und Explorer-Menue entfernen,
