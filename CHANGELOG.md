@@ -12,6 +12,42 @@
 
 </div>
 
+## 2.1.5
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-24.svg" alt="24 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Eine „Danach“-Wahl (z. B. Herunterfahren) blieb nach einem abgebrochenen Start unsichtbar stehen und griff später bei der nächtlichen Pflege |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Wurde Gimbo beendet oder Windows heruntergefahren, während die Automatik noch analysierte, galt die Pflege trotzdem als erledigt und ruhte die ganze Frist |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein vergessener Haken bei „Probelauf“ ließ auch Zeitplan und Leerlauf nur planen statt pflegen; der Probelauf gilt jetzt nur für Läufe von Hand |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Eine gerade abgezogene USB-Platte fiel beim Ändern der Laufwerksauswahl der Automatik still heraus |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Herunterfahren nach einem Lauf wartete nicht, wenn gerade eine weitere Pflege vorbereitet wurde |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Eine nebenbei abgebrochene Analyse verhinderte die gewählte „Danach“-Aktion des laufenden Durchgangs |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Jetzt automatisch pflegen“ tat während eines Laufs still nichts; jetzt kommt ein Hinweis |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Auf Windows in anderen Sprachen (z. B. Französisch) galten abgeschaltete Aufgaben anderer Defragmentierer und von Windows als eingeschaltet |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Bei noch nicht analysierten Laufwerken fehlte die Rückfrage zu Wiederherstellungspunkten vor „Lücken schließen“ |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Hatte Windows seit der Analyse in die gewählte Lücke geschrieben, blieb die Datei zersplittert, statt eine andere Lücke zu nehmen |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Dateien galten als gesperrt, wenn NTFS gerade erst frei gewordenen Platz noch zurückhielt, und blieben für den ganzen Lauf liegen |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | TRIM und Windows-Optimierung lesen die Fehlerausgabe gleichzeitig mit, damit defrag.exe nicht hängen bleiben kann |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-14B8A6?style=flat-square" alt="Gesundheit"></picture> | Seagate-Platten über 55–60 °C galten als „kritisch“, weil ihr Temperaturwert unter die Herstellergrenze fiel; jetzt zählt das als Hitze und die Pflege wird nur verschoben |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein Start während des Beendens (Startmenü, Zeitplan) ging verloren, das Fenster blitzte kurz auf; jetzt startet Gimbo danach neu |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Das automatische Update holte das Fenster nach Neustart in den Vordergrund, obwohl es im Infobereich versteckt war |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein maximiertes Fenster kam nicht maximiert wieder, wenn Gimbo minimiert beendet wurde |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Danach „Ruhezustand“: ein Fehlschlag konnte als Erfolg gelten, der Hinweis zum abgeschalteten Ruhezustand fehlte dann |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Doppelklick auf den Papierkorb in der Berichtsliste öffnete und löschte zusätzlich den nächsten Bericht |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | „Alle auswählen“ wählte bei teilweiser Auswahl alles ab statt alles an |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die Fenster „Alle SMART-Werte“ und „Lizenzen“ schließen jetzt mit Esc |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Nach dem Einstecken eines anderen Laufwerks zeigten Name und freier Platz in der Laufwerksliste teils den alten Stand |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Der Laufbericht zählte gestoppte TRIM-Läufe als erledigte TRIM-Läufe |
+| <picture><img src="https://img.shields.io/badge/Texte-64748B?style=flat-square" alt="Texte"></picture> | Die Prognose nannte sinkende Fragmentierung „bleibt praktisch gleich“ statt „wird eher weniger“ |
+| <picture><img src="https://img.shields.io/badge/Texte-64748B?style=flat-square" alt="Texte"></picture> | Der Hinweis zur Windows-Optimierung schickte „unten“ zum Leerlauf, der aber oben steht |
+
+</details>
+
 ## 2.1.4
 
 <details>

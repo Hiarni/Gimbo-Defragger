@@ -54,6 +54,8 @@ public static partial class Retrim
         var output = new StringBuilder();
         p.Start();
         using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
+        // stderr gleichzeitig lesen (wie ConsoleTool), sonst kann ein voller Fehlerpuffer defrag.exe anhalten
+        var errTask = p.StandardError.ReadToEndAsync(ct);
         var buf = new char[256];
         var reader = p.StandardOutput;
         int n;
@@ -71,7 +73,7 @@ public static partial class Retrim
             if (progress != null) ReportLines(text[..cut], progress);
         }
         if (progress != null && pending.Length > 0) ReportLines(pending.ToString(), progress);
-        output.Append(await p.StandardError.ReadToEndAsync(ct).ConfigureAwait(false));
+        output.Append(await errTask.ConfigureAwait(false));
         await p.WaitForExitAsync(ct).ConfigureAwait(false);
         return (p.ExitCode == 0, output.ToString().Replace("\r\n", "\n").Replace('\r', '\n'));
     }

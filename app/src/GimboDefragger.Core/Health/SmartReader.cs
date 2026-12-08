@@ -138,7 +138,13 @@ public static unsafe class SmartReader
         };
         var status = SmartStatus.Ok;
         string hint = "";
-        if (thr > 0 && cur <= thr && cur != 0)
+        if (thr > 0 && cur <= thr && cur != 0 && id is 190 or 194)
+        {
+            // Temperatur über der Grenze (bei Seagate ist 190 „100 − °C“): Hitze ist vorübergehend, kein Defekt
+            status = SmartStatus.Warn;
+            hint = L.T("Wärmer als vom Hersteller vorgesehen", "Warmer than the manufacturer allows");
+        }
+        else if (thr > 0 && cur <= thr && cur != 0)
         {
             status = SmartStatus.Bad;
             hint = L.T("Wert unter der Herstellergrenze", "Value below the manufacturer threshold");

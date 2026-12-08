@@ -182,6 +182,7 @@ public static class HealthProbe
         long? written = null, cyclesPower = null, realloc = null, pending = null, unsafeShut = null, uncorrectable = null;
         long? media = null, warnMin = null, critMin = null;
         bool nvmeTempWarn = false;
+        bool ataHeat = false;
         try
         {
             var log = SmartReader.ReadNvmeLog(diskNumber);
@@ -230,15 +231,20 @@ public static class HealthProbe
             // Lebensdauer: in fester Reihenfolge, der erste gültige Wert zählt (177 ist bei SandForce keine Lebensdauer)
             foreach (int id in LifeIds)
                 if (attrs.FirstOrDefault(a => a.Id == id) is { Current: > 0 and <= 100 } life) { wear = 100 - life.Current; break; }
-            if (attrs.Any(a => a.Status == SmartStatus.Bad))
+            // Temperatur-Attribute über ihrer Grenze sind Hitze, kein Defekt: unten als Hitze bewertet (HeatOnly)
+            static bool IsHeat(SmartAttribute a) => a.Id is 190 or 194;
+            ataHeat = attrs.Any(a => IsHeat(a) && a.Status == SmartStatus.Warn);
+            var bad = attrs.Where(a => a.Status == SmartStatus.Bad && !IsHeat(a)).ToList();
+            var warn = attrs.Where(a => a.Status == SmartStatus.Warn && !IsHeat(a)).ToList();
+            if (bad.Count > 0)
             {
                 state = HealthState.Bad;
-                notes.Add(L.T("SMART-Werte unter der Herstellergrenze: " + string.Join(", ", attrs.Where(a => a.Status == SmartStatus.Bad).Select(a => a.Name)), "SMART values below threshold: " + string.Join(", ", attrs.Where(a => a.Status == SmartStatus.Bad).Select(a => a.Name))));
+                notes.Add(L.T("SMART-Werte unter der Herstellergrenze: " + string.Join(", ", bad.Select(a => a.Name)), "SMART values below threshold: " + string.Join(", ", bad.Select(a => a.Name))));
             }
-            else if (attrs.Any(a => a.Status == SmartStatus.Warn))
+            else if (warn.Count > 0)
             {
                 state = Worse(state == HealthState.Unknown ? HealthState.Good : state, HealthState.Warning);
-                notes.Add(L.T("Auffällig: ", "Attention: ") + string.Join(", ", attrs.Where(a => a.Status == SmartStatus.Warn).Select(a => $"{a.Name} {a.RawText}")));
+                notes.Add(L.T("Auffällig: ", "Attention: ") + string.Join(", ", warn.Select(a => $"{a.Name} {a.RawText}")));
             }
             else if (state == HealthState.Unknown) state = HealthState.Good;
         }
@@ -263,7 +269,12 @@ public static class HealthProbe
             state = Worse(state, HealthState.Warning);
             notes.Add(L.T("Die SSD meldet eine Temperatur außerhalb ihrer Grenze.", "The SSD reports a temperature outside its threshold."));
         }
-        hot |= nvmeTempWarn;
+        else if (ataHeat)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T($"Wärmer als vom Hersteller vorgesehen{(temp is { } tw ? $": {tw} °C" : "")}.", $"Warmer than the manufacturer allows{(temp is { } te ? $": {te} °C" : "")}."));
+        }
+        hot |= nvmeTempWarn || ataHeat;
         if (state == HealthState.Unknown && (temp != null || hours != null)) state = HealthState.Good;
         bool heatOnly = hot && state == HealthState.Warning && defects is not (HealthState.Warning or HealthState.Bad);
 

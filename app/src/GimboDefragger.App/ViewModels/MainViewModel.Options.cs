@@ -736,8 +736,8 @@ public sealed partial class MainViewModel
                   "Right now Windows and Gimbo both maintain your drives. Turn it off so nothing is written twice; Gimbo then also handles TRIM for SSDs. You can turn it back on any time.")
             : L.T("Im Moment pflegen Windows und Gimbo beide. Abschalten, damit nicht doppelt geschrieben wird; schalte dann unter „Was die Automatik tut“ auch TRIM für SSDs ein. Wieder einschalten geht jederzeit.",
                   "Right now Windows and Gimbo both maintain your drives. Turn it off so nothing is written twice; then also turn on TRIM for SSDs under “What automation does”. You can turn it back on any time."),
-        (true, false) => L.T("Im Moment pflegt nur Windows. Das passt, solange du Gimbo nur von Hand nutzt. Schaltest du oben den Zeitplan oder unten den Leerlauf ein, kannst du Windows hier abschalten.",
-                             "Right now only Windows maintains your drives. That is fine as long as you use Gimbo by hand. Once you turn on the schedule above or idle maintenance below, you can turn Windows off here."),
+        (true, false) => L.T("Im Moment pflegt nur Windows. Das passt, solange du Gimbo nur von Hand nutzt. Schaltest du oben den Zeitplan oder den Leerlauf ein, kannst du Windows hier abschalten.",
+                             "Right now only Windows maintains your drives. That is fine as long as you use Gimbo by hand. Once you turn on the schedule or idle maintenance above, you can turn Windows off here."),
         (false, true) => Settings.AutoTrimSsd
             ? L.T("Gimbo pflegt allein: HDDs optimieren, SSDs per TRIM. Wieder einschalten geht jederzeit.",
                   "Gimbo maintains your drives on its own: optimizing HDDs, TRIM for SSDs. You can turn it back on any time.")
@@ -1048,7 +1048,9 @@ public sealed partial class MainViewModel
         // alle angehakt heißt gespeichert „alle“ (leere Liste, auch künftige Laufwerke); ein angehakter Wechseldatenträger
         // braucht aber die ausdrückliche Liste, sonst würde er still wieder übergangen
         bool removableOn = AutoDriveChoices.Any(c => c.IsOn && Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
-        Settings.AutoDrives = on.Count == AutoDriveChoices.Count && !removableOn ? new() : on;
+        // gerade nicht angeschlossene, ausdrücklich gewählte Laufwerke (z. B. USB-Platte) behalten, sonst fielen sie still heraus
+        var missing = Settings.AutoDrives.Where(l => !AutoDriveChoices.Any(c => c.Letter.TrimEnd('\\').Equals(l.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))).ToList();
+        Settings.AutoDrives = on.Count == AutoDriveChoices.Count && !removableOn && missing.Count == 0 ? new() : [.. on, .. missing];
         Settings.Save();
     }
 

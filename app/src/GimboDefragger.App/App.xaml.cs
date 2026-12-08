@@ -45,6 +45,34 @@ public partial class App
     private bool _autoPending;
     private bool _windowShown;
     private bool _exiting;
+    // Während des Beendens oder Neustarts kam ein Start einer zweiten Instanz (anzeigen, Zeitplan, Auftrag): nicht verlieren
+    private bool _lateShow;
+    private bool _lateAuto;
+    private string[]? _lateCommand;
+
+    private bool HasLateRequest => _lateShow || _lateAuto || _lateCommand != null;
+
+    private void ClearLateRequests()
+    {
+        _lateShow = _lateAuto = false;
+        _lateCommand = null;
+    }
+
+    /// <summary>Argumente für den neuen Prozess: ein Auftrag geht vor, dann der Zeitplan, sonst nur das Fenster zeigen.</summary>
+    private string LateArgs() =>
+        _lateCommand is { } a ? string.Join(" ", a.Select(x => x.Length == 0 || x.Contains(' ') ? "\"" + x.TrimEnd('\\') + "\"" : x))
+        : _lateAuto ? "--auto" : "";
+
+    /// <summary>Neustart gescheitert, dieses Programm läuft weiter: die gemerkten Wünsche jetzt erfüllen.</summary>
+    private void ReplayLateRequests()
+    {
+        bool show = _lateShow, auto = _lateAuto;
+        var cmd = _lateCommand;
+        ClearLateRequests();
+        if (cmd != null) _ = RunCommandAsync(CommandLine.Parse(cmd), startedByIt: false);
+        if (auto && _vm != null) _ = _vm.RunAutomaticAsync("schedule");
+        if (show) ShowMainWindow();
+    }
     private AppRelease? _release;
     private bool _mapStyles;
     /// <summary>Screenshots: Laufwerke wie nach dem Start ohne Analyse fotografieren (nur zwei Bilder).</summary>
@@ -174,8 +202,21 @@ public partial class App
         WarnBrokenSettings();
         // eingesteckte oder entfernte Laufwerke gleich zeigen, auch während eines Laufs
         if (!_vm.Demo) _drives = new DriveWatcher(() => { if (!_exiting) _vm.SyncDrives(); });
-        _single?.OnRequests(() => Dispatcher.BeginInvoke(ShowMainWindow), () => Dispatcher.BeginInvoke(() => _ = _vm.RunAutomaticAsync("schedule")),
-            a => Dispatcher.BeginInvoke(() => _ = RunCommandAsync(CommandLine.Parse(a), startedByIt: false)));
+        // beim Beenden oder Neustart die Wünsche merken und danach erfüllen (sonst ginge der Start verloren)
+        _single?.OnRequests(() => Dispatcher.BeginInvoke(() =>
+            {
+                if (_exiting) _lateShow = true;
+                else ShowMainWindow();
+            }), () => Dispatcher.BeginInvoke(() =>
+            {
+                if (_exiting) _lateAuto = true;
+                else _ = _vm.RunAutomaticAsync("schedule");
+            }),
+            a => Dispatcher.BeginInvoke(() =>
+            {
+                if (_exiting) _lateCommand = a;
+                else _ = RunCommandAsync(CommandLine.Parse(a), startedByIt: false);
+            }));
         _win.FilesDropped = paths => _ = _vm.DefragFilesAsync(paths);
 
         _startedAuto = auto;
@@ -273,7 +314,8 @@ public partial class App
 
     public void ShowMainWindow()
     {
-        if (_win == null) return;
+        // beim Beenden nicht kurz aufblitzen lassen (Wünsche einer zweiten Instanz merkt OnRequests)
+        if (_win == null || _exiting) return;
         _windowShown = true;
         if (!_win.IsVisible) _win.Show();
         if (_win.WindowState == WindowState.Minimized) _win.WindowState = WindowState.Normal;
@@ -323,7 +365,10 @@ public partial class App
         // Fenster gleich ausblenden: das Warten auf das Anhalten (bis zu 10 s) soll nicht wie ein Hänger wirken
         _win?.SavePlacement();
         _win?.Hide();
+        // Symbol gleich entfernen: während des Wartens soll es nicht mehr zum Öffnen einladen
+        if (_tray != null) _tray.Visible = false;
         await StopRunsAsync();
+        _vm?.ForgetUnstartedAutoRun();
         _settings.Save();
         await WaitForWindowsTasksAsync();
         _tray?.Dispose();
@@ -332,6 +377,11 @@ public partial class App
         if (_win != null) _win.ReallyClose = true;
         _win?.Close();
         _single?.Dispose();
+        if (HasLateRequest && ExePath.Length > 0)
+        {
+            try { Process.Start(new ProcessStartInfo(ExePath, LateArgs()) { UseShellExecute = false }); }
+            catch { }
+        }
         Shutdown();
     }
 
@@ -375,7 +425,10 @@ public partial class App
             wasVisible = _win?.IsVisible == true;
             _win?.Hide();
             await StopRunsAsync();
+            // wollte inzwischen jemand das Fenster sehen, nicht versteckt neu starten
+            if (_lateShow) extra = extra.Where(a => a != "--tray").ToArray();
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
+            _vm?.ForgetUnstartedAutoRun();
             _settings.Save();
             await WaitForWindowsTasksAsync();
             Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
@@ -391,6 +444,7 @@ public partial class App
             }
             if (wasVisible) _win?.Show();
             Dialog.Info(ex.Message, DialogKind.Warning);
+            ReplayLateRequests();
             return false;
         }
         // Der neue Prozess läuft: dieses Programm in jedem Fall beenden
@@ -418,6 +472,8 @@ public partial class App
         try
         {
             _vm?.StopAll();
+            // eine noch nicht gestartete Automatik zählt nicht als erledigt (die Fortsetzung danach kommt nicht mehr dazu)
+            _vm?.ForgetUnstartedAutoRun();
             _win?.SavePlacement();
             _settings.Save();
             if (_win != null) _win.ReallyClose = true;
@@ -751,7 +807,7 @@ public partial class App
                 return;
             }
             AppUpdate.Swap(exe, newExe);
-            if (!await RestartAsync([_windowShown ? "" : "--tray"]))
+            if (!await RestartAsync([_win?.IsVisible == true ? "" : "--tray"]))
             {
                 // Kein Neustart (abgelehnt oder gescheitert): die laufende Version zurücklegen, sonst hinge jedes weitere Update an der .old
                 AppUpdate.Unswap(exe);

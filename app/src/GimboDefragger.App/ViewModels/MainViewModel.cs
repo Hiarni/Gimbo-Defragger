@@ -312,8 +312,10 @@ public sealed partial class MainViewModel : ObservableObject
         }
         set
         {
-            bool on = value != false;
+            // das Kästchen kennt nur an/aus: aus dem Zwischenstand (einige angehakt) kommt „aus“, gemeint ist „alle an“
+            bool on = value != false || AllChecked == null;
             foreach (var d in Drives.Where(d => d.Supported)) d.IsChecked = on;
+            OnPropertyChanged();
         }
     }
 
@@ -1303,6 +1305,7 @@ public sealed partial class MainViewModel : ObservableObject
                 d.ResultTone = UiTone.Warn;
                 d.ResultText = L.T("Abgebrochen", "Cancelled");
                 StatusLine = L.T("Gestoppt", "Stopped");
+                ForgetAfterIfIdle();
                 return;
             }
             if (ShuttingDown) return; // Programm endet gerade: keinen Lauf mehr starten
@@ -1338,7 +1341,14 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RunAutomaticAsync(string reason)
     {
         bool unattended = reason is "schedule" or "idle";
-        if (AnyRunning) return;
+        if (AnyRunning)
+        {
+            // von Hand angestoßen: nicht still nichts tun
+            if (!unattended)
+                Dialog.Info(L.T("Es läuft schon ein Durchgang. Die automatische Pflege lässt sich danach starten.",
+                                "A run is already in progress. Automatic maintenance can be started after it."));
+            return;
+        }
         if (!CanWork)
         {
             if (unattended) FinishEmpty(new BatchOutcome(true, 0));
@@ -1375,20 +1385,25 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.Save();
         // auch geplante und Leerlauf-Läufe frischen die Seite Zeitplan auf
         OnPropertyChanged(nameof(LastAutoRunText));
+        _autoUndo = (prevAutoRun, prevAutoTrigger, prevScheduled);
         try
         {
             var list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && AutoRemovableOk(d)).ToList();
-            bool started = await MaintainAsync(list, automatic: unattended, force: false, idle: reason == "idle");
-            if (!started && _hotPostponed && prevScheduled is { } prev && !ShuttingDown)
+            // sobald der Durchgang läuft, zählt die Pflege (wird er beim Beenden unterbrochen, setzt „Fortsetzen“ ihn fort)
+            bool started = await MaintainAsync(list, automatic: unattended, force: false, idle: reason == "idle", started: () => _autoUndo = null);
+            _autoUndo = null;
+            if (!started && _hotPostponed && prevScheduled is { } prev)
             {
                 // nur verschoben (zu warm): der Termin ist nicht erledigt, ein späterer Start der Aufgabe holt ihn nach
                 Settings.LastScheduledRun = prev;
                 Settings.Save();
             }
-            if (!started && !_maintainSettled && !ShuttingDown)
+            if (!started && !_maintainSettled)
             {
+                // auch beim Beenden: eine abgebrochene Vorbereitung hat nichts gepflegt
                 Settings.LastAutoRun = prevAutoRun;
                 Settings.LastAutoTrigger = prevAutoTrigger;
+                if (ShuttingDown && prevScheduled is { } ps) Settings.LastScheduledRun = ps;
                 Settings.Save();
                 OnPropertyChanged(nameof(LastAutoRunText));
                 // der Leerlauf versucht es frühestens in zwei Stunden wieder (nicht in jedem Takt, nicht ständig Meldungen)
@@ -1397,9 +1412,26 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
+            _autoUndo = null;
             AutomaticRun = false;
             _autoTrigger = null;
         }
+    }
+
+    /// <summary>Stand vor einer automatischen Pflege, die noch vorbereitet wird (Analyse, Rückfragen).</summary>
+    private (DateTime AutoRun, string Trigger, DateTime? Scheduled)? _autoUndo;
+
+    /// <summary>
+    /// Abmelden oder Herunterfahren, bevor das Speichern der Einstellungen ohne Warten passiert: eine automatische Pflege,
+    /// die noch nicht gestartet hat, zählt nicht als erledigt (sonst ruhte sie bei „wöchentlich“/„monatlich“ die ganze Frist).
+    /// </summary>
+    public void ForgetUnstartedAutoRun()
+    {
+        if (_autoUndo is not { } u) return;
+        _autoUndo = null;
+        Settings.LastAutoRun = u.AutoRun;
+        Settings.LastAutoTrigger = u.Trigger;
+        if (u.Scheduled is { } s) Settings.LastScheduledRun = s;
     }
 
     /// <summary>
@@ -1414,7 +1446,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Wechseldatenträger pflegt die Automatik nur, wenn sie in der Auswahl ausdrücklich angehakt sind (nicht bei „alle“).</summary>
     private bool AutoRemovableOk(DriveViewModel d) => !d.Info.Removable || Settings.AutoDrives.Count > 0;
 
-    private async Task<bool> MaintainAsync(List<DriveViewModel> list, bool automatic, bool force, bool idle = false)
+    private async Task<bool> MaintainAsync(List<DriveViewModel> list, bool automatic, bool force, bool idle = false, Action? started = null)
     {
         if (list.Count == 0)
         {
@@ -1481,9 +1513,9 @@ public sealed partial class MainViewModel : ObservableObject
             FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
             return false;
         }
-        if (await StartBatchAsync(jobs, automatic, idle: idle)) return _maintainSettled = true;
+        if (await StartBatchAsync(jobs, automatic, idle: idle, started: started)) return _maintainSettled = true;
         // nur „zu warm“ holt die Pflege später nach; übersprungen wegen Gesundheit oder abgelehnt gilt als erledigt
-        _maintainSettled = !_hotPostponed;
+        _maintainSettled = !_hotPostponed && !ShuttingDown;
         FinishEmpty(new BatchOutcome(automatic, 0, IdleOnly: idle));
         return false;
     }
@@ -1494,13 +1526,17 @@ public sealed partial class MainViewModel : ObservableObject
     /// idle: von der Leerlauf-Automatik gestartet.
     /// </summary>
     private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, Dictionary<DriveViewModel, List<string>>? paths = null,
-        bool resumed = false, bool idle = false)
+        bool resumed = false, bool idle = false, Action? started = null)
     {
         // SSD: „Optimieren“ (Befehlszeile, Fortsetzen, SSD ohne TRIM) ordnet nichts um wie bei einer HDD, sondern
         // defragmentiert nur sehr zersplitterte Dateien; so stimmen auch Bericht und Verlauf
         jobs = jobs.Select(j => j.Job == JobKind.Optimize && j.Drive.IsSsd ? (j.Drive, Job: JobKind.Defragment) : j)
             .Where(j => j.Drive.Supported && !j.Drive.IsWorking).ToList();
-        if (jobs.Count == 0 || !CanWork || ShuttingDown) return false;
+        if (jobs.Count == 0 || !CanWork || ShuttingDown)
+        {
+            ForgetAfterIfIdle();
+            return false;
+        }
 
         // Gesundheit frisch lesen und Rückfragen: solange gilt der Durchgang als „in Vorbereitung“, damit weder Leerlauf noch
         // Zeitplan dazwischen auf denselben Laufwerken starten; „Alle stoppen“ (Infobereich) verwirft ihn
@@ -1510,6 +1546,15 @@ public sealed partial class MainViewModel : ObservableObject
             // SMART kann sich seit dem Start geändert haben (die Automatik läuft evtl. Tage später): vor dem Schreiben neu lesen
             try { await Task.WhenAll(jobs.Where(j => j.Job is not (JobKind.Retrim or JobKind.Check)).Select(j => j.Drive).Distinct().Select(d => d.LoadHealthAsync())); }
             catch (Exception ex) { Debug.WriteLine(ex); } // dann gilt der zuletzt gelesene Stand
+            // Wiederherstellungspunkte kennen, sonst fehlen die Rückfragen bei noch nicht analysierten Laufwerken
+            if (!automatic && !resumed && !Demo)
+                foreach (var d in jobs.Where(j => j.Job is not (JobKind.Retrim or JobKind.Check or JobKind.Analyze)).Select(j => j.Drive).Distinct()
+                                      .Where(d => !d.IsSsd && !d.Blocked && d.Shadows == null).ToList())
+                {
+                    if (prep.IsCancellationRequested || ShuttingDown) break;
+                    try { await d.LoadShadowsAsync(); }
+                    catch (Exception ex) { Debug.WriteLine(ex); }
+                }
             if (!prep.IsCancellationRequested) AskBeforeStart(jobs, automatic, resumed);
         }
         finally
@@ -1525,10 +1570,16 @@ public sealed partial class MainViewModel : ObservableObject
         // während der Rückfragen kann ein Laufwerk anders in Arbeit gegangen sein (Analyse, Fortsetzen, zweiter Klick)
         jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
         // ein Dialog kann lange offen stehen: endet das Programm inzwischen, nichts mehr starten
-        if (jobs.Count == 0 || ShuttingDown) return false;
+        if (jobs.Count == 0 || ShuttingDown)
+        {
+            ForgetAfterIfIdle();
+            return false;
+        }
 
         if (_outstanding == 0)
         {
+            // aus der Vorbereitung wird ein neuer Durchgang: dessen Ende entscheidet über die Danach-Aktion
+            _deferredAfter = null;
             _batchTotal = 0;
             _batchDone = 0;
             lock (_batchResults) _batchResults.Clear();
@@ -1552,6 +1603,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AfterThisRunIndex));
         _outstanding += jobs.Count;
         _batchTotal += jobs.Count;
+        foreach (var (d, _) in jobs) _batchDrives.Add(d);
+        started?.Invoke();
         if (automatic) foreach (var (d, _) in jobs) _autoJobs.Add(d);
         var pending = new Dictionary<DriveViewModel, PendingRun>();
         foreach (var (d, job) in jobs)
@@ -1867,9 +1920,33 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ein Durchgang endet, ohne dass etwas startete: Ergebnis melden und eine Wahl für ihn vergessen.</summary>
     private void FinishEmpty(BatchOutcome outcome)
     {
-        if (_outstanding == 0 && _preparing == 0) AfterThisRun = null;
+        ForgetAfterIfIdle();
         BatchFinished?.Invoke(outcome);
     }
+
+    /// <summary>Nichts läuft und nichts wird vorbereitet: eine nur für diesen Durchgang gewählte Danach-Aktion vergessen
+    /// (sonst griffe sie unsichtbar bei einem späteren Durchgang, etwa der nächtlichen Pflege).</summary>
+    private void ForgetAfterIfIdle()
+    {
+        if (_outstanding == 0 && _preparing == 0) AfterThisRun = null;
+    }
+
+    /// <summary>
+    /// Ein Durchgang endete, während noch etwas vorbereitet wurde: seine Danach-Aktion wartet. Wird daraus ein neuer Durchgang,
+    /// gilt dessen Ende; endet die Vorbereitung ohne Durchgang, wird sie hier nachgereicht.
+    /// </summary>
+    private BatchOutcome? _deferredAfter;
+
+    /// <summary>Nach dem Ende einer Vorbereitung (auf dem Oberflächen-Thread, nach einem gleich folgenden Start): wartende Danach-Aktion nachreichen.</summary>
+    private void ReleaseDeferredAfter()
+    {
+        if (_deferredAfter is not { } o || _outstanding > 0 || _preparing > 0) return;
+        _deferredAfter = null;
+        if (!ShuttingDown) BatchFinished?.Invoke(o);
+    }
+
+    /// <summary>Laufwerke des laufenden Durchgangs: nur deren Stopp unterdrückt die Danach-Aktion.</summary>
+    private readonly HashSet<DriveViewModel> _batchDrives = [];
 
     private void FinishBatch()
     {
@@ -1913,11 +1990,19 @@ public sealed partial class MainViewModel : ObservableObject
         bool stopped = _userStopped || cancelled > 0;
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
         bool noAfter = stopped || filesOnly || ((_batchIdleOnly || _batchResumedOnly || _batchLightOnly) && after == null);
-        int completed = noAfter ? 0 : done.Count;
-        AfterThisRun = null;
+        // wird noch etwas vorbereitet (Analyse vor der Pflege, Start-Layout), nicht mittendrin herunterfahren: die eigene
+        // Wahl gilt dann für den Durchgang, der daraus entsteht
+        bool preparing = _preparing > 0;
+        int completed = noAfter || preparing ? 0 : done.Count;
+        if (!preparing) AfterThisRun = null;
         OnPropertyChanged(nameof(AfterThisRunIndex));
         _userStopped = false;
+        _batchDrives.Clear();
         BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, _batchStarted, after));
+        // die Danach-Aktion nachreichen, falls aus der Vorbereitung kein neuer Durchgang wird (sonst ginge sie verloren)
+        _deferredAfter = preparing && !noAfter && done.Count > 0
+            ? new BatchOutcome(automatic, done.Count, false, _batchIdleOnly, _batchLightOnly, _batchStarted, after)
+            : null;
     }
 
     /// <summary>Pausen der Automatik vergessen (Durchgang zu Ende oder vom Nutzer gestoppt).</summary>
@@ -1954,6 +2039,7 @@ public sealed partial class MainViewModel : ObservableObject
         cts.Dispose();
         _preparing--;
         RaiseRunState();
+        if (_preparing == 0 && _deferredAfter != null) Later(ReleaseDeferredAfter);
     }
 
     [RelayCommand]
@@ -1964,7 +2050,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Selected is not { } d) return;
         // gehört das Laufwerk zum laufenden Durchgang, folgt keine Danach-Aktion (Herunterfahren usw.)
-        if (_outstanding > 0 && d.IsWorking) _userStopped = true;
+        if (_outstanding > 0 && d.IsWorking && _batchDrives.Contains(d)) _userStopped = true;
         foreach (var (cts, drive) in _preps.ToList())
             if (drive == d) cts.Cancel();
         d.Stop();

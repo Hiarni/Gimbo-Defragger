@@ -582,7 +582,8 @@ public sealed partial class DriveViewModel : ObservableObject
                                  "Windows blocks access to single files here; only the Windows optimization of the whole drive is possible.");
                 return null;
             }
-            if (Blocked && settings.DryRun)
+            // Probelauf nur von Hand: ein vergessener Haken soll die nächtliche Pflege nicht dauerhaft leerlaufen lassen
+            if (Blocked && settings.DryRun && !automatic)
             {
                 // die Windows-Optimierung kennt keinen Probelauf: sie würde wirklich verschieben
                 LastRunNotPossible = true;
@@ -613,6 +614,7 @@ public sealed partial class DriveViewModel : ObservableObject
             if (model.Map == null) model.BuildMap(4000);
             bool gentle = Gentle(settings, job);
             var eff = settings.ForDrive(Letter, gentle);
+            if (automatic) eff.DryRun = false;
             var plain = settings.ForDrive(Letter);
             var bootOrder = job == JobKind.BootOptimize ? Classifier.ReadBootLayout(Info.Root) : null;
             var only = job == JobKind.Files && paths != null ? Classifier.Matcher(model, paths) : null;
@@ -1051,5 +1053,12 @@ public sealed partial class DriveViewModel : ObservableObject
         OnPropertyChanged(nameof(SpaceText));
         OnPropertyChanged(nameof(UsedFraction));
         OnPropertyChanged(nameof(UsedText));
+        // lesen ebenfalls aus Info (Name, freier Platz in der Modellzeile)
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(ModelLine));
+        OnPropertyChanged(nameof(HealthLine));
+        OnPropertyChanged(nameof(HealthLineSep));
+        OnPropertyChanged(nameof(HealthTip));
     }
 }

@@ -17,7 +17,11 @@ public partial class MainWindow
         vm.NavigateRequested += ShowPage;
         vm.ResetWindowRequested += ResetPlacement;
         IsVisibleChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
-        StateChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
+        StateChanged += (_, _) =>
+        {
+            vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
+            if (WindowState != WindowState.Minimized) _lastState = WindowState;
+        };
         // Start im Infobereich: das Fenster erscheint nie, die Ereignisse oben kämen nicht (sonst rechnete der Takt wie bei offenem Fenster)
         vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         RestorePlacement();
@@ -179,8 +183,15 @@ public partial class MainWindow
                 Top = s.WindowTop;
             }
         }
-        if (s.WindowMaximized) WindowState = WindowState.Maximized;
+        if (s.WindowMaximized)
+        {
+            WindowState = WindowState.Maximized;
+            _lastState = WindowState.Maximized;
+        }
     }
+
+    /// <summary>Letzter Zustand vor dem Minimieren: ein maximiertes Fenster in der Taskleiste soll maximiert wiederkommen.</summary>
+    private WindowState _lastState = WindowState.Normal;
 
     public void SavePlacement()
     {
@@ -192,6 +203,6 @@ public partial class MainWindow
         s.WindowTop = b.Top;
         s.WindowWidth = b.Width;
         s.WindowHeight = b.Height;
-        s.WindowMaximized = WindowState == WindowState.Maximized;
+        s.WindowMaximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && _lastState == WindowState.Maximized);
     }
 }

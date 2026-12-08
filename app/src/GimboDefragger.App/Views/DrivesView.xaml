@@ -672,7 +672,7 @@
                             Margin="0,8,0,0"
                             Content="{l:T 'Probelauf: nur planen und zeigen', 'Dry run: plan and show only'}"
                             IsChecked="{Binding Settings.DryRun}"
-                            ToolTip="{l:T 'Zeigt auf der Karte, was passieren würde, ohne etwas zu verschieben', 'Shows on the map what would happen without moving anything'}" />
+                            ToolTip="{l:T 'Zeigt auf der Karte, was passieren würde, ohne etwas zu verschieben. Gilt nur für Läufe von Hand, Zeitplan und Leerlauf pflegen wirklich.', 'Shows on the map what would happen without moving anything. Applies to manual runs only; schedule and idle maintenance really maintain.'}" />
                     </StackPanel>
                 </Border>
 

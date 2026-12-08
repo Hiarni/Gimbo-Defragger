@@ -12,6 +12,42 @@
 
 </div>
 
+## 2.1.5
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-24.svg" alt="24 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | An “After” choice (e.g. shut down) stayed set invisibly after a cancelled start and later applied to the nightly maintenance |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If Gimbo was closed or Windows shut down while automation was still analyzing, maintenance still counted as done and paused for the whole period |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A forgotten “Dry run” tick also made the schedule and idle maintenance only plan instead of maintain; dry run now applies to manual runs only |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A USB drive that was unplugged at the moment silently dropped out when changing the automation drive selection |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Shutting down after a run did not wait while another maintenance was still being prepared |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Cancelling an unrelated analysis prevented the chosen “After” action of the running batch |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Maintain automatically now” silently did nothing during a run; it now shows a notice |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | On Windows in other languages (e.g. French) disabled tasks of other defragmenters and of Windows were shown as on |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | For drives not analyzed yet the restore point question before “Close gaps” was missing |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | If Windows had written into the chosen gap since the analysis, the file stayed fragmented instead of using another gap |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Files were treated as locked when NTFS was still holding back space that had just been freed, and were left alone for the whole run |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | TRIM and the Windows optimizer now read the error output at the same time, so defrag.exe cannot get stuck |
+| <picture><img src="https://img.shields.io/badge/Health-14B8A6?style=flat-square" alt="Health"></picture> | Seagate drives above 55–60 °C were rated “critical” because their temperature value fell below the vendor threshold; this now counts as heat and maintenance is only postponed |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A start while Gimbo was closing (Start menu, schedule) was lost and the window flashed briefly; Gimbo now starts again afterwards |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | The automatic update brought the window to the front after restarting although it was hidden in the notification area |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A maximized window did not come back maximized when Gimbo was closed while minimized |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | After-action “Hibernate”: a failure could count as success, so the hint about hibernation being off was missing |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Double-clicking the bin in the report list also opened and deleted the next report |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | “Select all” cleared everything instead of selecting everything when only some drives were ticked |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The “All SMART values” and “Licenses” windows now close with Esc |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | After plugging in another drive, name and free space in the drive list partly showed the old state |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | The runs report counted stopped TRIM runs as completed ones |
+| <picture><img src="https://img.shields.io/badge/Texts-64748B?style=flat-square" alt="Texts"></picture> | The forecast called falling fragmentation “stays practically the same” instead of “is rather going down” |
+| <picture><img src="https://img.shields.io/badge/Texts-64748B?style=flat-square" alt="Texts"></picture> | The Windows optimizer hint pointed “below” to idle maintenance, which is above |
+
+</details>
+
 ## 2.1.4
 
 <details>

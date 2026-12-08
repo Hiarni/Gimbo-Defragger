@@ -29,9 +29,34 @@ public static partial class SystemTools
     /// <summary>Ist die geplante Laufwerksoptimierung von Windows aktiv? null = nicht gefunden.</summary>
     public static bool? WindowsDefragEnabled()
     {
+        if (TaskEnabled(WindowsDefragTask) is { } on) return on;
         var (code, o) = Run("schtasks.exe", $"/Query /TN \"{WindowsDefragTask}\" /FO CSV /NH");
         if (code != 0) return null;
         return !IsDisabledText(o);
+    }
+
+    /// <summary>
+    /// Ist eine geplante Aufgabe eingeschaltet? Liest das XML der Aufgabe, weil die Status-Spalte von schtasks in der
+    /// Sprache von Windows steht (nur „Deaktiviert“/„Disabled“ wären erkennbar). null = nicht lesbar.
+    /// </summary>
+    public static bool? TaskEnabled(string name) => ScheduleCheck.ReadTask(name) is { } xml ? EnabledInXml(xml) : null;
+
+    /// <summary>&lt;Settings&gt;&lt;Enabled&gt; aus dem XML einer Aufgabe; fehlt das Element, ist die Aufgabe an.</summary>
+    internal static bool? EnabledInXml(string xml)
+    {
+        try
+        {
+            var doc = System.Xml.Linq.XDocument.Parse(xml);
+            var ns = doc.Root?.Name.Namespace ?? System.Xml.Linq.XNamespace.None;
+            var settings = doc.Root?.Element(ns + "Settings");
+            if (settings == null) return true;
+            string? v = settings.Element(ns + "Enabled")?.Value.Trim();
+            return v == null || !v.Equals("false", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>Geplante Aufgabe an- oder abschalten. Rückgabe: Fehlertext oder null.</summary>
@@ -100,7 +125,8 @@ public static partial class SystemTools
                 string display = name.Equals(WindowsDefragTask, StringComparison.OrdinalIgnoreCase)
                     ? L.T("Windows: Laufwerke optimieren (Zeitplan)", "Windows: Optimize drives (schedule)")
                     : name.TrimStart('\\');
-                list.Add(new ForeignDefragger("task", name, display, !IsDisabledText(status)));
+                // Status-Spalte ist übersetzt: wenn möglich den Zustand aus dem XML der Aufgabe lesen
+                list.Add(new ForeignDefragger("task", name, display, TaskEnabled(name) ?? !IsDisabledText(status)));
             }
         }
         var (scode, so) = Run("sc.exe", "query type= service state= all bufsize= 65535", 60000);

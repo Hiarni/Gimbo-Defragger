@@ -14,6 +14,8 @@ public partial class SmartWindow
     public SmartWindow(DriveViewModel drive)
     {
         InitializeComponent();
+        // Esc schließt wie bei anderen Dialogen
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };
         var h = drive.Health ?? new DriveHealth();
         Title = L.T($"SMART · {drive.Name}", $"SMART · {drive.Name}");
         Bar.Title = Title;

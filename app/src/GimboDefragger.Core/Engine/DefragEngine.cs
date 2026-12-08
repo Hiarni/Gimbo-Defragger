@@ -368,14 +368,27 @@ public sealed class DefragEngine
             // 2. Am Ort verlängern: hinter dem ersten Stück ist genug frei für den Rest
             if (!ok) ok = JoinInPlace(f, aroundLargest: false);
 
-            // 3. Sonst als Ganzes in die erste passende Lücke (vorne = schneller bei HDDs)
+            // 3. Sonst als Ganzes in die erste passende Lücke (vorne = schneller bei HDDs). War das Ziel inzwischen belegt
+            //    (Windows hat seit der Analyse dort geschrieben), ist es jetzt als fremd gebucht: mit der nächsten Lücke neu planen
             if (!ok)
             {
-                long target;
-                lock (_m.Sync) target = _m.Free.FirstFit(n);
-                if (target >= 0) ok = MoveFile(f, target);
-                else if (MoveInFewPieces(f)) { ok = true; inPieces++; }
-                else noSpace++;
+                long last = -1;
+                for (int attempt = 0; attempt < 3 && !ok; attempt++)
+                {
+                    if (attempt > 0 && (!f.Movable || f.Fragments < 2)) break;
+                    long target;
+                    lock (_m.Sync) target = _m.Free.FirstFit(f.Clusters);
+                    // dieselbe Lücke wie eben (nichts als fremd gebucht, z. B. frisch frei): kein zweites Warten
+                    if (target >= 0 && target == last) break;
+                    last = target;
+                    if (target >= 0) ok = MoveFile(f, target);
+                    else
+                    {
+                        if (MoveInFewPieces(f)) { ok = true; inPieces++; }
+                        else noSpace++;
+                        break;
+                    }
+                }
             }
             if (!ok && f.Fragments > 1) Skip(f);
             Advance(n);
@@ -972,10 +985,12 @@ public sealed class DefragEngine
                                 // Ohne Belegungs-Abfrage (oder nach vergeblichem Warten auf den Prüfpunkt) ist offen, ob es am Ziel
                                 // oder an der Datei liegt. Lehnt NTFS die Datei auch an einem zweiten Ziel ab, liegt es an ihr;
                                 // so kostet eine nicht verschiebbare Datei höchstens einen Schritt freien Platz, nicht eine Lücke je Phase.
+                                // fresh: selbst frei gemachtes Ziel, nur diesmal auslassen (nach dem Prüfpunkt wieder nutzbar);
+                                // zählt nicht als Ablehnung der Datei, sonst gälte sie nach zwei solchen Zielen als gesperrt
+                                if (fresh) break;
                                 int times = _refusals[f] = _refusals.GetValueOrDefault(f) + 1;
                                 if (times >= 2) locked = true;
-                                else if (!fresh) { refused = step; refusedBlind = true; }
-                                // fresh: selbst frei gemachtes Ziel, nur diesmal auslassen (nach dem Prüfpunkt wieder nutzbar)
+                                else { refused = step; refusedBlind = true; }
                                 break;
                             }
                         }

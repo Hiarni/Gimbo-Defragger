@@ -140,22 +140,23 @@ public static class FragHistory
             until = now >= thresholdPercent ? 0 : (thresholdPercent - now) / perDay;
 
         string text;
-        if (perWeek < 0.05)
+        if (perWeek <= -0.05)
+            text = L.T("Wird eher weniger: nichts zu tun.", "Is rather going down: nothing to do.");
+        else if (perWeek < 0.05 || until == null)
             text = L.T("Bleibt praktisch gleich: Optimieren ist selten nötig, ein monatlicher Zeitplan reicht.",
                        "Stays practically the same: optimizing is rarely needed, a monthly schedule is enough.");
         else if (until is 0)
             text = L.T($"Steigt um {perWeek:0.0} % pro Woche und liegt über der Schwelle von {thresholdPercent:0.#} %: Optimieren lohnt sich jetzt.",
                        $"Rises {perWeek:0.0} % per week and is above the {thresholdPercent:0.#} % threshold: optimizing pays off now.");
-        else if (until is { } d)
+        else
         {
+            double d = until.Value;
             string when = d < 10 ? L.T("ein wöchentlicher Zeitplan passt", "a weekly schedule fits")
                 : d < 45 ? L.T("alle zwei bis vier Wochen reicht", "every two to four weeks is enough")
                 : L.T("ein monatlicher Zeitplan reicht", "a monthly schedule is enough");
             text = L.T($"Steigt um {perWeek:0.0} % pro Woche, die Schwelle von {thresholdPercent:0.#} % wäre in etwa {Math.Ceiling(d):0} Tagen erreicht: {when}.",
                        $"Rises {perWeek:0.0} % per week, the {thresholdPercent:0.#} % threshold would be reached in about {Math.Ceiling(d):0} days: {when}.");
         }
-        else
-            text = L.T("Wird eher weniger: nichts zu tun.", "Is rather going down: nothing to do.");
         return new FragForecast(perWeek, until, text);
     }
 }

@@ -10,6 +10,8 @@ public partial class LicensesWindow
     public LicensesWindow()
     {
         InitializeComponent();
+        // Esc schließt wie bei anderen Dialogen
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };
         Title = L.T("Lizenzen", "Licenses");
         Bar.Title = Title;
         Head.Title = L.T("Lizenzen und Hinweise", "Licenses and notices");

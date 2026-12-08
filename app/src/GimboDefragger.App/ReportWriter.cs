@@ -259,7 +259,7 @@ public static class ReportWriter
         var opt = real.Where(e => HistoryRow.HasFragDelta(e) && e.FragmentationBefore > 0).ToList();
         if (opt.Count > 0)
             Kpi(sb, L.T("Fragmentierung gesenkt", "Fragmentation reduced"), Fmt.Percent(opt.Average(e => e.FragmentationBefore - e.FragmentationAfter)), L.T("im Schnitt je Lauf", "average per run"), "ok");
-        Kpi(sb, "TRIM", Fmt.Number(real.Count(e => e.Job == JobKind.Retrim)), L.T("Läufe", "runs"));
+        Kpi(sb, "TRIM", Fmt.Number(real.Count(e => e.Job == JobKind.Retrim && !e.Cancelled)), L.T("Läufe", "runs"));
         int problems = runs.Count(e => e.Failed) + runs.Count(e => e.Cancelled);
         Kpi(sb, L.T("Fehler / gestoppt", "Errors / stopped"), $"{runs.Count(e => e.Failed)} / {runs.Count(e => e.Cancelled)}", "", problems == 0 ? "ok" : "warn");
         sb.Append("</div></div>");

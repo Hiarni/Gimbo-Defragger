@@ -13,8 +13,9 @@ internal static partial class Power
     private static partial uint SetThreadExecutionState(uint flags);
 
     [LibraryImport("powrprof.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetSuspendState([MarshalAs(UnmanagedType.Bool)] bool hibernate, [MarshalAs(UnmanagedType.Bool)] bool force, [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
+    // BOOLEAN (1 Byte), nicht BOOL: sonst können die oberen Bytes von EAX einen Fehlschlag als Erfolg zeigen
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static partial bool SetSuspendState([MarshalAs(UnmanagedType.U1)] bool hibernate, [MarshalAs(UnmanagedType.U1)] bool force, [MarshalAs(UnmanagedType.U1)] bool disableWakeEvent);
 
     public static void KeepAwake(bool on)
     {
