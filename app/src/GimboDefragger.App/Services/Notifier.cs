@@ -250,8 +250,10 @@ public sealed class Notifier : IDisposable
     /// <summary>Das Infobereich-Symbol als Datei (Windows braucht für Benachrichtigungen einen Pfad).</summary>
     private static string AppLogo(string folder)
     {
-        var file = Path.Combine(folder, "symbol-v1.png");
+        // neuer Name bei neuem Symbol (v2 = Icon in Gold seit 2.2.2), sonst zeigt Windows weiter das zwischengespeicherte alte Bild
+        var file = Path.Combine(folder, "symbol-v2.png");
         if (File.Exists(file)) return file;
+        try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { }
         var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/tray-256.png"));
         using (var s = info!.Stream)
         using (var fs = File.Create(file + ".tmp"))

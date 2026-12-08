@@ -12,6 +12,12 @@
 
 </div>
 
+## 2.2.2
+
+- Neues App-Icon in Gold mit großer Cluster-Karte: neben den anderen Gimbo-Apps jetzt auf einen Blick zu unterscheiden (jede App hat ihre eigene Farbe und ihr eigenes Motiv)
+- In Taskleiste und Infobereich eine eigene, pixelgenau gezeichnete kleine Fassung ohne „G“, damit das Symbol auch bei 16 Pixeln klar erkennbar bleibt
+- README-Banner in den neuen Farben
+
 ## 2.2.1
 
 - Setup repariert: „Gimbo Defragger starten“ am Ende der Installation schlug fehl, weil das Programm ohne Administratorrechte gestartet wurde; jetzt startet es gleich

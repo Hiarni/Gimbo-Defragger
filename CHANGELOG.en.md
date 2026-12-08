@@ -12,6 +12,12 @@
 
 </div>
 
+## 2.2.2
+
+- New app icon in gold with a large cluster map: now easy to tell apart from the other Gimbo apps at a glance (each app has its own colour and motif)
+- A separate, pixel-exact small version without the “G” for the taskbar and notification area, so the icon stays clearly recognizable even at 16 pixels
+- README banner in the new colours
+
 ## 2.2.1
 
 - Setup fixed: “Launch Gimbo Defragger” at the end of the installation failed because the program was started without administrator rights; it now starts right away
