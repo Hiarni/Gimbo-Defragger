@@ -273,6 +273,8 @@ public partial class App
         AfterWingetStart(args);
         // installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen
         if (!_vm.Demo) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, MainViewModel.AppVersion));
+        // neues Icon nach einem Update: Startmenü und angeheftete Symbole sollen es gleich zeigen
+        if (!_vm.Demo) IconCache.RefreshOnce(_settings, MainViewModel.AppVersion);
         _ = UpdateLoopAsync();
     }
 

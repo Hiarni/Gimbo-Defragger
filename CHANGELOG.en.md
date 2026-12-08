@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.2.3
+
+- After an update, the Start menu and pinned taskbar icons show the new icon right away instead of the old one cached by Windows
+
 ## 2.2.2
 
 - New app icon in gold with a large cluster map: now easy to tell apart from the other Gimbo apps at a glance (each app has its own colour and motif)

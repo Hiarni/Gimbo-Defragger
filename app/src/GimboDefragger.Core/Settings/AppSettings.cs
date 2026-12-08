@@ -191,6 +191,9 @@ public sealed class AppSettings
     /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
     public bool WingetShortcutCreated { get; set; }
 
+    /// <summary>Version, für die Windows schon gebeten wurde, die Symbole neu zu laden (nach einem Update mit neuem Icon).</summary>
+    public string? IconsRefreshedFor { get; set; }
+
     /// <summary>Kantenlänge eines Kästchens der Karte in Pixeln.</summary>
     public int BlockSize { get; set; } = 10;
 

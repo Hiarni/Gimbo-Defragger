@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.2.3
+
+- Nach einem Update zeigen Startmenü und angeheftete Taskleisten-Symbole das neue Icon sofort, statt das alte von Windows zwischengespeicherte
+
 ## 2.2.2
 
 - Neues App-Icon in Gold mit großer Cluster-Karte: neben den anderen Gimbo-Apps jetzt auf einen Blick zu unterscheiden (jede App hat ihre eigene Farbe und ihr eigenes Motiv)
