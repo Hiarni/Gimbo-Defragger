@@ -12,6 +12,12 @@
 
 </div>
 
+## 2.3.0
+
+- **Einstellungen sichern und wiederherstellen** unter *Einstellungen → Erweitert → Daten*: Einstellungen, Zeitplan, Laufwerksregeln und Verlauf in einer Datei, etwa für einen neuen PC; beim Wiederherstellen startet Gimbo neu und übernimmt alles
+- **Berichte im eigenen Fenster** in Gimbo: Suche mit Trefferzähler, Zoom, Drucken und PDF; auf der Berichte-Seite abschaltbar, dann öffnen sie wie bisher im Browser
+- Berichte liegen jetzt bei den übrigen Daten unter `%APPDATA%\GimboDefragger\reports`; vorhandene Berichte aus „Dokumente“ ziehen beim ersten Öffnen der Berichte-Seite von selbst um
+
 ## 2.2.3
 
 - Nach einem Update zeigen Startmenü und angeheftete Taskleisten-Symbole das neue Icon sofort, statt das alte von Windows zwischengespeicherte

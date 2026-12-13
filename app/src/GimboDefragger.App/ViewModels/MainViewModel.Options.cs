@@ -1145,6 +1145,67 @@ public sealed partial class MainViewModel
         LoadHistory();
     }
 
+    // ---------------- Sichern und Wiederherstellen ----------------
+
+    [RelayCommand]
+    private void ExportSettings()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = L.T("Einstellungen sichern", "Back up settings"),
+            Filter = L.T("Gimbo-Sicherung (*.zip)|*.zip", "Gimbo backup (*.zip)|*.zip"),
+            FileName = $"Gimbo Defragger {L.T("Einstellungen", "Settings")} {DateTime.Now:yyyy-MM-dd}.zip",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            OverwritePrompt = true,
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            Settings.Save();
+            SettingsArchive.Export(dlg.FileName);
+            Dialog.Info(L.T($"Einstellungen, Zeitplan, Laufwerksregeln und Verlauf sind gesichert:\n{dlg.FileName}",
+                            $"Settings, schedule, drive rules and history are backed up:\n{dlg.FileName}"), DialogKind.Info);
+        }
+        catch (Exception ex)
+        {
+            Dialog.Info(L.T("Sichern fehlgeschlagen: ", "Backup failed: ") + ex.Message, DialogKind.Warning);
+        }
+    }
+
+    [RelayCommand]
+    private void ImportSettings()
+    {
+        if (AnyRunning)
+        {
+            Dialog.Info(L.T("Bitte erst alle Läufe anhalten.", "Please stop all runs first."), DialogKind.Warning);
+            return;
+        }
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = L.T("Einstellungen wiederherstellen", "Restore settings"),
+            Filter = L.T("Gimbo-Sicherung (*.zip)|*.zip", "Gimbo backup (*.zip)|*.zip"),
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dlg.ShowDialog() != true) return;
+        if (!Dialog.Ask(L.T("Alle Einstellungen und der Verlauf werden durch die Sicherung ersetzt. Gimbo startet dafür neu. Fortfahren?",
+                            "All settings and the history are replaced by the backup. Gimbo restarts for this. Continue?"), DialogKind.Question, defaultNo: true)) return;
+        try
+        {
+            SettingsArchive.Stage(dlg.FileName);
+        }
+        catch (InvalidDataException)
+        {
+            Dialog.Info(L.T("Die Datei ist keine Sicherung von Gimbo Defragger oder beschädigt.", "The file is not a Gimbo Defragger backup or is damaged."), DialogKind.Warning);
+            return;
+        }
+        catch (Exception ex)
+        {
+            Dialog.Info(L.T("Wiederherstellen fehlgeschlagen: ", "Restore failed: ") + ex.Message, DialogKind.Warning);
+            return;
+        }
+        RestartApp?.Invoke();
+    }
+
     // ---------------- Update ----------------
 
     [RelayCommand]

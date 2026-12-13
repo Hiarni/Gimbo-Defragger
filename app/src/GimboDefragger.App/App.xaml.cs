@@ -40,6 +40,9 @@ public partial class App
     private Notifier? _notifier;
     private DriveWatcher? _drives;
     private SingleInstance? _single;
+
+    /// <summary>Beim Start wurde eine Sicherung der Einstellungen eingespielt.</summary>
+    private bool _restored;
     private bool _startedAuto;
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
     private bool _autoPending;
@@ -138,6 +141,9 @@ public partial class App
                 return;
             }
             SingleInstance.DropStaleCommands();
+            // Wiederherstellung aus einer Sicherung: jetzt einspielen, das alte Programm ist beendet
+            try { _restored = SettingsArchive.ApplyPending(); }
+            catch (Exception ex) { Debug.WriteLine(ex); }
             // Neustart: das alte Programm kann beim Beenden noch gespeichert haben (z. B. was fortzusetzen ist), also frisch lesen
             LoadSettings(lang);
         }
@@ -250,6 +256,17 @@ public partial class App
         if (!demo) ApplyStartOptions();
         // eingetragene Zeitplan-Aufgabe mit den Einstellungen abgleichen (veraltete Häufigkeit, Uhrzeit oder Programmpfad)
         if (!demo) _ = _vm.VerifyScheduleAsync();
+        if (_restored && !demo)
+        {
+            // Explorer-Menü an die Sicherung angleichen (einschalten erledigt der Block darunter, Zeitplan und Autostart gleichen sich oben ab)
+            if (!_settings.ExplorerMenu)
+            {
+                var exe = ExePath;
+                _ = Task.Run(() => { try { ExplorerMenu.Set(false, exe); } catch { } });
+            }
+            ShowNotice(new Notice(NoticeKind.Done, L.T("Einstellungen wiederhergestellt", "Settings restored"),
+                L.T("Einstellungen, Zeitplan, Laufwerksregeln und Verlauf stammen jetzt aus der Sicherung.", "Settings, schedule, drive rules and history now come from the backup.")));
+        }
         if (!demo && _settings.ExplorerMenu)
         {
             // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten).
@@ -1080,6 +1097,27 @@ public partial class App
             win.ShowPage("reports");
             await Task.Delay(700);
             Save(win, Path.Combine(folder, "berichte.png"));
+            // Bericht im eigenen Fenster; höchstens 40 s: zeichnet WebView2 nicht, fehlt nur dieses Bild
+            if (vm.Reports.FirstOrDefault(r => r.File.Kind == ReportKind.Drive) is { } sample)
+            {
+                try
+                {
+                    var rep = Views.ReportWindow.ForScreenshot(sample.File.Path);
+                    rep.WindowStartupLocation = WindowStartupLocation.Manual;
+                    rep.Left = rep.Top = -32000;
+                    rep.ShowActivated = false;
+                    rep.ShowInTaskbar = false;
+                    rep.Show();
+                    async Task Take()
+                    {
+                        await rep.SearchForScreenshotAsync("SMART");
+                        await rep.SaveScreenshotAsync(Path.Combine(folder, "bericht-fenster.png"));
+                    }
+                    await Task.WhenAny(Take(), Task.Delay(40000));
+                    rep.Close();
+                }
+                catch (Exception ex) { Debug.WriteLine(ex); }
+            }
             win.Width = 1040;
             win.Height = 800;
             await Task.Delay(700);

@@ -66,25 +66,29 @@ public static partial class ReportFiles
             return list; // Ordner gerade nicht erreichbar (Netzlaufwerk, Rechte)
         }
         foreach (var file in files)
-        {
-            try
-            {
-                var fi = new FileInfo(file);
-                string head;
-                using (var r = new StreamReader(file))
-                {
-                    var buf = new char[4096];
-                    int n = r.ReadBlock(buf, 0, buf.Length);
-                    head = new string(buf, 0, n);
-                }
-                var (kind, subject) = ParseHead(head);
-                if (subject.Length == 0) subject = System.IO.Path.GetFileNameWithoutExtension(file);
-                list.Add(new ReportFile(file, kind, subject, fi.LastWriteTime, fi.Length));
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+            if (Read(file) is { } report) list.Add(report);
         return list.OrderByDescending(r => r.Created).ToList();
+    }
+
+    /// <summary>Angaben eines einzelnen Berichts (aus den Meta-Angaben im Kopf); null, wenn er nicht lesbar ist.</summary>
+    public static ReportFile? Read(string file)
+    {
+        try
+        {
+            var fi = new FileInfo(file);
+            string head;
+            using (var r = new StreamReader(file))
+            {
+                var buf = new char[4096];
+                int n = r.ReadBlock(buf, 0, buf.Length);
+                head = new string(buf, 0, n);
+            }
+            var (kind, subject) = ParseHead(head);
+            if (subject.Length == 0) subject = System.IO.Path.GetFileNameWithoutExtension(file);
+            return new ReportFile(file, kind, subject, fi.LastWriteTime, fi.Length);
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Dateiname ohne verbotene Zeichen.</summary>

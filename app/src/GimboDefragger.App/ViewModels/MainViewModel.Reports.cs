@@ -96,6 +96,12 @@ public sealed partial class MainViewModel
         set { Settings.ReportOpenAfter = value; Settings.Save(); OnPropertyChanged(); }
     }
 
+    public bool ReportInApp
+    {
+        get => Settings.ReportInApp;
+        set { Settings.ReportInApp = value; Settings.Save(); OnPropertyChanged(); }
+    }
+
     /// <summary>Welche Laufwerke der Gesamtbericht enthält.</summary>
     public string ReportOverallHint =>
         string.Join(" ", Drives.Select(d => d.Letter)) + " · " + L.T($"{Drives.Count} Laufwerke", $"{Drives.Count} drives");
@@ -110,8 +116,17 @@ public sealed partial class MainViewModel
         }
     }
 
+    private bool _oldReportsMoved;
+
     public void LoadReports()
     {
+        // Berichte aus „Dokumente“ (bis 2.2.3) einmal in den neuen Standardordner holen
+        if (!_oldReportsMoved && !Demo && ReportFolderIsDefault)
+        {
+            _oldReportsMoved = true;
+            try { ReportWriter.MoveOldReports(ReportWriter.OldDocumentsFolder, ReportWriter.DefaultFolder); }
+            catch (Exception ex) { Debug.WriteLine(ex); }
+        }
         ReportDrive ??= Selected ?? Drives.FirstOrDefault();
         Reports.Clear();
         foreach (var f in ReportFiles.List(ReportFolder)) Reports.Add(new ReportRow(f));
@@ -129,7 +144,7 @@ public sealed partial class MainViewModel
             string file = write();
             LoadReports();
             StatusLine = L.T("Bericht gespeichert: ", "Report saved: ") + file;
-            if (Settings.ReportOpenAfter && App.ScreenshotFolder == null) Open(file);
+            if (Settings.ReportOpenAfter && App.ScreenshotFolder == null) Views.ReportWindow.Show(file, Settings.ReportInApp);
         }
         catch (Exception ex)
         {
@@ -161,7 +176,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void OpenReport(ReportRow? row)
     {
-        if (row != null) Open(row.File.Path);
+        if (row != null) Views.ReportWindow.Show(row.File.Path, Settings.ReportInApp);
     }
 
     [RelayCommand]

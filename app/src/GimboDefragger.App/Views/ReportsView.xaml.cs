@@ -27,7 +27,7 @@ public partial class ReportsView : UserControl
         return false;
     }
 
-    /// <summary>Doppelklick auf einen Bericht öffnet ihn im Browser (nicht auf einem der Knöpfe der Zeile).</summary>
+    /// <summary>Doppelklick auf einen Bericht öffnet ihn (nicht auf einem der Knöpfe der Zeile).</summary>
     private void OnReportDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (InButton(e.OriginalSource as DependencyObject)) return;

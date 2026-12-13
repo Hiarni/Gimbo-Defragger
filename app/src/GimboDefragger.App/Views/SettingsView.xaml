@@ -286,6 +286,12 @@
                                     <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />
                                 </StackPanel>
                             </c:SettingCard>
+                            <c:SettingCard Description="{l:T 'Einstellungen, Zeitplan, Laufwerksregeln und Verlauf in einer Datei, etwa für einen neuen PC.', 'Settings, schedule, drive rules and history in one file, for example for a new PC.'}" Header="{l:T 'Sichern und wiederherstellen', 'Back up and restore'}" Help="{l:T 'Sichern legt eine ZIP-Datei an. Wiederherstellen ersetzt alle Einstellungen und den Verlauf durch die Sicherung und startet Gimbo dafür neu. Berichte gehören nicht dazu.', 'Back up creates a ZIP file. Restore replaces all settings and the history with the backup and restarts Gimbo for this. Reports are not included.'}" Icon="ArrowSync24">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:Button Command="{Binding ExportSettingsCommand}" Content="{l:T 'Sichern …', 'Back up …'}" Icon="{ui:SymbolIcon Save24}" />
+                                    <ui:Button Margin="8,0,0,0" Command="{Binding ImportSettingsCommand}" Content="{l:T 'Wiederherstellen …', 'Restore …'}" Icon="{ui:SymbolIcon ArrowUpload24}" />
+                                </StackPanel>
+                            </c:SettingCard>
                         </c:SettingGroup>
                     </StackPanel>
                 </ScrollViewer>

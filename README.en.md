@@ -49,9 +49,9 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **History and forecast** | Fragmentation chart per hard disk with all optimizations and an estimate of when the next optimization pays off |
 | **Automation** | Schedule (daily, weekly, monthly) through Windows Task Scheduler without an administrator prompt; missed runs are made up; at startup Gimbo checks the task against the settings and only maintains when a run is really due. Plus maintenance when idle (at most daily, weekly or monthly), pause while the PC is in use or something runs full screen, gentle background priority, only where needed |
 | **Other defragmenters** | Windows' scheduled drive optimization can be turned off under Schedule, where Gimbo tells you who is maintaining your drives and warns you if nobody does any more. Tasks or services of other defragmenters can be turned off under *Settings → Advanced* so several programs do not work against each other |
-| **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML to view, print or share, saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
+| **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML in a window of their own with search, zoom, print and PDF (or in the browser), saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
 | **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on click, double-click opens the window, menu with pause, stop and "afterwards". Window size and position are remembered, "Original size" in the settings resets them |
-| **More** | Windows notifications with the result, history of all runs with columns for fragmentation, moved data, duration and note, filters by kind and drive (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery |
+| **More** | Windows notifications with the result, history of all runs with columns for fragmentation, moved data, duration and note, filters by kind and drive (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum), process priority, MFT reserve, exclusions by path or pattern, pause on battery, back up and restore settings and history in one file |
 | **Analysis** | NTFS is read directly from the MFT: hundreds of thousands of files in a few seconds. FAT32 and exFAT through the folders. Detects HDD, SSD, connection (NVMe, SATA, USB) and TRIM by itself. Drives on which Windows blocks third-party tools (e.g. Xbox game drives) are maintained through the Windows drive optimizer |
 
 ## What you can rely on
@@ -106,6 +106,10 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 <tr>
 <td width="50%"><img src="docs/screenshots/en/verlauf-diagramm.png" alt="Fragmentation over time"><br><sub><b>Fragmentation over time · forecast</b></sub></td>
 <td width="50%"><img src="docs/screenshots/en/regeln.png" alt="Rules per drive"><br><sub><b>Rules per drive</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/bericht-fenster.png" alt="Report window"><br><sub><b>Report in a window of its own · search, zoom, PDF</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/einstellungen-erweitert.png" alt="Advanced settings"><br><sub><b>Advanced · back up and restore</b></sub></td>
 </tr>
 </table>
 

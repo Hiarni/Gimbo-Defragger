@@ -166,10 +166,13 @@ public sealed class AppSettings
     /// <summary>Nach jedem Lauf einen Laufwerksbericht speichern.</summary>
     public bool ReportAutoSave { get; set; }
 
-    /// <summary>Erstellte Berichte gleich im Browser öffnen.</summary>
+    /// <summary>Erstellte Berichte gleich öffnen.</summary>
     public bool ReportOpenAfter { get; set; } = true;
 
-    /// <summary>Ordner für Berichte; leer = Dokumente\Gimbo Defragger\Berichte.</summary>
+    /// <summary>Berichte im eigenen Fenster zeigen statt im Browser.</summary>
+    public bool ReportInApp { get; set; } = true;
+
+    /// <summary>Ordner für Berichte; leer = %APPDATA%\GimboDefragger\reports.</summary>
     public string? ReportFolder { get; set; }
 
     /// <summary>Zeitraum des Laufberichts in Tagen (0 = alle).</summary>

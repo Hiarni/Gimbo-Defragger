@@ -12,6 +12,12 @@
 
 </div>
 
+## 2.3.0
+
+- **Back up and restore settings** under *Settings → Advanced → Data*: settings, schedule, drive rules and history in one file, for example for a new PC; on restore Gimbo restarts and takes everything over
+- **Reports in a window of their own** inside Gimbo: search with hit counter, zoom, print and PDF; can be switched off on the Reports page, then they open in the browser as before
+- Reports are now kept with the other data under `%APPDATA%\GimboDefragger\reports`; existing reports from “Documents” move over by themselves the first time the Reports page opens
+
 ## 2.2.3
 
 - After an update, the Start menu and pinned taskbar icons show the new icon right away instead of the old one cached by Windows

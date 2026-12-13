@@ -11,7 +11,7 @@
     d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
     mc:Ignorable="d">
     <DockPanel MaxWidth="{StaticResource PageWidth.Normal}" Margin="0,0,24,20">
-        <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{l:T 'Zustand und Ergebnisse als HTML-Seite: zum Ansehen im Browser, Drucken oder Weitergeben.', 'Status and results as an HTML page: to view in a browser, print or share.'}" Symbol="DocumentBulletList24" Title="{l:T 'Berichte', 'Reports'}" Tone="Info">
+        <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{l:T 'Zustand und Ergebnisse als HTML-Seite: zum Ansehen, Drucken, als PDF oder zum Weitergeben.', 'Status and results as an HTML page: to view, print, save as PDF or share.'}" Symbol="DocumentBulletList24" Title="{l:T 'Berichte', 'Reports'}" Tone="Info">
             <ui:Button Command="{Binding OpenReportFolderCommand}" Content="{l:T 'Ordner öffnen', 'Open folder'}" Icon="{ui:SymbolIcon FolderOpen24}" />
         </c:UiPageHeader>
 
@@ -98,7 +98,7 @@
                                     </StackPanel>
                                     <c:UiChip Grid.Column="2" Margin="0,0,12,0" VerticalAlignment="Center" Text="{Binding KindText}" Tone="{Binding Tone}" />
                                     <StackPanel Grid.Column="3" Orientation="Horizontal">
-                                        <ui:Button Width="34" Height="32" Padding="0" Appearance="Transparent" Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Im Browser öffnen', 'Open in browser'}" />
+                                        <ui:Button Width="34" Height="32" Padding="0" Appearance="Transparent" Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Öffnen', 'Open'}" />
                                         <ui:Button Width="34" Height="32" Padding="0" Appearance="Transparent" Command="{Binding DataContext.ShowReportInFolderCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Ordner zeigen', 'Show in folder'}" />
                                         <ui:Button Width="34" Height="32" Padding="0" Appearance="Transparent" Command="{Binding DataContext.DeleteReportCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'In den Papierkorb', 'Move to recycle bin'}" />
                                     </StackPanel>
@@ -129,7 +129,17 @@
                             <c:UiIconBadge DockPanel.Dock="Left" Size="32" Symbol="Open24" Tone="Accent" VerticalAlignment="Top" />
                             <StackPanel Margin="12,0,0,0">
                                 <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{l:T 'Nach dem Erstellen öffnen', 'Open after creating'}" TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource Muted}" Text="{l:T 'Zeigt einen neuen Bericht gleich im Browser.', 'Shows a new report in the browser right away.'}" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource Muted}" Text="{l:T 'Zeigt einen neuen Bericht gleich an.', 'Shows a new report right away.'}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Margin="0,0,0,8" Style="{StaticResource Card}">
+                        <DockPanel>
+                            <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding ReportInApp}" />
+                            <c:UiIconBadge DockPanel.Dock="Left" Size="32" Symbol="WindowText20" Tone="Neutral" VerticalAlignment="Top" />
+                            <StackPanel Margin="12,0,0,0">
+                                <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{l:T 'In Gimbo Defragger öffnen', 'Open in Gimbo Defragger'}" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource Muted}" Text="{l:T 'Eigenes Fenster mit Suche, Zoom, Drucken und PDF. Aus: im Browser.', 'Own window with search, zoom, print and PDF. Off: in the browser.'}" TextWrapping="Wrap" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
