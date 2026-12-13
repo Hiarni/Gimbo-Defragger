@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.3.1
+
+- The update to 2.3.0 failed (“not the expected version”) because the program still reported itself as 2.2.3; 2.3.1 contains everything new in 2.3.0
+
 ## 2.3.0
 
 - **Back up and restore settings** under *Settings → Advanced → Data*: settings, schedule, drive rules and history in one file, for example for a new PC; on restore Gimbo restarts and takes everything over

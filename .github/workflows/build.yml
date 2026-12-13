@@ -80,6 +80,11 @@ jobs:
         shell: pwsh
         run: |
           Rename-Item 'publish\GimboDefragger.exe' 'Gimbo Defragger.exe'
+          # Die EXE muss die Version des Projekts melden: der Updater und die Einstellungen lesen die Produktversion
+          $proj = [xml](Get-Content 'app/src/GimboDefragger.App/GimboDefragger.App.csproj')
+          $want = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
+          $got = (Get-Item 'publish\Gimbo Defragger.exe').VersionInfo.ProductVersion.Split('+')[0]
+          if ($got -ne $want) { throw "Die EXE meldet Version $got, das Projekt sagt $want" }
           Copy-Item 'LICENSE' 'publish\LICENSE.txt'
           Copy-Item 'THIRD-PARTY-NOTICES.md' 'publish\THIRD-PARTY-NOTICES.txt'
           Compress-Archive -Path 'publish\Gimbo Defragger.exe', 'publish\LICENSE.txt', 'publish\THIRD-PARTY-NOTICES.txt' -DestinationPath 'Gimbo-Defragger.zip' -CompressionLevel Optimal

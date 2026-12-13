@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.3.1
+
+- Das Update auf 2.3.0 schlug fehl („nicht die erwartete Version“), weil sich das Programm noch als 2.2.3 meldete; 2.3.1 enthält alle Neuerungen von 2.3.0
+
 ## 2.3.0
 
 - **Einstellungen sichern und wiederherstellen** unter *Einstellungen → Erweitert → Daten*: Einstellungen, Zeitplan, Laufwerksregeln und Verlauf in einer Datei, etwa für einen neuen PC; beim Wiederherstellen startet Gimbo neu und übernimmt alles
