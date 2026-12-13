@@ -12,6 +12,12 @@
 
 </div>
 
+## 2.3.2
+
+- **Helles Design mit mehr Kontrast:** Schrift deutlich dunkler, Karten deckend weiß mit klarem Rand, sichtbare Trennlinien, gewähltes Laufwerk und Kennzahlen grau hinterlegt
+- Freier Platz auf der Laufwerkskarte hebt sich im hellen Design besser vom Kartengrund ab
+- Schärfere kleine Schrift in allen Fenstern
+
 ## 2.3.1
 
 - Das Update auf 2.3.0 schlug fehl („nicht die erwartete Version“), weil sich das Programm noch als 2.2.3 meldete; 2.3.1 enthält alle Neuerungen von 2.3.0

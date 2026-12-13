@@ -12,6 +12,12 @@
 
 </div>
 
+## 2.3.2
+
+- **Light theme with more contrast:** text clearly darker, cards solid white with a clear border, visible dividers, selected drive and figures on a grey background
+- Free space on the drive map stands out better from the map background in the light theme
+- Sharper small text in all windows
+
 ## 2.3.1
 
 - The update to 2.3.0 failed (“not the expected version”) because the program still reported itself as 2.2.3; 2.3.1 contains everything new in 2.3.0

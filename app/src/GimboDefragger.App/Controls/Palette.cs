@@ -40,7 +40,7 @@ public static class Palette
     private static Color Accessible(ClusterKind k, bool light) => (k, light) switch
     {
         (ClusterKind.Free, false) => Color.FromRgb(0x3A, 0x3D, 0x45),
-        (ClusterKind.Free, true) => Color.FromRgb(0xE1, 0xE4, 0xEA),
+        (ClusterKind.Free, true) => Color.FromRgb(0xC9, 0xCE, 0xD7),
         (ClusterKind.MftZone, false) => Color.FromRgb(0x4A, 0x45, 0x60),
         (ClusterKind.MftZone, true) => Color.FromRgb(0xDC, 0xD6, 0xEC),
         (ClusterKind.File, false) => Color.FromRgb(0x3D, 0x8F, 0xD6),
@@ -64,7 +64,7 @@ public static class Palette
     private static Color Standard(ClusterKind k, bool light) => (k, light) switch
     {
         (ClusterKind.Free, false) => Color.FromRgb(0x3A, 0x3D, 0x45),
-        (ClusterKind.Free, true) => Color.FromRgb(0xE1, 0xE4, 0xEA),
+        (ClusterKind.Free, true) => Color.FromRgb(0xC9, 0xCE, 0xD7),
         (ClusterKind.MftZone, false) => Color.FromRgb(0x4A, 0x3F, 0x6B),
         (ClusterKind.MftZone, true) => Color.FromRgb(0xD9, 0xD0, 0xF2),
         (ClusterKind.File, false) => Color.FromRgb(0x4C, 0x8D, 0xF0),

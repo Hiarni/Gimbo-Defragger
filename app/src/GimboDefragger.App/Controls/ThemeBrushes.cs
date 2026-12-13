@@ -66,7 +66,7 @@ public static class ThemeBrushes
 {
     // Ungünstigste Unterlagen je Design: heller Seitengrund/Mica (#F3F3F3) bzw. hellere Zeilen und Pillen im Dunklen (#333333).
     // Karten sind im Hellen fast weiß, im Dunklen #2B2B2B; gegen beide Unterlagen wird gerechnet.
-    private static readonly Color LightBase = Color.FromRgb(0xF3, 0xF3, 0xF3), LightCard = Color.FromRgb(0xFE, 0xFE, 0xFE);
+    private static readonly Color LightBase = Color.FromRgb(0xF3, 0xF3, 0xF3), LightCard = Color.FromRgb(0xFF, 0xFF, 0xFF);
     private static readonly Color DarkBase = Color.FromRgb(0x33, 0x33, 0x33), DarkCard = Color.FromRgb(0x2B, 0x2B, 0x2B);
 
     /// <summary>Mindestkontrast für Text (etwas über 4,5:1, damit Rundung und Untergrund-Schwankungen nicht darunter fallen).</summary>
@@ -194,7 +194,7 @@ public static class ThemeBrushes
     /// Schriftfarbe „tertiär“ von WPF-UI ist im hellen Design zu blass (#72000000 ≈ 3,3:1). Ersatz: mindestens 4,5:1 auf
     /// Seitengrund, Karten und grauen Pillen; im Dunklen etwas kräftiger als WPF-UI (#87FFFFFF).
     /// </summary>
-    private static Color TertiaryText(bool light) => light ? Color.FromArgb(0x8F, 0, 0, 0) : Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF);
+    private static Color TertiaryText(bool light) => light ? Color.FromArgb(0xAC, 0, 0, 0) : Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF);
 
     /// <summary>
     /// Ressourcen von WPF-UI nachbessern: tertiäre Schrift lesbarer, und im hellen Design die Akzentfläche so weit abdunkeln,
@@ -206,6 +206,21 @@ public static class ThemeBrushes
         var tertiary = new SolidColorBrush(TertiaryText(light));
         tertiary.Freeze();
         app.Resources["TextFillColorTertiaryBrush"] = tertiary;
+
+        // Kräftigere Schrift und Ränder im Hellen; beim Wechsel ins Dunkle wieder die Werte von WPF-UI.
+        foreach (var (key, brush) in LightOverrides)
+            if (ReferenceEquals(app.Resources[key], brush)) app.Resources.Remove(key);
+        LightOverrides.Clear();
+        if (light)
+        {
+            foreach (var (key, color) in LightText)
+            {
+                var b = new SolidColorBrush(color);
+                b.Freeze();
+                app.Resources[key] = b;
+                LightOverrides.Add((key, b));
+            }
+        }
 
         // Eigene Akzentflächen vom letzten Mal entfernen, falls WPF-UI sie nicht selbst ersetzt hat (sonst blieben sie im Dunklen stehen).
         foreach (var (key, brush) in AccentOverrides)
@@ -233,6 +248,31 @@ public static class ThemeBrushes
     }
 
     private static readonly List<(string Key, Brush Brush)> AccentOverrides = [];
+
+    /// <summary>
+    /// Helles Design: WPF-UI setzt Schrift und Ränder sehr zart (Sekundärschrift #9E000000, Kartenrand #0F000000). Auf dem hellen
+    /// Mica-Grund wirkt die Schrift dadurch blass und die Karten verschwimmen. Kräftiger wie in Gimbo Backup: Hauptschrift fast
+    /// schwarz, Beschreibungen dunkelgrau (≈ 10:1), Ränder und Trennlinien sichtbar, Abgeschaltetes noch lesbar. Im Dunklen bleibt WPF-UI.
+    /// </summary>
+    private static readonly (string Key, Color Color)[] LightText =
+    [
+        ("TextFillColorPrimaryBrush", Color.FromArgb(0xF5, 0, 0, 0)),
+        ("TextFillColorSecondaryBrush", Color.FromArgb(0xCC, 0, 0, 0)),
+        ("TextFillColorDisabledBrush", Color.FromArgb(0x70, 0, 0, 0)),
+        // Karten deckend weiß mit deutlichem Rand, damit sie sich vom hellgrauen Mica-Grund abheben.
+        ("CardBackgroundFillColorDefaultBrush", Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        ("CardStrokeColorDefaultBrush", Color.FromArgb(0x26, 0, 0, 0)),
+        ("CardStrokeColorDefaultSolidBrush", Color.FromRgb(0xD4, 0xD4, 0xD4)),
+        ("DividerStrokeColorDefaultBrush", Color.FromArgb(0x22, 0, 0, 0)),
+        // Gewählte Zeilen, Kennzahl-Kacheln und Hover sichtbar grau statt kaum zu sehen.
+        ("SubtleFillColorSecondaryBrush", Color.FromArgb(0x10, 0, 0, 0)),
+        ("SubtleFillColorTertiaryBrush", Color.FromArgb(0x0B, 0, 0, 0)),
+        ("ControlStrokeColorDefaultBrush", Color.FromArgb(0x1C, 0, 0, 0)),
+        ("ControlStrokeColorSecondaryBrush", Color.FromArgb(0x3A, 0, 0, 0)),
+        ("SurfaceStrokeColorDefaultBrush", Color.FromArgb(0x30, 0, 0, 0)),
+    ];
+
+    private static readonly List<(string Key, Brush Brush)> LightOverrides = [];
 
     /// <summary>
     /// Pinsel, dessen Farbe aus <paramref name="source"/> berechnet wird und beim Designwechsel neu berechnet wird
