@@ -23,7 +23,8 @@ internal static class TrayMenu
     public static string AfterRunText(AfterRunAction a) =>
         AfterRunTexts.Where(x => x.Value == a).Select(x => L.T(x.De, x.En)).FirstOrDefault() ?? a.ToString();
 
-    private static string Plain(string s) => s.Replace("_", "__");
+    /// <summary>Unterstriche wörtlich zeigen (WPF liest „_“ sonst als Tastenkürzel).</summary>
+    internal static string Plain(string s) => s.Replace("_", "__");
 
     public static ContextMenu Build(TrayState s, ITrayHost host)
     {

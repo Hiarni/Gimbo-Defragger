@@ -181,7 +181,7 @@ public sealed class SimVolume : IVolume
     public Extent[]? QueryExtents(FileItem file)
     {
         ThrowIfGone();
-        lock (_sync) return _files.TryGetValue(file.Id, out var f) ? (Extent[])f.Extents.Clone() : null;
+        lock (_sync) return _files.TryGetValue(file.Id, out var f) ? (Extent[])f.Extents.Clone() : []; // unbekannt = gelöscht
     }
 
     public MoveResult Move(FileItem file, long vcn, long lcn, long count)

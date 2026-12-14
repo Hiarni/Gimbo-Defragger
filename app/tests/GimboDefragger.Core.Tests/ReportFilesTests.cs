@@ -57,4 +57,35 @@ public class ReportFilesTests
     [Fact]
     public void Safe_name_removes_invalid_characters() =>
         Assert.Equal("Laufwerk C 2026-12-02", ReportFiles.SafeName("Laufwerk C: 2026-12-02"));
+
+    [Fact]
+    public void Write_numbers_same_names_and_MoveOld_never_overwrites()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "gimbo-reports-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            string target = Path.Combine(root, "neu");
+            string first = ReportFiles.Write(target, "Läufe: 7", "<html>a</html>");
+            string second = ReportFiles.Write(target, "Läufe: 7", "<html>b</html>");
+            Assert.Equal("Läufe 7.html", Path.GetFileName(first));
+            Assert.Equal("Läufe 7 (2).html", Path.GetFileName(second));
+            Assert.Equal("<html>b</html>", File.ReadAllText(second));
+
+            string old = Path.Combine(root, "alt");
+            Directory.CreateDirectory(Path.Combine(old, "Berichte"));
+            Directory.CreateDirectory(Path.Combine(old, "Reports"));
+            File.WriteAllText(Path.Combine(old, "Berichte", "Läufe 7.html"), "alt"); // gibt es im Ziel schon
+            File.WriteAllText(Path.Combine(old, "Berichte", "Gesamt.html"), "g");
+            File.WriteAllText(Path.Combine(old, "Reports", "Runs.html"), "r");
+            File.WriteAllText(Path.Combine(old, "Reports", "notiz.txt"), "n");
+
+            Assert.Equal(2, ReportFiles.MoveOld(old, target));
+            Assert.Equal("<html>a</html>", File.ReadAllText(first)); // nicht überschrieben
+            Assert.True(File.Exists(Path.Combine(old, "Berichte", "Läufe 7.html"))); // bleibt liegen
+            Assert.True(File.Exists(Path.Combine(target, "Gesamt.html")));
+            Assert.True(File.Exists(Path.Combine(old, "Reports", "notiz.txt"))); // Fremdes bleibt, Ordner darum auch
+            Assert.Equal(0, ReportFiles.MoveOld(Path.Combine(root, "fehlt"), target));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 }

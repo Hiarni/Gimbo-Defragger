@@ -164,6 +164,24 @@ public class Audit_followupTests
     }
 
     [Fact]
+    public void File_deleted_between_analysis_and_run_is_released_not_locked()
+    {
+        var vol = new SimVolume(Info()) { CheckpointEvery = 0 };
+        vol.Reserve(0, 16);
+        var tmp = vol.AddFile(Item("cache.tmp", 100), [new Extent(0, 2000, 50), new Extent(50, 4000, 50)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        long free = model.ComputeStats().FreeClusters;
+        vol.RemoveFile(tmp.Id); // Papierkorb geleert, bevor der Lauf beginnt
+        var report = engine.Run(JobKind.Defragment, CancellationToken.None);
+        var m = model.Files.Single(f => f.Id == tmp.Id);
+        Assert.Equal(0, (int)(m.Flags & FileFlags.Locked));
+        Assert.Equal(0, m.Clusters);
+        Assert.Equal(free + 100, model.ComputeStats().FreeClusters);
+        Assert.Equal(0, report.FilesSkipped);
+    }
+
+    [Fact]
     public void Move_errors_leave_the_reason_open_when_ntfs_refuses_a_free_target()
     {
         const int denied = 5, other = 1117;

@@ -921,7 +921,7 @@ public sealed partial class MainViewModel
             var (err, next) = await Task.Run(() =>
             {
                 var e = WindowsTasks.SetSchedule(snap, exe);
-                return (e, e == null && snap.ScheduleEnabled ? WindowsTasks.NextRun(WindowsTasks.ScheduleName) : "");
+                return (e, e == null && snap.ScheduleEnabled ? NextDate(snap) : "");
             });
             _scheduleFailed = err != null;
             if (seq != _scheduleSeq) return;
@@ -971,7 +971,7 @@ public sealed partial class MainViewModel
             }
             else if (fixedIt && snap.ScheduleEnabled)
             {
-                string next = await Task.Run(() => WindowsTasks.NextRun(WindowsTasks.ScheduleName));
+                string next = NextDate(snap);
                 ScheduleStatus = L.T("Die Windows-Aufgabe passte nicht mehr zum Zeitplan und wurde neu eingetragen. Nächster Lauf: ",
                                      "The Windows task no longer matched the schedule and was registered again. Next run: ") + next;
             }
@@ -998,13 +998,16 @@ public sealed partial class MainViewModel
         // ohne Zeitplan oder nach einem gescheiterten Eintragen bleibt der Hinweis, wie er ist
         if (!Settings.ScheduleEnabled || _scheduleFailed) return;
         int seq = _scheduleSeq;
-        string next;
-        try { next = await Task.Run(() => WindowsTasks.NextRun(WindowsTasks.ScheduleName)); }
+        try { if (!await Task.Run(() => WindowsTasks.Exists(WindowsTasks.ScheduleName))) return; }
         catch (Exception ex) { Debug.WriteLine(ex); return; }
         // inzwischen neu eingetragen oder ausgeschaltet: der neuere Hinweis gilt
-        if (seq != _scheduleSeq || !Settings.ScheduleEnabled || next.Length == 0) return;
-        ScheduleStatus = RegisteredText(next);
+        if (seq != _scheduleSeq || !Settings.ScheduleEnabled) return;
+        ScheduleStatus = RegisteredText(NextDate(Settings));
     }
+
+    /// <summary>Nächster Termin aus den Einstellungen (die Textausgabe von schtasks ist je nach Windows-Sprache anders).</summary>
+    private static string NextDate(AppSettings s) =>
+        ScheduleCheck.NextOccurrence(s, DateTime.Now).ToString(L.German ? "ddd dd.MM.yyyy HH:mm" : "ddd MMM d, yyyy HH:mm", L.Culture);
 
     private bool _loadingAuto;
 

@@ -43,21 +43,6 @@ public static class WindowsTasks
 
     public static bool Exists(string name) => Run($"/Query /TN \"{name}\"", out _) == 0;
 
-    /// <summary>Nächster Termin laut Aufgabenplanung (leer, wenn unbekannt).</summary>
-    public static string NextRun(string name)
-    {
-        if (Run($"/Query /TN \"{name}\" /FO LIST", out var output) != 0) return "";
-        foreach (var line in output.Split('\n'))
-        {
-            int colon = line.IndexOf(':');
-            if (colon < 0) continue;
-            string key = line[..colon].Trim();
-            if (key.StartsWith("Next Run", StringComparison.OrdinalIgnoreCase) || key.StartsWith("Nächste Laufzeit", StringComparison.OrdinalIgnoreCase))
-                return line[(colon + 1)..].Trim();
-        }
-        return "";
-    }
-
     /// <summary>Beim Deinstallieren: alle Aufgaben von Gimbo (Zeitplan, Autostart, Fortsetzen) und ihren Ordner entfernen.</summary>
     public static void RemoveAll()
     {
@@ -202,7 +187,7 @@ public static class WindowsTasks
               </Settings>
             """ + Action(exe, args);
 
-    private static readonly string[] Days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    internal static readonly string[] Days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
     private static readonly string[] Months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 }

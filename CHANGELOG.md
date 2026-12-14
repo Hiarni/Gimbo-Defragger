@@ -12,6 +12,31 @@
 
 </div>
 
+## 2.3.3
+
+- **Wiederherstellen sicherer:** Eine Sicherung wird so geprüft, wie Gimbo sie beim Start liest; ein beschädigter Verlauf darin verhindert das Wiederherstellen nicht mehr, und eine liegen gebliebene Wiederherstellung überschreibt nie später neuere Einstellungen oder Verlauf
+- **Berichtsfenster ohne Skripte:** Fremde HTML-Dateien im Berichtsordner können im Programm nichts ausführen und keine Websites öffnen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-10.svg" alt="10 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Nach dem Wiederherstellen setzte Gimbo Läufe fort, die beim Sichern gerade liefen |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Kam während eines Neustarts (Sprache, Wiederherstellen, Update) ein Zeitplan-Start oder ein Auftrag aus dem Explorer, ging er verloren |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Nächster Lauf“ blieb auf Windows in anderen Sprachen als Deutsch und Englisch leer |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Hielt ein Virenscanner eine Verlaufsdatei kurz fest, ging der neueste Eintrag im Verlauf verloren |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Dateien, die zwischen Analyse und Lauf gelöscht wurden (z. B. Papierkorb geleert), zählten als gesperrt, und ihr Platz blieb belegt |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Auf Laufwerken mit Millionen Dateien hing die Oberfläche kurz, wenn „Lücken schließen“ begann |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Bei voller Platte entstanden bis zu 99 leere Berichtsdateien statt einer Fehlermeldung |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Ein Bericht, dessen Fenster schon beim Laden geschlossen wurde, öffnete sich trotzdem im Browser |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Scheiterte das Berichtsfenster einmal, öffneten sich alle weiteren Berichte bis zum Neustart nur im Browser |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Unterstriche in Datei- und Ordnernamen fehlten im Klickmenü der Laufwerkskarte |
+
+</details>
+
 ## 2.3.2
 
 - **Helles Design mit mehr Kontrast:** Schrift deutlich dunkler, Karten deckend weiß mit klarem Rand, sichtbare Trennlinien, gewähltes Laufwerk und Kennzahlen grau hinterlegt

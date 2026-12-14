@@ -355,6 +355,6 @@ public class Audit_model_volumesTests
         var d = ShadowCopies.Estimate(m, s, JobKind.Defragment);
         Assert.Equal(GrowthBound.About, d.Bound);
         Assert.Equal(100 * 4096L, d.Bytes);
-        Assert.False(ShadowCopies.EstimateGrowth(m, s, JobKind.Consolidate).AtLeast);
+        Assert.NotEqual(GrowthBound.AtLeast, ShadowCopies.Estimate(m, s, JobKind.Consolidate).Bound);
     }
 }

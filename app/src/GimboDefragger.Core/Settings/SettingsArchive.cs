@@ -36,7 +36,8 @@ public static class SettingsArchive
     }
 
     /// <summary>
-    /// Sicherung prüfen und zum Einspielen beim nächsten Start bereitlegen. Nur bekannte Dateien, jede muss gültiges JSON sein.
+    /// Sicherung prüfen und zum Einspielen beim nächsten Start bereitlegen. Nur bekannte Dateien; settings.json muss sich als
+    /// Einstellungen lesen lassen, ein unlesbarer Verlauf wird übersprungen (der vorhandene bleibt).
     /// Wirft <see cref="InvalidDataException"/>, wenn die Datei keine Sicherung von Gimbo Defragger ist.
     /// </summary>
     public static void Stage(string zipPath, string? folder = null)
@@ -53,12 +54,23 @@ public static class SettingsArchive
                 using var ms = new MemoryStream();
                 using (var s = e.Open()) s.CopyTo(ms);
                 var bytes = ms.ToArray();
-                try
+                if (name == "settings.json")
                 {
-                    using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-                    if (name == "settings.json" && doc.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException(name);
+                    // so prüfen, wie der nächste Start liest: ein falscher Typ (z. B. Text statt Zahl) fiele sonst erst dort auf
+                    try
+                    {
+                        if (JsonSerializer.Deserialize<AppSettings>(bytes, AppSettings.Json) is null) throw new InvalidDataException(name);
+                    }
+                    catch (Exception ex) when (ex is JsonException or NotSupportedException) { throw new InvalidDataException(name); }
                 }
-                catch (JsonException) { throw new InvalidDataException(name); }
+                else
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                    }
+                    catch (JsonException) { continue; } // kaputter Verlauf in der Sicherung: nicht die ganze Sicherung verwerfen
+                }
                 found[name] = bytes;
             }
         }
@@ -77,14 +89,28 @@ public static class SettingsArchive
         string pending = PendingIn(folder);
         if (!Directory.Exists(pending)) return false;
         bool any = false;
-        foreach (var name in Files)
+        try
         {
-            string src = Path.Combine(pending, name);
-            if (!File.Exists(src)) continue; // fehlt in der Sicherung: vorhandenen Verlauf behalten
-            File.Copy(src, Path.Combine(folder, name), overwrite: true);
-            any = true;
+            foreach (var name in Files)
+            {
+                string src = Path.Combine(pending, name);
+                if (!File.Exists(src)) continue; // fehlt in der Sicherung: vorhandenen Verlauf behalten
+                File.Copy(src, Path.Combine(folder, name), overwrite: true);
+                any = true;
+            }
         }
-        Directory.Delete(pending, recursive: true);
+        finally
+        {
+            // nie liegen lassen: sonst überschriebe ein späterer Start neuere Einstellungen und Verlauf
+            DiscardPending(folder);
+        }
         return any;
+    }
+
+    /// <summary>Bereitgelegte Wiederherstellung verwerfen (z. B. wenn der Neustart scheitert).</summary>
+    public static void DiscardPending(string? folder = null)
+    {
+        string pending = PendingIn(folder ?? AppSettings.Folder);
+        try { if (Directory.Exists(pending)) Directory.Delete(pending, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }

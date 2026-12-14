@@ -68,4 +68,38 @@ public class SettingsArchiveTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    private static void Zip(string zip, params (string Name, string Text)[] entries)
+    {
+        if (File.Exists(zip)) File.Delete(zip);
+        using var z = ZipFile.Open(zip, ZipArchiveMode.Create);
+        foreach (var (name, text) in entries)
+            using (var w = new StreamWriter(z.CreateEntry(name).Open())) w.Write(text);
+    }
+
+    [Fact]
+    public void Stage_rejects_settings_the_next_start_could_not_read_but_skips_a_broken_history()
+    {
+        string dir = NewDir();
+        try
+        {
+            string zip = Path.Combine(dir, "x.zip");
+            File.WriteAllText(Path.Combine(dir, "settings.json"), "{\"ReportRunDays\": 30}");
+            File.WriteAllText(Path.Combine(dir, "history.json"), "[1]");
+
+            Zip(zip, ("settings.json", "{\"ReportRunDays\": \"viele\"}"));
+            Assert.Throws<InvalidDataException>(() => SettingsArchive.Stage(zip, dir)); // gültiges JSON, falscher Typ
+
+            Zip(zip, ("settings.json", "{\"ReportRunDays\": 7}"), ("history.json", "\0\0\0"));
+            SettingsArchive.Stage(zip, dir);
+            Assert.True(SettingsArchive.ApplyPending(dir));
+            Assert.Equal("{\"ReportRunDays\": 7}", File.ReadAllText(Path.Combine(dir, "settings.json")));
+            Assert.Equal("[1]", File.ReadAllText(Path.Combine(dir, "history.json"))); // kaputter Verlauf übersprungen
+
+            SettingsArchive.Stage(zip, dir);
+            SettingsArchive.DiscardPending(dir); // Neustart gescheitert: nichts bleibt für später liegen
+            Assert.False(SettingsArchive.ApplyPending(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

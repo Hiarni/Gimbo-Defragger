@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
         if (!_oldReportsMoved && !Demo && ReportFolderIsDefault)
         {
             _oldReportsMoved = true;
-            try { ReportWriter.MoveOldReports(ReportWriter.OldDocumentsFolder, ReportWriter.DefaultFolder); }
+            try { ReportFiles.MoveOld(ReportWriter.OldDocumentsFolder, ReportWriter.DefaultFolder); }
             catch (Exception ex) { Debug.WriteLine(ex); }
         }
         ReportDrive ??= Selected ?? Drives.FirstOrDefault();

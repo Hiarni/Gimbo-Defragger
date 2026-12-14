@@ -255,42 +255,6 @@ internal sealed class TrayIconKeeper
     }
 }
 
-/// <summary>Laufzeit eines Durchlaufs ohne Pausen: startet je Durchlauf neu und steht, solange pausiert ist.</summary>
-internal sealed class RunClock
-{
-    private TimeSpan _sum;
-    private TimeSpan? _since;
-    private bool _active;
-
-    public void Restart(TimeSpan now, bool paused)
-    {
-        _active = true;
-        _sum = TimeSpan.Zero;
-        _since = paused ? null : now;
-    }
-
-    public void Stop()
-    {
-        _active = false;
-        _sum = TimeSpan.Zero;
-        _since = null;
-    }
-
-    public void SetPaused(TimeSpan now, bool paused)
-    {
-        if (!_active) return;
-        if (paused && _since is { } s)
-        {
-            _sum += now - s;
-            _since = null;
-        }
-        else if (!paused && _since is null) _since = now;
-    }
-
-    /// <summary>Gelaufene Zeit, null wenn kein Lauf.</summary>
-    public TimeSpan? Elapsed(TimeSpan now) => _active ? _sum + (_since is { } s ? now - s : TimeSpan.Zero) : null;
-}
-
 /// <summary>Restzeit für Karte und Menü am Infobereich.</summary>
 public static class TrayEstimate
 {
@@ -323,8 +287,4 @@ public static class NoticeRules
     /// (z. B. je fertiger Datei, neue Version) teilen sich eins; alle anderen bekommen ein eigenes (max. 64 Zeichen).</summary>
     public static string ToastTag(string replaceKey, Guid id) =>
         replaceKey.Length > 0 ? (replaceKey.Length > 64 ? replaceKey[..64] : replaceKey) : "n" + id.ToString("N")[..20];
-
-    /// <summary>Startet Windows das Programm nur für „Zielordner“ einer Benachrichtigung, beendet es sich danach wieder –
-    /// außer es ist so eingerichtet, dass es ohnehin ständig im Hintergrund läuft (mit Windows starten und Symbol im Infobereich).</summary>
-    public static bool ExitAfterToastFolder(bool startWithWindows, bool showTrayIcon) => !(startWithWindows && showTrayIcon);
 }

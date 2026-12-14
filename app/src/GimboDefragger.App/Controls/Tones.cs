@@ -16,15 +16,11 @@ public static class Tones
         {
             foreach (var name in new[] { nameof(Accent), nameof(Purple), nameof(Amber), nameof(Pink), nameof(Green), nameof(Teal), nameof(Slate), nameof(Red), nameof(Neutral) })
                 StaticPropertyChanged?.Invoke(null, new PropertyChangedEventArgs(name));
-            Changed?.Invoke();
         };
         ThemeBrushes.Ensure();
     }
 
     public static event EventHandler<PropertyChangedEventArgs>? StaticPropertyChanged;
-
-    /// <summary>Für Steuerelemente, die ihre Formen selbst zeichnen und beim Designwechsel neu aufbauen.</summary>
-    public static event Action? Changed;
 
     public static bool IsLight => ThemeBrushes.IsLight;
 

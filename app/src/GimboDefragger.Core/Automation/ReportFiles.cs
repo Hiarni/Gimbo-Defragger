@@ -91,6 +91,59 @@ public static partial class ReportFiles
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>
+    /// Berichte aus dem früheren Standardordner in den neuen holen und die leeren alten Ordner entfernen.
+    /// Was schon da ist oder sich nicht verschieben lässt, bleibt liegen; gibt die Zahl der verschobenen Berichte zurück.
+    /// </summary>
+    public static int MoveOld(string oldRoot, string target)
+    {
+        int moved = 0;
+        foreach (var old in new[] { Path.Combine(oldRoot, "Berichte"), Path.Combine(oldRoot, "Reports") })
+        {
+            if (!Directory.Exists(old)) continue;
+            Directory.CreateDirectory(target);
+            foreach (var f in Directory.GetFiles(old, "*.html"))
+            {
+                string to = Path.Combine(target, Path.GetFileName(f));
+                if (File.Exists(to)) continue;
+                try { File.Move(f, to); moved++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            if (!Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
+        }
+        if (Directory.Exists(oldRoot) && !Directory.EnumerateFileSystemEntries(oldRoot).Any()) Directory.Delete(oldRoot);
+        return moved;
+    }
+
+    /// <summary>
+    /// Bericht als neue Datei schreiben; gibt es den Namen schon (zwei Berichte in derselben Sekunde), durchnummerieren.
+    /// Scheitert das Schreiben (Platte voll), die halbe Datei löschen und den Fehler weitergeben, statt weiterzunummerieren.
+    /// </summary>
+    public static string Write(string folder, string name, string html)
+    {
+        Directory.CreateDirectory(folder);
+        string stem = Path.Combine(folder, SafeName(name));
+        for (int n = 1; ; n++)
+        {
+            string file = n == 1 ? stem + ".html" : $"{stem} ({n}).html";
+            FileStream fs;
+            try { fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write); }
+            catch (IOException) when (File.Exists(file) && n < 100) { continue; } // belegt: nächste Nummer
+            try
+            {
+                using (fs)
+                using (var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false)))
+                    w.Write(html);
+                return file;
+            }
+            catch
+            {
+                try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+    }
+
     /// <summary>Dateiname ohne verbotene Zeichen.</summary>
     public static string SafeName(string name)
     {

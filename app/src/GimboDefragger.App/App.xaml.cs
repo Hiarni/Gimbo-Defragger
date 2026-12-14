@@ -61,10 +61,10 @@ public partial class App
         _lateCommand = null;
     }
 
-    /// <summary>Argumente für den neuen Prozess: ein Auftrag geht vor, dann der Zeitplan, sonst nur das Fenster zeigen.</summary>
+    /// <summary>Argumente für den neuen Prozess: Auftrag und Zeitplan (beides, wenn beides kam), sonst nur das Fenster zeigen.</summary>
     private string LateArgs() =>
-        _lateCommand is { } a ? string.Join(" ", a.Select(x => x.Length == 0 || x.Contains(' ') ? "\"" + x.TrimEnd('\\') + "\"" : x))
-        : _lateAuto ? "--auto" : "";
+        string.Join(" ", (_lateCommand ?? []).Select(x => x.Length == 0 || x.Contains(' ') ? "\"" + x.TrimEnd('\\') + "\"" : x)
+            .Concat(_lateAuto && _lateCommand?.Contains("--auto", StringComparer.OrdinalIgnoreCase) != true ? ["--auto"] : []));
 
     /// <summary>Neustart gescheitert, dieses Programm läuft weiter: die gemerkten Wünsche jetzt erfüllen.</summary>
     private void ReplayLateRequests()
@@ -146,6 +146,12 @@ public partial class App
             catch (Exception ex) { Debug.WriteLine(ex); }
             // Neustart: das alte Programm kann beim Beenden noch gespeichert haben (z. B. was fortzusetzen ist), also frisch lesen
             LoadSettings(lang);
+            // Läufe, die beim Sichern gerade liefen, nicht von selbst wieder aufnehmen
+            if (_restored && _settings.Pending.Count > 0)
+            {
+                _settings.Pending.Clear();
+                _settings.Save();
+            }
         }
 
         // Bindungen in WPF nutzen sonst en-US: „2,5“ würde als Eingabe abgelehnt
@@ -244,7 +250,6 @@ public partial class App
         _win.FilesDropped = paths => _ = _vm.DefragFilesAsync(paths);
 
         _startedAuto = auto;
-        _startedResume = resume;
         bool cli = cmd.Action != CliAction.None;
         bool hidden = (auto || tray || resume || (cli && cmd.Exit)) && _tray.Available;
         if (!hidden) ShowMainWindow();
@@ -451,11 +456,15 @@ public partial class App
         try
         {
             var exe = ExePath;
-            if (exe.Length == 0 || _exiting) return false;
-            if (_vm != null && _vm.AnyRunning && !_stopConfirmed
-                && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
-                                   "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
+            if (_exiting) return false;
+            if (exe.Length == 0
+                || (_vm != null && _vm.AnyRunning && !_stopConfirmed
+                    && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
+                                       "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question)))
+            {
+                SettingsArchive.DiscardPending(); // eine bereitgelegte Wiederherstellung käme sonst irgendwann später überraschend
                 return false;
+            }
             _exiting = true;
             if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
             _trayLost?.Stop();
@@ -466,7 +475,8 @@ public partial class App
             await StopRunsAsync();
             // wollte inzwischen jemand das Fenster sehen, nicht versteckt neu starten
             if (_lateShow) extra = extra.Where(a => a != "--tray").ToArray();
-            var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []));
+            // was während des Wartens kam (Zeitplan, Auftrag aus dem Explorer), an den neuen Prozess weitergeben
+            var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []).Append(LateArgs()).Where(a => a.Length > 0));
             _vm?.ForgetUnstartedAutoRun();
             _settings.Save();
             await WaitForWindowsTasksAsync();
@@ -482,6 +492,7 @@ public partial class App
                 _vm.RequeueInterrupted(); // angehaltene Läufe gehen in dieser Sitzung weiter
             }
             if (wasVisible) _win?.Show();
+            SettingsArchive.DiscardPending();
             Dialog.Info(ex.Message, DialogKind.Warning);
             ReplayLateRequests();
             return false;
@@ -632,7 +643,6 @@ public partial class App
         if (resumeStart && !_windowShown && !_settings.StartWithWindows && !_vm.AnyRunning && !_exiting) ExitApp();
     }
 
-    private bool _startedResume;
 
     /// <summary>Das Anhalten laufender Optimierungen ist schon bestätigt (Update): Beenden/Neustart fragen nicht noch einmal.</summary>
     private bool _stopConfirmed;
@@ -702,7 +712,7 @@ public partial class App
     {
         var since = started == default ? TimeSpan.Zero : DateTime.Now - started;
         var need = TimeSpan.FromMinutes(Math.Clamp(since.TotalMinutes, 2, 10));
-        if (UserPresence.FullscreenApp(null) != null)
+        if (UserPresence.FullscreenApp() != null)
             return L.T("Ein Programm läuft im Vollbild.", "A program is running full screen.");
         if (UserPresence.IdleTime() < need)
             return L.T("Der PC wurde während des Laufs benutzt.", "The PC was in use during the run.");

@@ -26,30 +26,6 @@ public static class ReportWriter
     /// <summary>Früherer Standardordner unter „Dokumente“; je nach Sprache „Berichte“ oder „Reports“.</summary>
     public static string OldDocumentsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Gimbo Defragger");
 
-    /// <summary>
-    /// Berichte aus dem früheren Standardordner in den neuen holen und die leeren alten Ordner entfernen.
-    /// Was schon da ist oder sich nicht verschieben lässt, bleibt liegen; gibt die Zahl der verschobenen Berichte zurück.
-    /// </summary>
-    public static int MoveOldReports(string oldRoot, string target)
-    {
-        int moved = 0;
-        foreach (var old in new[] { Path.Combine(oldRoot, "Berichte"), Path.Combine(oldRoot, "Reports") })
-        {
-            if (!Directory.Exists(old)) continue;
-            Directory.CreateDirectory(target);
-            foreach (var f in Directory.GetFiles(old, "*.html"))
-            {
-                string to = Path.Combine(target, Path.GetFileName(f));
-                if (File.Exists(to)) continue;
-                try { File.Move(f, to); moved++; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            }
-            if (!Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
-        }
-        if (Directory.Exists(oldRoot) && !Directory.EnumerateFileSystemEntries(oldRoot).Any()) Directory.Delete(oldRoot);
-        return moved;
-    }
-
     /// <summary>Nur für Screenshots: Berichte woanders ablegen, ohne die Anzeige des Ordners zu ändern.</summary>
     public static string? FolderOverride { get; set; }
 
@@ -75,27 +51,7 @@ public static class ReportWriter
 
     private static string Stamp => DateTime.Now.ToString("yyyy-MM-dd HHmmss");
 
-    private static string Save(string folder, string name, string html)
-    {
-        Directory.CreateDirectory(folder);
-        string stem = Path.Combine(folder, ReportFiles.SafeName(name));
-        // zwei Berichte in derselben Sekunde: nicht überschreiben, sondern durchnummerieren
-        for (int n = 1; ; n++)
-        {
-            string file = n == 1 ? stem + ".html" : $"{stem} ({n}).html";
-            try
-            {
-                using var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write);
-                using var w = new StreamWriter(fs, new UTF8Encoding(false));
-                w.Write(html);
-                return file;
-            }
-            catch (IOException) when (File.Exists(file) && n < 100)
-            {
-                // belegt: nächste Nummer
-            }
-        }
-    }
+    private static string Save(string folder, string name, string html) => ReportFiles.Write(folder, name, html);
 
     // ================= Laufwerk =================
 
@@ -389,8 +345,8 @@ public static class ReportWriter
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>Gimbo Defragger – {{E(kindText)}}: {{E(title)}}</title>
             <style>
-            :root { color-scheme: light dark; --bg:#f3f3f3; --card:#fff; --text:#1b1b1b; --muted:#5f6368; --line:#e3e3e3; --ok:#116329; --warn:#7d4e00; --err:#b42318; --accent:#0b7a75; }
-            @media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#f3f3f3; --muted:#b4b4b4; --line:#3a3a3a; --ok:#56d364; --warn:#e3b341; --err:#ff7b72; --accent:#4fd1c5; } }
+            :root { color-scheme: light dark; --bg:#f3f3f3; --card:#fff; --text:#1b1b1b; --muted:#5f6368; --line:#e3e3e3; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --accent:#0b7a75; }
+            @media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#f3f3f3; --muted:#b4b4b4; --line:#3a3a3a; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --accent:#4fd1c5; } }
             body { font-family: "Segoe UI Variable", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 32px; }
             .wrap { max-width: 1100px; margin: 0 auto; }
             header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }

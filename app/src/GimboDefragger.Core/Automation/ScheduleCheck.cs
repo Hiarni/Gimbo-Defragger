@@ -168,8 +168,7 @@ public static class ScheduleCheck
                 default:
                     var week = trigger.Element(ns + "ScheduleByWeek")?.Element(ns + "DaysOfWeek");
                     if (week == null) return false;
-                    string[] names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-                    var want = (s.ScheduleDays.Count > 0 ? s.ScheduleDays : [0]).Distinct().Select(d => names[Math.Clamp(d, 0, 6)]).Order().ToList();
+                    var want = (s.ScheduleDays.Count > 0 ? s.ScheduleDays : [0]).Distinct().Select(d => WindowsTasks.Days[Math.Clamp(d, 0, 6)]).Order().ToList();
                     var have = week.Elements().Select(e => e.Name.LocalName).Order().ToList();
                     if (!want.SequenceEqual(have)) return false;
                     break;

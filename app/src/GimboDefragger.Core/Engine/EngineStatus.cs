@@ -141,6 +141,3 @@ internal static class Plural
     public static string Of(long n, string deOne, string deMany, string enOne, string enMany) =>
         $"{Fmt.Number(n)} {(n == 1 ? L.T(deOne, enOne) : L.T(deMany, enMany))}";
 }
-
-/// <summary>Das Laufwerk ist mitten im Lauf verschwunden (abgezogen, ausgehängt): der Lauf endet als Fehler, nicht als fertig.</summary>
-public sealed class VolumeGoneException(string message) : IOException(message);

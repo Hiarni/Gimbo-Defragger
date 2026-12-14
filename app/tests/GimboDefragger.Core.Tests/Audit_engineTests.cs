@@ -444,7 +444,7 @@ public class Audit_engineTests
         var s = new AppSettings();
         var model = Analyze(probe, s);
         var engine = Engine(probe, model, s);
-        Assert.Throws<VolumeGoneException>(() => engine.Run(JobKind.Optimize, CancellationToken.None));
+        Assert.Throws<VolumeLostException>(() => engine.Run(JobKind.Optimize, CancellationToken.None));
         // höchstens die in der Simulation wirklich gesperrten Dateien sind als gesperrt markiert
         int reallyLocked = sim.AllFiles.Count(x => x.Locked);
         Assert.True(model.Files.Count(f => (f.Flags & FileFlags.Locked) != 0) <= reallyLocked);

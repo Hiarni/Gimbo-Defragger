@@ -12,6 +12,31 @@
 
 </div>
 
+## 2.3.3
+
+- **Safer restore:** a backup is checked the way Gimbo reads it at start; a damaged history inside no longer blocks the restore, and a restore left waiting never later overwrites newer settings or history
+- **Report window without scripts:** foreign HTML files in the reports folder cannot run anything inside the program or open websites
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-10.svg" alt="10 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | After a restore, Gimbo resumed runs that were in progress when the backup was made |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A scheduled start or an Explorer task arriving during a restart (language, restore, update) was lost |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Next run” stayed empty on Windows in languages other than German and English |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | If a virus scanner briefly held a history file, the newest history entry was lost |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Files deleted between analysis and run (e.g. recycle bin emptied) counted as locked and their space stayed in use |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | On drives with millions of files the window briefly froze when “Closing gaps” began |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | With a full disk up to 99 empty report files were created instead of an error message |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | A report whose window was closed while still loading opened in the browser anyway |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | If the report window failed once, all further reports opened only in the browser until restart |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Underscores in file and folder names were missing in the drive map's click menu |
+
+</details>
+
 ## 2.3.2
 
 - **Light theme with more contrast:** text clearly darker, cards solid white with a clear border, visible dividers, selected drive and figures on a grey background

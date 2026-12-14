@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
@@ -44,7 +45,7 @@ public sealed class TrayIcon : IDisposable
         _notices = notices;
         _iconPx = Forms.SystemInformation.SmallIconSize.Width;
         _iconImage = LoadIcon(_iconPx);
-        _shell = new ShellIcon(_iconImage.Handle, App.Title, text => LogSink?.Invoke(text));
+        _shell = new ShellIcon(_iconImage.Handle, App.Title, text => Debug.WriteLine(text));
         _shell.Message += OnMessage;
         _shell.AddedChanged += _ => RaiseAvailable();
         // Skalierung geändert (ohne Abmelden): Symbol in passender Größe neu laden, sonst bleibt es unscharf.
@@ -95,9 +96,6 @@ public sealed class TrayIcon : IDisposable
         AvailableChanged?.Invoke(now);
     }
 
-    /// <summary>Lage des Symbols in Bildschirmpixeln (für Hinweisfenster), null wenn nicht sichtbar.</summary>
-    public TrayNative.Rect? Bounds() => _visible ? _shell.Bounds() : null;
-
     private static System.Drawing.Icon LoadIcon(int px)
     {
         var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/GimboDefragger-tray.ico"));
@@ -113,7 +111,7 @@ public sealed class TrayIcon : IDisposable
         if (px <= 0 || px == _iconPx) return;
         System.Drawing.Icon fresh;
         try { fresh = LoadIcon(px); }
-        catch (Exception ex) { LogSink?.Invoke("Symbol im Infobereich: " + ex.Message); return; }
+        catch (Exception ex) { Debug.WriteLine("Symbol im Infobereich: " + ex.Message); return; }
         var old = _iconImage;
         _iconImage = fresh;
         _iconPx = px;
@@ -196,7 +194,7 @@ public sealed class TrayIcon : IDisposable
         }
         catch (Exception ex)
         {
-            LogSink?.Invoke("Karte am Infobereich: " + ex.Message);
+            Debug.WriteLine("Karte am Infobereich: " + ex.Message);
             HideCard();
         }
     }
@@ -276,21 +274,6 @@ public sealed class TrayIcon : IDisposable
         {
         }
     }
-
-    /// <summary>Hinweis wie bisher (Titel, Text, Warnung); erscheint als Windows-Benachrichtigung.</summary>
-    public void Notify(string title, string text, bool warning = false) => Notify(Notice.From(title, text, warning));
-
-    public void Notify(Notice notice)
-    {
-        if (_disposed) return;
-        _notices.Show(Enrich?.Invoke(notice) ?? notice);
-    }
-
-    /// <summary>Protokoll für Fehler von Karte und Menü (das Programm setzt AppState.WriteLog).</summary>
-    public Action<string>? LogSink { get; set; }
-
-    /// <summary>Ergänzt Hinweise um Programmwissen (z. B. ob „Jetzt aktualisieren“ geht).</summary>
-    public Func<Notice, Notice>? Enrich { get; set; }
 
     public void Dispose()
     {

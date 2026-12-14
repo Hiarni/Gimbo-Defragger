@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using GimboDefragger.App.Controls;
+using GimboDefragger.App.Services;
 using GimboDefragger.App.ViewModels;
 using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Util;
@@ -158,7 +159,7 @@ public partial class DrivesView : UserControl
         foreach (var f in files.OrderByDescending(f => f.Fragments).ThenByDescending(f => f.Clusters).Take(15))
         {
             string path = model.PathOf(f);
-            string name = f.IsDirectory ? path.TrimEnd('\\') + "\\" : f.Name;
+            string name = TrayMenu.Plain(f.IsDirectory ? path.TrimEnd('\\') + "\\" : f.Name);
             var item = new MenuItem
             {
                 Header = f.Fragments > 1 ? L.T($"{name}  ·  {f.Fragments} Teile", $"{name}  ·  {f.Fragments} pieces") : name,
@@ -183,7 +184,7 @@ public partial class DrivesView : UserControl
                 item.Items.Add(new MenuItem { Header = L.T("Systemdatei (Bootlader), wird nicht verschoben", "System file (boot loader), not moved"), IsEnabled = false });
             string? folder = f.IsDirectory ? path : System.IO.Path.GetDirectoryName(path);
             if (d.IsHdd && folder != null && folder.Length > 3)
-                item.Items.Add(Sub(L.T($"Ordner nach vorn holen (schnell): {System.IO.Path.GetFileName(folder.TrimEnd('\\'))}", $"Move folder to the front (fast): {System.IO.Path.GetFileName(folder.TrimEnd('\\'))}"),
+                item.Items.Add(Sub(L.T($"Ordner nach vorn holen (schnell): {TrayMenu.Plain(System.IO.Path.GetFileName(folder.TrimEnd('\\')))}", $"Move folder to the front (fast): {TrayMenu.Plain(System.IO.Path.GetFileName(folder.TrimEnd('\\')))}"),
                     Wpf.Ui.Controls.SymbolRegular.ArrowUp24, () => vm.AddFastFolder(folder), !busy));
             item.Items.Add(Sub(L.T("Nie verschieben (ausschließen)", "Never move (exclude)"), Wpf.Ui.Controls.SymbolRegular.Prohibited24, () => vm.AddExclusion(path), !busy));
             menu.Items.Add(item);

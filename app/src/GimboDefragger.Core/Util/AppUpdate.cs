@@ -180,8 +180,6 @@ public static partial class AppUpdate
         }
     }
 
-    public static AppRelease? NewerThan(Version current, params AppRelease?[] found) => NewerThan(current, Final, found);
-
     public static AppRelease? NewerThan(Version current, int currentStage, params AppRelease?[] found) =>
         found.Where(r => r is not null && IsNewer(r.Version, r.Stage, current, currentStage))
              .OrderByDescending(r => r!.Version).ThenByDescending(r => r!.Stage).FirstOrDefault();

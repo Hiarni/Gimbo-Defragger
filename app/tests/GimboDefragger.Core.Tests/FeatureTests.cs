@@ -84,10 +84,11 @@ public class FeatureTests
         Assert.NotEmpty(fast);
         var fastBefore = fast.ToDictionary(f => f, f => f.Extents);
         var gentle = s.ForDrive(model.Info.Letter, gentle: true);
-        var (bytes, atLeast) = ShadowCopies.EstimateGrowth(model, gentle, JobKind.Optimize);
+        var (bytes, bound) = ShadowCopies.Estimate(model, gentle, JobKind.Optimize);
+        bool atLeast = bound == GrowthBound.AtLeast;
         Assert.False(atLeast);
         Assert.True(bytes > 0);
-        Assert.True(ShadowCopies.EstimateGrowth(model, s, JobKind.Optimize).AtLeast);
+        Assert.Equal(GrowthBound.AtLeast, ShadowCopies.Estimate(model, s, JobKind.Optimize).Bound);
         model.BuildMap(1000);
         var engine = new DefragEngine(vol, model, gentle) { BusyWait = TimeSpan.Zero };
         var report = engine.Run(JobKind.Optimize, CancellationToken.None);

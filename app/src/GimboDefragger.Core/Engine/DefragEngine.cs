@@ -34,7 +34,7 @@ public sealed class DefragEngine
     private readonly Stopwatch _clock = new();
     private CancellationToken _ct;
     private bool _dry;
-    private long _filesMoved, _filesSkipped, _bytesMoved, _done;
+    private long _filesMoved, _filesSkipped, _bytesMoved;
     private readonly List<string> _notes = new();
 
     // Jede Datei zählt je Lauf nur einmal als verschoben bzw. übersprungen, auch wenn mehrere Schritte sie anfassen
@@ -270,7 +270,6 @@ public sealed class DefragEngine
 
     private void Advance(long clusters)
     {
-        _done += clusters;
         SetStatus(s => s with { Done = Math.Min(s.Total, s.Done + clusters), PartDone = 0, FilesMoved = _filesMoved, FilesSkipped = _filesSkipped, BytesMoved = _bytesMoved });
     }
 
@@ -528,7 +527,6 @@ public sealed class DefragEngine
         }
     }
 
-    /// <summary>HDD: Startdateien (in Ladereihenfolge) und Ordner nach vorn in die schnellste Zone.</summary>
     /// <summary>
     /// Boot-Optimierung: Dateien aus dem Start-Layout von Windows (Prefetch\Layout.ini) in Ladereihenfolge nach vorn,
     /// jede zusammenhängend. So liest eine HDD beim Start fast ohne Sprünge.
@@ -769,8 +767,10 @@ public sealed class DefragEngine
             if (byStart.TryGetValue(key.Lcn, out var s) && ReferenceEquals(s, f)) byStart.Remove(key.Lcn);
         }
 
-        lock (_m.Sync)
-            foreach (var f in _m.Files) AddIdx(f);
+        // nur die Liste unter der Sperre kopieren: bei Millionen Dateien dauert das Einordnen, und die Oberfläche braucht die Sperre jede Sekunde
+        List<FileItem> all;
+        lock (_m.Sync) all = _m.Files.ToList();
+        foreach (var f in all) AddIdx(f);
 
         long firstGap;
         lock (_m.Sync) firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
@@ -816,7 +816,8 @@ public sealed class DefragEngine
             if (next != null && next.Clusters <= maxEvict && evictions < evictBudget)
             {
                 long target;
-                lock (_m.Sync) target = LastFitBelow(next.Clusters, next.FirstLcn + next.Clusters, limit);
+                // hinterste passende Lücke, die bis limit endet (ragt die letzte darüber, zählt ihr Teil davor)
+                lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, next.FirstLcn + next.Clusters, limit);
                 if (target >= 0 && target + next.Clusters <= limit)
                 {
                     RemoveIdx(next);
@@ -831,13 +832,6 @@ public sealed class DefragEngine
         if (limit > lastReported) Advance(limit - lastReported);
     }
 
-    /// <summary>
-    /// Hinterste Stelle ab <paramref name="minLcn"/>, an der <paramref name="need"/> Cluster frei sind und die bis
-    /// <paramref name="maxEnd"/> endet; -1 wenn keine. Nach „Große Dateien nach hinten“ reicht die hinterste Lücke fast immer
-    /// über die Grenze hinaus; dann zählt ihr Teil vor der Grenze, sonst die nächste passende Lücke davor (Aufrufer hält die Modell-Sperre).
-    /// </summary>
-    private long LastFitBelow(long need, long minLcn, long maxEnd) => _m.Free.LastFit(need, minLcn, maxEnd);
-
     // ================= Verschieben einer Datei =================
 
     /// <summary>
@@ -847,8 +841,7 @@ public sealed class DefragEngine
     private bool MoveFile(FileItem f, long target, bool keepFirst = false, bool countAsMoved = true, bool allowSystem = false) =>
         MoveCore(f, n => [new LcnRange(target, n)], keepFirst ? 0 : -1, countAsMoved, allowSystem);
 
-    private static VolumeGoneException Gone() =>
-        new(L.T("Das Laufwerk ist nicht mehr erreichbar, der Lauf wurde beendet.", "The drive is no longer reachable, the run was stopped."));
+    private static VolumeLostException Gone() => new();
 
     /// <summary>
     /// Verschiebt die Datei in die Zielbereiche, die <paramref name="plan"/> für die zu verschiebende Clusterzahl liefert

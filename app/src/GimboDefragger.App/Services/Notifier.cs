@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using GimboDefragger.App.Controls;
@@ -28,20 +29,6 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     public string ReplaceKey { get; init; } = "";
 
     public const string ReplaceFile = "file", ReplaceUpdate = "update";
-
-    /// <summary>Aus den bisherigen Meldungen (Titel „Gimbo Defragger – fertig“, Text, Warnung) einen Hinweis machen.</summary>
-    public static Notice From(string title, string text, bool warning)
-    {
-        var prefix = App.Title + " – ";
-        var t = title.StartsWith(prefix, StringComparison.Ordinal) ? title[prefix.Length..] : title;
-        if (t.Length > 0) t = char.ToUpper(t[0], L.Culture) + t[1..];
-        var update = L.T("Neue Version verfügbar: ", "New version available: ");
-        if (text.StartsWith(update, StringComparison.Ordinal))
-            return new Notice(NoticeKind.Update, update.TrimEnd(' ', ':'), text[update.Length..]) { ReplaceKey = ReplaceUpdate };
-        if (!warning) return new Notice(NoticeKind.Info, t, text);
-        var error = title.Contains(L.T("Fehler", "error"), StringComparison.OrdinalIgnoreCase);
-        return new Notice(error ? NoticeKind.Error : NoticeKind.Warning, t, text);
-    }
 }
 
 /// <summary>
@@ -114,8 +101,6 @@ public sealed class Notifier : IDisposable
             Log("Name oder Symbol für Windows-Benachrichtigungen nicht gesetzt: " + ex.Message);
         }
     }
-
-    public static bool StartedByToast(IEnumerable<string> args) => args.Contains("-ToastActivated", StringComparer.OrdinalIgnoreCase);
 
     private void OnToastActivated(ToastNotificationActivatedEventArgsCompat e)
     {
@@ -307,13 +292,7 @@ public sealed class Notifier : IDisposable
         }
     }
 
-    /// <summary>Protokoll (das Programm setzt AppState.WriteLog).</summary>
-    public Action<string>? LogSink { get; set; }
-
-    private void Log(string text)
-    {
-        try { LogSink?.Invoke(text); } catch { }
-    }
+    private static void Log(string text) => Debug.WriteLine(text);
 
     public void Dispose()
     {

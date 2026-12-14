@@ -28,6 +28,7 @@ public partial class ReportWindow : FluentWindow
     private readonly string _path;
     private readonly Uri _uri;
     private bool _shown;
+    private bool _closed;
     private string? _pdf;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(8) };
 
@@ -186,6 +187,7 @@ public partial class ReportWindow : FluentWindow
         ApplicationThemeManager.Changed += OnThemeChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             ApplicationThemeManager.Changed -= OnThemeChanged;
             _statusTimer.Stop();
             try { Web.Dispose(); } catch { }
@@ -208,6 +210,9 @@ public partial class ReportWindow : FluentWindow
             var core = Web.CoreWebView2;
             var s = core.Settings;
             s.AreDevToolsEnabled = false;
+            // Berichte brauchen kein Skript (Suche, Druck und PDF laufen über das Fenster); fremdes HTML im Berichtsordner
+            // soll im Programm mit Administratorrechten nichts ausführen und keine Fenster öffnen
+            s.IsScriptEnabled = false;
             s.IsStatusBarEnabled = false;
             s.AreHostObjectsAllowed = false;
             s.IsWebMessageEnabled = false;
@@ -259,6 +264,9 @@ public partial class ReportWindow : FluentWindow
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            // gescheiterter Start der Runtime: beim nächsten Bericht neu versuchen, nicht bis zum Neustart immer den Browser
+            if (_environment is { IsFaulted: true } or { IsCanceled: true }) _environment = null;
+            if (_closed) return; // schon geschlossen (Esc beim Laden): nicht doch noch den Browser öffnen
             OpenInBrowser();
             Close();
         }

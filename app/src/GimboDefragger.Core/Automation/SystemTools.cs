@@ -20,9 +20,6 @@ public static partial class SystemTools
     /// <summary>Geplante Aufgabe hinter "Laufwerke optimieren" (defragmentiert HDDs, TRIM für SSDs).</summary>
     public const string WindowsDefragTask = @"\Microsoft\Windows\Defrag\ScheduledDefrag";
 
-    // beide Ausgaben gleichzeitig in der OEM-Codepage des Systems lesen; hängt ein Programm, wird es nach der Zeitgrenze beendet
-    private static (int Code, string Output) Run(string exe, string args, int timeoutMs = 30000) => ConsoleTool.Run(exe, args, timeoutMs);
-
     private static bool IsDisabledText(string status) =>
         status.Contains("Deaktiviert", StringComparison.OrdinalIgnoreCase) || status.Contains("Disabled", StringComparison.OrdinalIgnoreCase);
 
@@ -30,7 +27,7 @@ public static partial class SystemTools
     public static bool? WindowsDefragEnabled()
     {
         if (TaskEnabled(WindowsDefragTask) is { } on) return on;
-        var (code, o) = Run("schtasks.exe", $"/Query /TN \"{WindowsDefragTask}\" /FO CSV /NH");
+        var (code, o) = ConsoleTool.Run("schtasks.exe", $"/Query /TN \"{WindowsDefragTask}\" /FO CSV /NH");
         if (code != 0) return null;
         return !IsDisabledText(o);
     }
@@ -62,7 +59,7 @@ public static partial class SystemTools
     /// <summary>Geplante Aufgabe an- oder abschalten. Rückgabe: Fehlertext oder null.</summary>
     public static string? SetTask(string name, bool enabled)
     {
-        var (code, o) = Run("schtasks.exe", $"/Change /TN \"{name}\" {(enabled ? "/ENABLE" : "/DISABLE")}");
+        var (code, o) = ConsoleTool.Run("schtasks.exe", $"/Change /TN \"{name}\" {(enabled ? "/ENABLE" : "/DISABLE")}");
         return code == 0 ? null : o.Trim();
     }
 
@@ -74,16 +71,16 @@ public static partial class SystemTools
     public static string? SetService(string name, bool enabled, string? startType = null)
     {
         string start = !enabled ? "disabled" : startType is "auto" or "delayed-auto" or "demand" ? startType : "demand";
-        var (code, o) = Run("sc.exe", $"config \"{name}\" start= {start}");
-        if (!enabled) Run("sc.exe", $"stop \"{name}\"");
-        else if (code == 0 && start is "auto" or "delayed-auto") Run("sc.exe", $"start \"{name}\"");
+        var (code, o) = ConsoleTool.Run("sc.exe", $"config \"{name}\" start= {start}");
+        if (!enabled) ConsoleTool.Run("sc.exe", $"stop \"{name}\"");
+        else if (code == 0 && start is "auto" or "delayed-auto") ConsoleTool.Run("sc.exe", $"start \"{name}\"");
         return code == 0 ? null : o.Trim();
     }
 
     /// <summary>Starttyp eines Dienstes ("auto", "delayed-auto", "demand", "disabled"), null wenn unbekannt. Vor dem Abschalten merken.</summary>
     public static string? ServiceStartType(string name)
     {
-        var (code, o) = Run("sc.exe", $"qc \"{name}\"");
+        var (code, o) = ConsoleTool.Run("sc.exe", $"qc \"{name}\"");
         return code == 0 ? ParseStartType(o) : null;
     }
 
@@ -110,7 +107,7 @@ public static partial class SystemTools
     public static List<ForeignDefragger> FindOthers()
     {
         var list = new List<ForeignDefragger>();
-        var (code, o) = Run("schtasks.exe", "/Query /FO CSV /NH", 60000);
+        var (code, o) = ConsoleTool.Run("schtasks.exe", "/Query /FO CSV /NH", 60000);
         if (code == 0)
         {
             foreach (var line in o.Split('\n'))
@@ -129,7 +126,7 @@ public static partial class SystemTools
                 list.Add(new ForeignDefragger("task", name, display, TaskEnabled(name) ?? !IsDisabledText(status)));
             }
         }
-        var (scode, so) = Run("sc.exe", "query type= service state= all bufsize= 65535", 60000);
+        var (scode, so) = ConsoleTool.Run("sc.exe", "query type= service state= all bufsize= 65535", 60000);
         if (scode == 0)
         {
             string? svc = null;
@@ -153,7 +150,7 @@ public static partial class SystemTools
 
     private static bool ServiceEnabled(string name)
     {
-        var (_, o) = Run("sc.exe", $"qc \"{name}\"");
+        var (_, o) = ConsoleTool.Run("sc.exe", $"qc \"{name}\"");
         return !o.Contains("DISABLED", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -190,7 +187,7 @@ public static partial class SystemTools
     /// </summary>
     public static int? MftZone()
     {
-        var (code, o) = Run("fsutil.exe", "behavior query mftzone");
+        var (code, o) = ConsoleTool.Run("fsutil.exe", "behavior query mftzone");
         return code == 0 ? ParseMftZone(o) : null;
     }
 
@@ -212,7 +209,7 @@ public static partial class SystemTools
     /// <summary>MFT-Reserve setzen (wirkt nach dem nächsten Neustart). Rückgabe: Fehlertext oder null.</summary>
     public static string? SetMftZone(int value)
     {
-        var (code, o) = Run("fsutil.exe", $"behavior set mftzone {Math.Clamp(value, 1, 4)}");
+        var (code, o) = ConsoleTool.Run("fsutil.exe", $"behavior set mftzone {Math.Clamp(value, 1, 4)}");
         return code == 0 ? null : o.Trim();
     }
 }

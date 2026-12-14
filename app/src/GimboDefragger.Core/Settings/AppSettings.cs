@@ -322,7 +322,7 @@ public sealed class AppSettings
 
     // ---------------- Laden und Speichern ----------------
 
-    private static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         // Handbearbeitung: ein Komma am Ende oder ein Kommentar macht die Datei nicht unlesbar
@@ -413,7 +413,7 @@ public sealed class AppSettings
     /// Liest die Datei; hält sie gerade ein anderes Programm (Virenscanner, Synchronisierung) fest, kurz warten und erneut
     /// versuchen, statt sie gleich als kaputt zu werten und die Einstellungen zurückzusetzen.
     /// </summary>
-    private static string ReadShared(string file)
+    internal static string ReadShared(string file)
     {
         for (int i = 1; ; i++)
         {

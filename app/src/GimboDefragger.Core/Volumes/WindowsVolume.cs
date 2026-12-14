@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -67,19 +68,31 @@ public sealed unsafe class WindowsVolume : IVolume
                 bool ok = Native.DeviceIoControl(_volume, Native.FSCTL_GET_VOLUME_BITMAP, &input, 8, buf, outSize + 16, out int ret, IntPtr.Zero);
                 int err = ok ? 0 : Marshal.GetLastWin32Error();
                 if (!ok && err != Native.ERROR_MORE_DATA) throw new Win32Exception(err, "FSCTL_GET_VOLUME_BITMAP");
-                long got = *(long*)buf;
-                long size = *(long*)(buf + 8);
-                long bitsHere = Math.Min(size, (long)(ret - 16) * 8);
-                if (bitsHere <= 0) break;
-                long byteOfs = got / 8;
-                int nBytes = (int)Math.Min((bitsHere + 7) / 8, bytes.Length - byteOfs);
-                new ReadOnlySpan<byte>(buf + 16, nBytes).CopyTo(bytes.Slice((int)Math.Min(byteOfs, int.MaxValue), nBytes));
-                start = got + bitsHere;
+                long next = CopyBitmapChunk(new ReadOnlySpan<byte>(buf, ret), bytes);
+                if (next < 0) break;
+                start = next;
                 if (ok) break;
             }
         }
         finally { NativeMemory.Free(buf); }
         return new ClusterBitmap(total, words);
+    }
+
+    /// <summary>
+    /// Ein Stück der Antwort von FSCTL_GET_VOLUME_BITMAP (8 Byte Start-LCN, 8 Byte Anzahl Bits, dann die Bits) an seine Stelle in
+    /// <paramref name="bitmap"/> kopieren. Gibt den ersten Cluster nach dem Stück zurück, -1 wenn die Antwort keine Bits enthält.
+    /// </summary>
+    internal static long CopyBitmapChunk(ReadOnlySpan<byte> reply, Span<byte> bitmap)
+    {
+        if (reply.Length <= 16) return -1;
+        long got = BinaryPrimitives.ReadInt64LittleEndian(reply);
+        long size = BinaryPrimitives.ReadInt64LittleEndian(reply[8..]);
+        long bitsHere = Math.Min(size, (long)(reply.Length - 16) * 8);
+        if (bitsHere <= 0) return -1;
+        long byteOfs = got / 8;
+        int nBytes = (int)Math.Min((bitsHere + 7) / 8, bitmap.Length - byteOfs);
+        reply.Slice(16, nBytes).CopyTo(bitmap.Slice((int)Math.Min(byteOfs, int.MaxValue), nBytes));
+        return got + bitsHere;
     }
 
     public bool IsFreeNow(long lcn, long count)
@@ -126,27 +139,37 @@ public sealed unsafe class WindowsVolume : IVolume
                 EnsureAlive();
                 return null;
             }
-            long got = *(long*)buf;
-            byte* bits0 = buf + 16;
-            var used = new List<LcnRange>();
-            long runStart = -1;
-            for (long c = lcn; c < lcn + count; c++)
-            {
-                long i = c - got;
-                if (i < 0 || 16 + i / 8 >= ret) return null;
-                bool set = (bits0[i >> 3] & (1 << (int)(i & 7))) != 0;
-                if (set && runStart < 0) runStart = c;
-                else if (!set && runStart >= 0)
-                {
-                    used.Add(new LcnRange(runStart, c - runStart));
-                    runStart = -1;
-                }
-                if (firstOnly && runStart >= 0) break;
-            }
-            if (runStart >= 0) used.Add(new LcnRange(runStart, (firstOnly ? runStart + 1 : lcn + count) - runStart));
-            return used;
+            return UsedFromReply(new ReadOnlySpan<byte>(buf, ret), lcn, count, firstOnly);
         }
         finally { NativeMemory.Free(buf); }
+    }
+
+    /// <summary>
+    /// Belegte Teilbereiche von [lcn, lcn + count) aus einer Antwort von FSCTL_GET_VOLUME_BITMAP (bei firstOnly nur der Anfang
+    /// des ersten); null, wenn die Antwort den Bereich nicht abdeckt.
+    /// </summary>
+    internal static List<LcnRange>? UsedFromReply(ReadOnlySpan<byte> reply, long lcn, long count, bool firstOnly)
+    {
+        if (reply.Length < 16) return null;
+        long got = BinaryPrimitives.ReadInt64LittleEndian(reply);
+        var bits0 = reply[16..];
+        var used = new List<LcnRange>();
+        long runStart = -1;
+        for (long c = lcn; c < lcn + count; c++)
+        {
+            long i = c - got;
+            if (i < 0 || i / 8 >= bits0.Length) return null;
+            bool set = (bits0[(int)(i >> 3)] & (1 << (int)(i & 7))) != 0;
+            if (set && runStart < 0) runStart = c;
+            else if (!set && runStart >= 0)
+            {
+                used.Add(new LcnRange(runStart, c - runStart));
+                runStart = -1;
+            }
+            if (firstOnly && runStart >= 0) break;
+        }
+        if (runStart >= 0) used.Add(new LcnRange(runStart, (firstOnly ? runStart + 1 : lcn + count) - runStart));
+        return used;
     }
 
     // ---------------- Dateien öffnen, Lage abfragen, verschieben ----------------
@@ -178,12 +201,19 @@ public sealed unsafe class WindowsVolume : IVolume
         return Native.CreateFileW(@"\\?\" + path, access, Native.FILE_SHARE_ALL, IntPtr.Zero, Native.OPEN_EXISTING, flags, IntPtr.Zero);
     }
 
+    /// <summary>Windows sperrt direkten Zugriff (z. B. Xbox-Spielefilter): die Windows-Laufwerksoptimierung übernimmt.</summary>
+    private static Engine.VolumeBlockedException Blocked() => new(Util.L.T(
+        "Windows erlaubt auf diesem Laufwerk keinen direkten Zugriff (z. B. Xbox-Spielefilter). Analyse und Optimierung übernimmt hier die Windows-Laufwerksoptimierung.",
+        "Windows does not allow direct access on this drive (e.g. Xbox games filter). Analysis and optimization are done by the Windows drive optimizer here."));
+
     public Extent[]? QueryExtents(FileItem file)
     {
         using var h = OpenFile(file);
         // Datei nicht erreichbar: ist das ganze Laufwerk weg, endet der Lauf mit Fehler statt alle Dateien als gesperrt zu zählen
         if (h.IsInvalid)
         {
+            // seit der Analyse gelöscht (Papierkorb geleert): keine Lage mehr, ihr Platz ist frei (wie in Move)
+            if (Marshal.GetLastWin32Error() is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return [];
             EnsureAlive();
             return null;
         }
@@ -410,9 +440,7 @@ public sealed unsafe class WindowsVolume : IVolume
                 // Aufzählung selbst gesperrt
             }
             if (tried > 0 && ok == 0)
-                throw new Engine.VolumeBlockedException(Util.L.T(
-                    "Windows erlaubt auf diesem Laufwerk keinen direkten Zugriff (z. B. Xbox-Spielefilter). Analyse und Optimierung übernimmt hier die Windows-Laufwerksoptimierung.",
-                    "Windows does not allow direct access on this drive (e.g. Xbox games filter). Analysis and optimization are done by the Windows drive optimizer here."));
+                throw Blocked();
         }
 
         while (stack.Count > 0)
@@ -460,9 +488,7 @@ public sealed unsafe class WindowsVolume : IVolume
 
         // Gesperrt und keine einzige Datei lesbar (z. B. Xbox-Spielefilter): hier darf nur Windows selbst defragmentieren
         if (RawBlocked && !files.Any(f => f.Clusters > 0 && (f.Flags & (FileFlags.Mft | FileFlags.Metafile)) == 0))
-            throw new Engine.VolumeBlockedException(Util.L.T(
-                "Windows erlaubt auf diesem Laufwerk keinen direkten Zugriff (z. B. Xbox-Spielefilter). Analyse und Optimierung übernimmt hier die Windows-Laufwerksoptimierung.",
-                "Windows does not allow direct access on this drive (e.g. Xbox games filter). Analysis and optimization are done by the Windows drive optimizer here."));
+            throw Blocked();
 
         if (bitmap == null)
         {

@@ -2328,7 +2328,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!ScheduleCheck.IdleDue(Settings, DateTime.Now)) return;
         if (OnBattery()) return;
         if (UserPresence.IdleTime() < TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes))) return;
-        if (Settings.PauseOnFullscreen && UserPresence.FullscreenApp(null) != null) return;
+        if (Settings.PauseOnFullscreen && UserPresence.FullscreenApp() != null) return;
         _ = RunAutomaticAsync("idle");
     }
 }

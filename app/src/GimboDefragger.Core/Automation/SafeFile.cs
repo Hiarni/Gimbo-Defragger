@@ -25,7 +25,8 @@ internal static class SafeFile
             {
                 if (!File.Exists(f)) continue;
                 any = true;
-                if (parse(File.ReadAllText(f)) is { } v) return v;
+                // kurz gesperrt (Virenscanner): erneut versuchen, statt die ältere Sicherung zu nehmen und damit den neuesten Eintrag zu verlieren
+                if (parse(Settings.AppSettings.ReadShared(f)) is { } v) return v;
             }
             catch
             {

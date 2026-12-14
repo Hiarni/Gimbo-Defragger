@@ -23,7 +23,6 @@ public static class Palette
     public static readonly SolidColorBrush BadgeAmber = B("#9A6700");
     public static readonly SolidColorBrush BadgeRed = B("#CF222E");
 
-    public static readonly Color Busy = Color.FromRgb(0xFF, 0xFF, 0xFF);
 
     public static bool Light => ThemeBrushes.IsLight;
 
@@ -98,13 +97,6 @@ public static class Palette
             b.Freeze();
             Brushes[key] = b;
         }
-        return b;
-    }
-
-    public static SolidColorBrush Solid(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
         return b;
     }
 

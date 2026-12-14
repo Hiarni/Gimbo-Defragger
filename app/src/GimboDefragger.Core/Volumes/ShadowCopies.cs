@@ -169,13 +169,6 @@ public static class ShadowCopies
         }
         return (clusters * m.Info.ClusterSize, bound);
     }
-
-    /// <summary>Wie <see cref="Estimate"/>; AtLeast = mehr ist möglich („mindestens“), sonst „etwa“ bzw. obere Grenze.</summary>
-    public static (long Bytes, bool AtLeast) EstimateGrowth(VolumeModel m, AppSettings eff, JobKind job)
-    {
-        var (bytes, bound) = Estimate(m, eff, job);
-        return (bytes, bound == GrowthBound.AtLeast);
-    }
 }
 
 /// <summary>Wie eine Schätzung des Wachstums zu lesen ist.</summary>

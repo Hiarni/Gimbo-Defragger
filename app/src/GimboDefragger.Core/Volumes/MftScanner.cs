@@ -206,36 +206,42 @@ internal sealed unsafe class MftScanner
         return MftParser.ParseAttributeList(data);
     }
 
+    private void ReadVirtual(List<Extent> runs, long vOfs, byte* dest, int length, bool allowPartialCluster = false) =>
+        ReadVirtual(runs, _clusterSize, _vol.ReadRaw, vOfs, dest, length, allowPartialCluster);
+
+    /// <summary>Liest roh vom Laufwerk ab Byte <c>offset</c> (an Sektorgrenzen, in einen ausgerichteten Puffer).</summary>
+    internal delegate void RawRead(long offset, byte* dest, int length);
+
     /// <summary>Liest einen Bereich der MFT über ihre Lage auf dem Laufwerk (die MFT kann selbst fragmentiert sein).</summary>
-    private void ReadVirtual(List<Extent> runs, long vOfs, byte* dest, int length, bool allowPartialCluster = false)
+    internal static void ReadVirtual(List<Extent> runs, long clusterSize, RawRead read, long vOfs, byte* dest, int length, bool allowPartialCluster = false)
     {
         int done = 0;
         while (done < length)
         {
-            long vcn = (vOfs + done) / _clusterSize;
-            long inCluster = (vOfs + done) % _clusterSize;
+            long vcn = (vOfs + done) / clusterSize;
+            long inCluster = (vOfs + done) % clusterSize;
             var e = runs.FirstOrDefault(x => x.Vcn <= vcn && vcn < x.Vcn + x.Length);
             if (e.Length == 0 || e.IsVirtual) throw new InvalidDataException($"MFT-Bereich {vOfs + done} nicht zugeordnet");
             long clustersLeft = e.Vcn + e.Length - vcn;
-            long phys = (e.Lcn + (vcn - e.Vcn)) * _clusterSize + inCluster;
-            int n = (int)Math.Min(length - done, clustersLeft * _clusterSize - inCluster);
+            long phys = (e.Lcn + (vcn - e.Vcn)) * clusterSize + inCluster;
+            int n = (int)Math.Min(length - done, clustersLeft * clusterSize - inCluster);
             if (inCluster != 0 || n % 512 != 0)
             {
                 if (!allowPartialCluster && inCluster != 0) throw new InvalidDataException("MFT-Lesen nicht auf Clustergrenze");
                 // über einen Clusterpuffer lesen
-                byte* tmp = (byte*)NativeMemory.AlignedAlloc((nuint)_clusterSize, 4096);
+                byte* tmp = (byte*)NativeMemory.AlignedAlloc((nuint)clusterSize, 4096);
                 try
                 {
                     long cstart = phys - inCluster;
-                    _vol.ReadRaw(cstart, tmp, (int)_clusterSize);
-                    int take = (int)Math.Min(n, _clusterSize - inCluster);
+                    read(cstart, tmp, (int)clusterSize);
+                    int take = (int)Math.Min(n, clusterSize - inCluster);
                     Buffer.MemoryCopy(tmp + inCluster, dest + done, take, take);
                     done += take;
                 }
                 finally { NativeMemory.AlignedFree(tmp); }
                 continue;
             }
-            _vol.ReadRaw(phys, dest + done, n);
+            read(phys, dest + done, n);
             done += n;
         }
     }
