@@ -226,16 +226,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool AnyPaused => Drives.Any(d => d.State == DriveState.Paused);
 
-    public string CheckedText => CheckedCount == 0
-        ? L.T("Laufwerke ankreuzen, um mehrere auf einmal zu pflegen", "Tick drives to maintain several at once")
-        : L.T($"{CheckedCount} ausgewählt", $"{CheckedCount} selected");
-
     /// <summary>Alles melden, was an den angekreuzten Laufwerken hängt (Zähler, „Pflegen“, Kopf-Kästchen).</summary>
     private void RaiseChecked()
     {
         OnPropertyChanged(nameof(CheckedCount));
         OnPropertyChanged(nameof(HasChecked));
-        OnPropertyChanged(nameof(CheckedText));
         OnPropertyChanged(nameof(AllChecked));
         OnPropertyChanged(nameof(MaintainCheckedLabel));
         OnPropertyChanged(nameof(AnalyzeCheckedLabel));
@@ -461,7 +456,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private IReadOnlyList<FragPoint> _fragPoints = [];
     [ObservableProperty] private string _forecastText = "";
-    [ObservableProperty] private bool _hasFragHistory;
 
     /// <summary>Schwelle der Automatik in Prozent (Linie im Diagramm).</summary>
     public double FragThreshold => Settings.AutoMinFragmentation;
@@ -469,10 +463,9 @@ public sealed partial class MainViewModel : ObservableObject
     public void RefreshFragChart()
     {
         var d = Selected;
-        if (d == null || !d.Supported) { FragPoints = []; ForecastText = ""; HasFragHistory = false; return; }
+        if (d == null || !d.Supported) { FragPoints = []; ForecastText = ""; return; }
         var pts = Demo ? DemoFragPoints(d) : FragHistory.Load(FragHistory.KeyOf(d.Letter, d.Info.TotalBytes));
         FragPoints = pts;
-        HasFragHistory = pts.Count > 0;
         UpdateForecast();
     }
 
@@ -515,16 +508,12 @@ public sealed partial class MainViewModel : ObservableObject
         return list;
     }
 
-    private async Task AnalyzeMissingAsync()
-    {
-        int gen = _stopGeneration;
-        foreach (var d in Drives.OrderByDescending(d => d == Selected).ToList())
-        {
-            // „Alle stoppen“ oder Beenden: nicht mit dem nächsten Laufwerk weitermachen
-            if (gen != _stopGeneration || ShuttingDown) break;
-            if (d.Model == null && d.Supported && !d.IsWorking) await d.AnalyzeAsync(Settings);
-        }
-    }
+    private Task AnalyzeMissingAsync() => AnalyzeLettersAsync(Drives.Select(d => d.Letter).ToHashSet());
+
+    /// <summary>Mehrere Laufwerke einlesen: verschiedene Platten gleichzeitig, Partitionen derselben Platte nacheinander
+    /// (sonst springt der Lesekopf einer HDD zwischen beiden hin und her).</summary>
+    private Task AnalyzeAllAsync(IEnumerable<DriveViewModel> list) =>
+        Task.WhenAll(list.GroupBy(GateFor).Select(async g => { foreach (var d in g) await d.AnalyzeAsync(Settings); }));
 
     private static IEnumerable<DriveViewModel> DemoDrives()
     {
@@ -555,7 +544,6 @@ public sealed partial class MainViewModel : ObservableObject
                 RaiseChecked();
                 break;
             case nameof(DriveViewModel.State):
-                OnPropertyChanged(nameof(RunningCount));
                 OnPropertyChanged(nameof(RunningText));
                 OnPropertyChanged(nameof(AnyRunning));
                 OnPropertyChanged(nameof(AnyPaused));
@@ -600,10 +588,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Hinweis unter der Bewertung: Wiederherstellungspunkte und was Gimbo deshalb auslässt.</summary>
-    [ObservableProperty] private string _shadowNote = "";
-
-    public static string ShadowWhy => ShadowInfo.Why;
+    /// <summary>Einstellungen wurden außerhalb der Seiten geändert (z. B. im Menü des Infobereichs): Bindungen neu lesen.</summary>
+    public void RefreshSettings() => OnPropertyChanged(nameof(Settings));
 
     /// <summary>Einstellungen wurden geändert (Schalter, Regeln je Laufwerk): Hinweise, die davon abhängen, neu berechnen.</summary>
     public void SettingsChanged()
@@ -655,7 +641,6 @@ public sealed partial class MainViewModel : ObservableObject
         var d = Selected;
         if (d is not { Shadows: { Any: true } sh })
         {
-            ShadowNote = "";
             ShadowShort = "";
             ShadowTip = "";
             ShadowTone = UiTone.Info;
@@ -699,10 +684,9 @@ public sealed partial class MainViewModel : ObservableObject
                 brief.Add(L.T("können verdrängt werden", "may be pushed out"));
             }
         }
-        ShadowNote = string.Join(" · ", parts);
         ShadowShort = string.Join(" · ", brief);
         ShadowTone = tone;
-        ShadowTip = ShadowNote + "\n\n" + ShadowWhy;
+        ShadowTip = string.Join(" · ", parts) + "\n\n" + ShadowInfo.Why;
     }
 
     /// <summary>SMART gelesen: Messpunkt speichern, Verlauf zeigen und bei Verschlechterung warnen.</summary>
@@ -897,16 +881,21 @@ public sealed partial class MainViewModel : ObservableObject
     /// </summary>
     private JobKind? ChooseJob(DriveViewModel d, VolumeStats? s)
     {
-        var act = s is { MovableFragmentedClusters: { } movable } ? s with { FragmentedClusters = movable } : s;
-        return AutoPlan.Choose(d.Info, act, Settings, Settings.ForDrive(d.Letter, d.Gentle(Settings, JobKind.Optimize)));
+        var (act, eff) = PlanInput(d, s);
+        return AutoPlan.Choose(d.Info, act, Settings, eff);
     }
 
     /// <summary>Grund für das Optimieren, wenn die Fragmentierung unter der Grenze lag (sonst null).</summary>
     private string? ChooseReason(DriveViewModel d, VolumeStats? s)
     {
-        var act = s is { MovableFragmentedClusters: { } movable } ? s with { FragmentedClusters = movable } : s;
-        return AutoPlan.Reason(d.Info, act, Settings, Settings.ForDrive(d.Letter, d.Gentle(Settings, JobKind.Optimize)));
+        var (act, eff) = PlanInput(d, s);
+        return AutoPlan.Reason(d.Info, act, Settings, eff);
     }
+
+    /// <summary>Kennzahlen und Regeln, nach denen Wahl und Grund entscheiden (für beide dieselben).</summary>
+    private (VolumeStats? Stats, AppSettings Rules) PlanInput(DriveViewModel d, VolumeStats? s) =>
+        (s is { MovableFragmentedClusters: { } movable } ? s with { FragmentedClusters = movable } : s,
+         Settings.ForDrive(d.Letter, d.Gentle(Settings, JobKind.Optimize)));
 
     private void UpdateLegend(VolumeModel model)
     {
@@ -1131,7 +1120,7 @@ public sealed partial class MainViewModel : ObservableObject
         // nichts angekreuzt: alle Laufwerke neu einlesen, die gerade nicht arbeiten (der Knopf heißt dann „Alle analysieren“)
         var list = Drives.Where(d => d.IsChecked && d.Supported).ToList();
         if (list.Count == 0) list = Drives.Where(d => d.Supported && !d.IsWorking).ToList();
-        await Task.WhenAll(list.Select(d => d.AnalyzeAsync(Settings)));
+        await AnalyzeAllAsync(list);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -1184,7 +1173,7 @@ public sealed partial class MainViewModel : ObservableObject
         var w = new Views.DriveRulesWindow(Settings, d) { Owner = Application.Current.MainWindow };
         if (w.ShowDialog() != true) return;
         Settings.Save();
-        UpdateShadowNote();
+        SettingsChanged(); // auch die Empfehlung: sie hängt an „Lücken schließen“ des Laufwerks
         var after = string.Join("|", Settings.DriveRules.GetValueOrDefault(d.Letter)?.Exclusions ?? []);
         // Ausschlüsse geändert: vor dem nächsten Lauf im Speicher neu einordnen, auch wenn das Laufwerk gerade wartet oder
         // arbeitet (ein wartender Lauf ordnet vor dem Start neu ein); kein neues Einlesen
@@ -1243,7 +1232,7 @@ public sealed partial class MainViewModel : ObservableObject
         switch (cmd.Action)
         {
             case CliAction.Analyze:
-                await Task.WhenAll(list.Select(d => d.AnalyzeAsync(Settings)));
+                await AnalyzeAllAsync(list);
                 break;
             case CliAction.Maintain:
                 if (cmd.Drives.Count == 0 && !cmd.AllDrives) list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && AutoRemovableOk(d)).ToList();
@@ -1830,6 +1819,13 @@ public sealed partial class MainViewModel : ObservableObject
         int before = Settings.Pending.Count;
         Settings.Pending.RemoveAll(p => DateTime.Now - p.Started >= TimeSpan.FromDays(3) || DriveOf(p) is { Supported: false });
         if (Settings.Pending.Count != before) Settings.Save();
+        if (AnyRunning)
+        {
+            // es läuft schon etwas (z. B. die geplante Pflege): nicht dazwischenfunken, ResumeLeftovers übernimmt danach
+            _leftovers.AddRange(Settings.Pending);
+            _resumeTask = Settings.Pending.Count > 0;
+            return false;
+        }
         var jobs = Settings.Pending.Select(p => (Run: p, Drive: DriveOf(p))).Where(x => x.Drive is { IsWorking: false }).ToList();
         _leftovers.AddRange(Settings.Pending.Where(p => jobs.All(j => !ReferenceEquals(j.Run, p))));
         if (jobs.Count == 0)
@@ -2203,7 +2199,7 @@ public sealed partial class MainViewModel : ObservableObject
         int gen = _stopGeneration;
         foreach (var d in Drives.Where(d => letters.Contains(d.Letter)).OrderByDescending(d => d == Selected).ToList())
         {
-            if (gen != _stopGeneration || ShuttingDown) break; // gestoppt: keine weiteren Laufwerke
+            if (gen != _stopGeneration || ShuttingDown) break; // „Alle stoppen“ oder Beenden: keine weiteren Laufwerke
             if (d.Model == null && d.Supported && !d.IsWorking) await d.AnalyzeAsync(Settings);
         }
     }

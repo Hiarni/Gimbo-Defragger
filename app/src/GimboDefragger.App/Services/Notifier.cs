@@ -16,11 +16,10 @@ public enum NoticeKind
     Update,
 }
 
-/// <summary>Ein Hinweis an den Nutzer. Folder: Zielordner für den Knopf „Zielordner“.</summary>
+/// <summary>Ein Hinweis an den Nutzer.</summary>
 public sealed record Notice(NoticeKind Kind, string Title, string Text)
 {
     public RunCounts? Counts { get; init; }
-    public string Folder { get; init; } = "";
     public bool CanInstallUpdate { get; init; }
     public DateTime Time { get; init; } = DateTime.Now;
 
@@ -28,19 +27,19 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     /// Leer: eigener Eintrag, ältere Hinweise derselben Art bleiben stehen.</summary>
     public string ReplaceKey { get; init; } = "";
 
-    public const string ReplaceFile = "file", ReplaceUpdate = "update";
+    public const string ReplaceUpdate = "update";
 }
 
 /// <summary>
 /// Zeigt Hinweise als Windows-Benachrichtigung (Infocenter, „Nicht stören“ wird beachtet). Geht das nicht (Richtlinie,
 /// abgeschaltet, Fehler), zeigt ein eigenes Hinweisfenster unten am Infobereich dasselbe. Knöpfe und Klicks kommen als
-/// Aktion zurück („open“, „folder“, „update“, „install“), auch wenn Windows das Programm dafür erst startet.
+/// Aktion zurück („open“, „update“, „install“), auch wenn Windows das Programm dafür erst startet.
 /// </summary>
 public sealed class Notifier : IDisposable
 {
-    public const string ActionOpen = "open", ActionFolder = "folder", ActionUpdate = "update", ActionInstall = "install";
+    public const string ActionOpen = "open", ActionUpdate = "update", ActionInstall = "install";
 
-    private readonly Action<string, string> _activated;
+    private readonly Action<string> _activated;
     private readonly Dispatcher _dispatcher;
     private bool _registered;
     private bool _toastBroken;
@@ -50,7 +49,7 @@ public sealed class Notifier : IDisposable
     /// <summary>Wo das Hinweisfenster erscheinen soll (Lage des Symbols im Infobereich), null = unten rechts.</summary>
     public Func<TrayNative.Rect?>? Anchor { get; set; }
 
-    public Notifier(Action<string, string> activated)
+    public Notifier(Action<string> activated)
     {
         _activated = activated;
         _dispatcher = Dispatcher.CurrentDispatcher;
@@ -106,8 +105,7 @@ public sealed class Notifier : IDisposable
     {
         var args = ToastArguments.Parse(e.Argument);
         var action = args.TryGetValue("action", out var a) ? a : ActionOpen;
-        var path = args.TryGetValue("path", out var p) ? p : "";
-        _dispatcher.BeginInvoke(() => _activated(action, path));
+        _dispatcher.BeginInvoke(() => _activated(action));
     }
 
     public void Show(Notice n)
@@ -135,7 +133,6 @@ public sealed class Notifier : IDisposable
                 break;
             case NoticeKind.Done or NoticeKind.Warning or NoticeKind.Error:
                 list.Add((L.T("Öffnen", "Open"), ActionOpen));
-                if (n.Folder.Length > 0) list.Add((L.T("Verlauf", "History"), ActionFolder));
                 break;
         }
         return list;
@@ -215,11 +212,7 @@ public sealed class Notifier : IDisposable
         if (lines.Length > 1) b.AddText(string.Join(" · ", lines[1..]));
         b.AddAttributionText(App.Title);
         foreach (var (label, action) in Buttons(n))
-        {
-            var button = new ToastButton().SetContent(label).AddArgument("action", action);
-            if (action == ActionFolder) button.AddArgument("path", n.Folder);
-            b.AddButton(button);
-        }
+            b.AddButton(new ToastButton().SetContent(label).AddArgument("action", action));
         return b.GetXml();
     }
 
@@ -281,7 +274,7 @@ public sealed class Notifier : IDisposable
         try
         {
             _window?.Close();
-            var w = new NoticeWindow(n, action => { _window?.Close(); _activated(action, n.Folder); });
+            var w = new NoticeWindow(n, action => { _window?.Close(); _activated(action); });
             w.Closed += (_, _) => { if (_window == w) _window = null; };
             _window = w;
             w.ShowNear(Anchor?.Invoke());

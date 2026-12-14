@@ -82,10 +82,14 @@ public static class SettingsArchive
         foreach (var (name, bytes) in found) File.WriteAllBytes(Path.Combine(pending, name), bytes);
     }
 
-    /// <summary>Beim Start, bevor die Einstellungen gelesen werden: bereitgelegte Wiederherstellung einspielen. True, wenn etwas eingespielt wurde.</summary>
-    public static bool ApplyPending(string? folder = null)
+    /// <summary>
+    /// Beim Start, bevor die Einstellungen gelesen werden: bereitgelegte Wiederherstellung einspielen. True, wenn etwas
+    /// eingespielt wurde; <paramref name="failed"/> nennt die Dateien, die sich nicht überschreiben ließen (z. B. gesperrt).
+    /// </summary>
+    public static bool ApplyPending(string? folder, out List<string> failed)
     {
         folder ??= AppSettings.Folder;
+        failed = [];
         string pending = PendingIn(folder);
         if (!Directory.Exists(pending)) return false;
         bool any = false;
@@ -95,8 +99,21 @@ public static class SettingsArchive
             {
                 string src = Path.Combine(pending, name);
                 if (!File.Exists(src)) continue; // fehlt in der Sicherung: vorhandenen Verlauf behalten
-                File.Copy(src, Path.Combine(folder, name), overwrite: true);
-                any = true;
+                // eine kurz gesperrte Datei (Virenscanner) noch einmal versuchen, eine dauerhaft gesperrte melden, die übrigen trotzdem einspielen
+                for (int attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        File.Copy(src, Path.Combine(folder, name), overwrite: true);
+                        any = true;
+                        break;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        if (attempt == 4) { failed.Add(name); break; }
+                        Thread.Sleep(200);
+                    }
+                }
             }
         }
         finally

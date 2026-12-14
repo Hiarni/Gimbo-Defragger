@@ -54,4 +54,19 @@ public class Audit_review2Tests
         var report = engine.Run(JobKind.MftOptimize, CancellationToken.None);
         Assert.Contains(report.Notes, n => n.Contains("erlaubt das Verschieben") || n.Contains("does not allow"));
     }
+
+    [Fact]
+    public void Mft_join_with_blocked_bitmap_does_not_trust_the_reserve()
+    {
+        var (vol, id, _) = SplitMft(allowMove: true);
+        var e = vol.TruthOf(id)[0];
+        // direkt hinter dem ersten Stück liegt eine Datei, und Windows verweigert die Belegungsabfrage (Xbox-Filter)
+        vol.AddFile(new FileItem { Id = 900_000_001, ParentId = VolumeModel.RootIndex, Name = "blocker.bin", Modified = DateTime.Now }, [new Extent(0, e.End, 8)]);
+        vol.BitmapBlocked = true;
+        var (model, engine) = EngineTests.Prepare(vol);
+        var report = engine.Run(JobKind.MftOptimize, CancellationToken.None);
+        Assert.DoesNotContain(report.Notes, n => n.Contains("seit der Analyse") || n.Contains("since the analysis"));
+        Assert.Equal(2, Extents.CountFragments(vol.TruthOf(id))); // aus drei Teilen werden zwei, über eine Lücke laut Modell
+        EngineTests.AssertConsistent(vol, model);
+    }
 }

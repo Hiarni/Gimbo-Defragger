@@ -50,26 +50,34 @@ public partial class DrivesView : UserControl
 
     private ClusterKind? _hoverKind;
 
-    private void OnLegendEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    private void OnLegendEnter(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not ClusterKind k) return;
         _hoverKind = k;
         Map.HighlightKind = k;
     }
 
-    private void OnLegendLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    private void OnLegendLeave(object sender, RoutedEventArgs e)
     {
         _hoverKind = null;
         Map.HighlightKind = _vm?.LegendPin;
     }
 
     /// <summary>Klick hält die Kategorie fest (noch einmal: loslassen).</summary>
-    private void OnLegendClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void OnLegendClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => e.Handled = TogglePin(sender);
+
+    /// <summary>Mit der Tastatur: Enter oder Leertaste wie ein Klick.</summary>
+    private void OnLegendKey(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (_vm == null || (sender as FrameworkElement)?.Tag is not ClusterKind k) return;
+        if (e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space) e.Handled = TogglePin(sender);
+    }
+
+    private bool TogglePin(object sender)
+    {
+        if (_vm == null || (sender as FrameworkElement)?.Tag is not ClusterKind k) return false;
         _vm.LegendPin = _vm.LegendPin == k ? null : k;
         Map.HighlightKind = _hoverKind ?? _vm.LegendPin;
-        e.Handled = true;
+        return true;
     }
 
     /// <summary>Menü „Weitere Aktionen“ unter dem Knopf.</summary>

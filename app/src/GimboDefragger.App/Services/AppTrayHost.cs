@@ -62,6 +62,7 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     {
         vm.Settings.PauseWhenUserActive = on;
         vm.Settings.Save();
+        vm.RefreshSettings(); // der Schalter auf der Seite Zeitplan zeigt sonst bis zum Neustart den alten Stand
     }
 
     /// <summary>Gilt nur für den laufenden Durchgang (die gespeicherte Einstellung bleibt für Zeitplan-Läufe).</summary>

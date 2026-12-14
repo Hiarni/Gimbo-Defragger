@@ -44,7 +44,9 @@ public class WingetTests
     {
         var s = WingetPackage.UpgradeScript();
         Assert.Contains("winget upgrade --id Hiarni.GimboDefragger --exact", s);
-        Assert.Contains("--nach-winget-update %code%", s);
-        Assert.Contains("%GIMBO_PID%", s);
+        Assert.Contains("'--nach-winget-update', $code", s);
+        Assert.Contains("$env:GIMBO_PID", s);
+        var args = WingetPackage.UpgradeArguments();
+        Assert.Equal(s, System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(args[(args.LastIndexOf(' ') + 1)..])));
     }
 }

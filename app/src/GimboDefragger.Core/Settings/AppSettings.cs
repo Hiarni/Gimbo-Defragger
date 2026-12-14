@@ -189,8 +189,6 @@ public sealed class AppSettings
 
     public DateTime LastUpdateCheck { get; set; }
 
-    public string? SkippedVersion { get; set; }
-
     /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
     public bool WingetShortcutCreated { get; set; }
 

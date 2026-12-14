@@ -12,6 +12,34 @@
 
 </div>
 
+## 2.3.4
+
+- **Update und Zeitplan ohne Dateien im Temp-Ordner:** Das Update über winget und das Eintragen von Zeitplan, Autostart und Fortsetzen laufen nicht mehr über Dateien, die andere Programme ohne Adminrechte ändern könnten
+- **Aufträge nur von Gimbo selbst:** Weitergereichte Aufträge (Befehlszeile, Explorer) nimmt Gimbo nur noch an, wenn ein Programm mit Adminrechten sie angelegt hat
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-13.svg" alt="13 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein Zeitplan-Start oder Auftrag, der während eines Neustarts kam, ging in den letzten Sekunden davor noch verloren |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Kam während eines Update-Neustarts der Zeitplan, beendete sich Gimbo nach der Pflege und verschwand aus dem Infobereich |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein beim Start fortgesetzter Lauf kam der geplanten Pflege in die Quere; nachts wartete dann eine Rückfrage auf Antwort |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Dauerte die Analyse beim Start über 5 Minuten, fiel die große Platte aus der geplanten Pflege |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ließ sich beim Wiederherstellen eine Datei nicht überschreiben, blieb ein halber Stand ohne Hinweis zurück |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Auf Laufwerken mit gesperrter Belegungsabfrage (z. B. Xbox-Spiele) scheiterte das Zusammenfügen der MFT immer wieder mit „bitte neu analysieren“ |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Nach geänderten Ausschlüssen stand das Fenster beim Start eines Laufs auf großen Laufwerken einige Sekunden still |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Partitionen derselben Festplatte wurden gleichzeitig analysiert und brauchten zusammen länger |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-14B8A6?style=flat-square" alt="Gesundheit"></picture> | Eine NVMe-SSD mit Reserve genau auf der Grenze (oft 0 % / 0 %) galt als kritisch und wurde nicht mehr gepflegt |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Der Schalter „Pause bei PC-Nutzung“ im Infobereich und auf der Seite Zeitplan zeigten Verschiedenes |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Nach geänderten Laufwerksregeln blieb die Empfehlung bis zum Seitenwechsel veraltet |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die Legende der Karte ging nur mit der Maus, Symbolknöpfe hatten keinen Namen für die Sprachausgabe |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die Karte zeichnete während eines Laufs ständig das ganze Bild neu, auch bei minimiertem Fenster |
+
+</details>
+
 ## 2.3.3
 
 - **Wiederherstellen sicherer:** Eine Sicherung wird so geprüft, wie Gimbo sie beim Start liest; ein beschädigter Verlauf darin verhindert das Wiederherstellen nicht mehr, und eine liegen gebliebene Wiederherstellung überschreibt nie später neuere Einstellungen oder Verlauf

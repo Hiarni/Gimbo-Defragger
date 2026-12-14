@@ -55,8 +55,6 @@ public sealed class DefragEngine
         _s = settings;
     }
 
-    public event Action<string>? Log;
-
     /// <summary>Für Tests: nach jedem Verschiebeversuch.</summary>
     internal Action<FileItem>? AfterEachMove { get; set; }
 
@@ -87,11 +85,7 @@ public sealed class DefragEngine
         lock (_statusLock) _status = f(_status);
     }
 
-    private void Note(string text)
-    {
-        _notes.Add(text);
-        Log?.Invoke(text);
-    }
+    private void Note(string text) => _notes.Add(text);
 
     /// <summary>Hinweis, der vor dem Lauf feststeht (z. B. „schonend wegen Wiederherstellungspunkten“), landet im Ergebnis.</summary>
     public void Remark(string text) => _notes.Add(text);
@@ -218,7 +212,6 @@ public sealed class DefragEngine
                 ct.ThrowIfCancellationRequested();
                 int idx = i;
                 SetStatus(s => s with { Phase = phases[idx].Name, PhaseIndex = idx, Done = 0, Total = 0, PartDone = 0 });
-                Log?.Invoke(phases[i].Name);
                 phases[i].Work();
             }
         }
@@ -350,9 +343,10 @@ public sealed class DefragEngine
     private void Defragment(int minFragments, Func<FileItem, bool>? only)
     {
         List<FileItem> list;
+        // unter der Sperre nur auswählen, sortiert wird danach (die Oberfläche liest dasselbe Modell)
         lock (_m.Sync)
-            list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable && (only == null || only(f)))
-                .OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
+            list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable && (only == null || only(f))).ToList();
+        list = list.OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
         BeginPhase(list.Sum(f => f.Clusters));
         int noSpace = 0, inPieces = 0;
         foreach (var f in list)
@@ -596,7 +590,8 @@ public sealed class DefragEngine
         {
             if (i > 0) { Checkpoint(); Thread.Sleep(500); }
             lock (_m.Sync) inPlace = _m.Free.IsFree(target, rest);
-            if (!inPlace && !_dry && _vol.IsFreeNow(target, rest))
+            // bei gesperrter Belegungsabfrage sagt IsFreeNow immer „frei“ (erst der Aufruf setzt BitmapBlocked): dann nur dem Modell trauen
+            if (!inPlace && !_dry && _vol.IsFreeNow(target, rest) && !_vol.BitmapBlocked)
             {
                 lock (_m.Sync)
                 {
@@ -852,7 +847,6 @@ public sealed class DefragEngine
     {
         Checkpoint();
         if (!f.Movable && !(allowSystem && (f.Flags & FileFlags.Mft) != 0 && (f.Flags & FileFlags.Locked) == 0)) return false;
-        string name = f.Name;
         SetStatus(s => s with { CurrentFile = _m.PathOf(f), PartDone = 0 });
 
         // 1. Wirklichkeit prüfen
@@ -1055,11 +1049,7 @@ public sealed class DefragEngine
         if (locked) MarkLocked(f);
         AfterEachMove?.Invoke(f);
         if (cancel != null) throw cancel;
-        if (failed)
-        {
-            Log?.Invoke(L.T($"Übersprungen: {name}", $"Skipped: {name}"));
-            return false;
-        }
+        if (failed) return false;
         // jede Datei zählt je Lauf einmal, auch wenn mehrere Schritte sie verschieben
         if (countAsMoved && _movedThisRun.Add(f)) _filesMoved++;
         SetStatus(s => s with { FilesMoved = _filesMoved, BytesMoved = _bytesMoved });

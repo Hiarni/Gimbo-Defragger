@@ -196,6 +196,8 @@ public sealed class ClusterMapView : FrameworkElement
     private void Tick()
     {
         if (_map == null || _bmp == null) return;
+        // minimiert bleibt das Steuerelement „sichtbar“: nicht stundenlang für niemanden zeichnen
+        if (Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;
         bool busy = _map.Busy.Length > 0;
         if (busy) _pulse = (_pulse + 1) % 12;
         if (_map.Version != _drawnVersion || busy) Redraw(full: false);
@@ -251,6 +253,7 @@ public sealed class ClusterMapView : FrameworkElement
             int version = map?.Version ?? 0;
             var hk = HighlightKind;
             var freeColor = Palette.Of(ClusterKind.Free);
+            int first = -1, last = -1; // gezeichnete Kästchen: nur diesen Streifen als geändert melden
             for (int i = 0; i < cells; i++)
             {
                 byte state;
@@ -307,8 +310,16 @@ public sealed class ClusterMapView : FrameworkElement
                 if (!full && _lastState[i] == state && state < 200) continue;
                 _lastState[i] = state;
                 DrawCell(basePtr, stride, i, color, fill, used);
+                if (first < 0) first = i;
+                last = i;
             }
-            _bmp.AddDirtyRect(new Int32Rect(0, 0, _bmp.PixelWidth, _bmp.PixelHeight));
+            if (full) _bmp.AddDirtyRect(new Int32Rect(0, 0, _bmp.PixelWidth, _bmp.PixelHeight));
+            else if (first >= 0)
+            {
+                int y0 = first / _cols * (_cellPx + _gapPx);
+                int y1 = Math.Min(_bmp.PixelHeight, (last / _cols + 1) * (_cellPx + _gapPx));
+                if (y1 > y0) _bmp.AddDirtyRect(new Int32Rect(0, y0, _bmp.PixelWidth, y1 - y0));
+            }
             _drawnVersion = version;
         }
         finally { _bmp.Unlock(); }

@@ -399,13 +399,12 @@ public sealed partial class DriveViewModel : ObservableObject
     }
 
     /// <summary>Ordnet das Modell mit den aktuellen Ausschlüssen und schnellen Ordnern neu ein (im Speicher, ohne neues Einlesen).</summary>
+    // Ohne die Sperre des Modells: es gehört schon diesem Lauf (die Engine startet erst danach), und Ausschluss und
+    // „schnell“ gehen nicht in Karte oder Kennzahlen ein; die Musterprüfung über Millionen Pfade hielte sonst die Oberfläche an.
     private static void Reclassify(VolumeModel model, AppSettings eff)
     {
-        lock (model.Sync)
-        {
-            foreach (var f in model.Files) f.Flags &= ~(FileFlags.Excluded | FileFlags.Fast);
-            Classifier.Apply(model, eff); // ohne Startdateien: Boot- und Large-Kennzeichen bleiben erhalten
-        }
+        foreach (var f in model.Files) f.Flags &= ~(FileFlags.Excluded | FileFlags.Fast);
+        Classifier.Apply(model, eff); // ohne Startdateien: Boot- und Large-Kennzeichen bleiben erhalten
     }
 
     /// <summary>Fortschritt, Tempo und Restzeit vom vorigen Lauf löschen.</summary>

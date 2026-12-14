@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using GimboDefragger.Core.Settings;
 
@@ -6,7 +8,9 @@ namespace GimboDefragger.App.Services;
 /// <summary>
 /// Nur ein Programm gleichzeitig. Ein zweiter Start meldet sich beim ersten: "anzeigen" (normaler Start), "Automatik"
 /// (Zeitplan, während das Programm schon im Infobereich läuft) oder ein Auftrag (Befehlszeile, Explorer), und beendet sich.
-/// Aufträge liegen als kleine Dateien in %APPDATA%\GimboDefragger\requests, das Signal sagt nur „sieh nach“.
+/// Aufträge liegen als kleine Dateien in %APPDATA%\GimboDefragger\requests, das Signal sagt nur „sieh nach“. Angenommen
+/// werden nur Dateien, die den Administratoren gehören (so legt sie ein zweiter, ebenfalls erhöhter Start an); in den
+/// Ordner kann jedes Programm des Benutzers schreiben, auch ohne Adminrechte.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
@@ -82,7 +86,7 @@ public sealed class SingleInstance : IDisposable
             {
                 try
                 {
-                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) < TimeSpan.FromMinutes(2)
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) < TimeSpan.FromMinutes(2) && FromAdmin(f)
                         && JsonSerializer.Deserialize<string[]>(File.ReadAllText(f)) is { } a)
                         list.Add(a);
                 }
@@ -99,6 +103,11 @@ public sealed class SingleInstance : IDisposable
         }
         return list;
     }
+
+    /// <summary>Von einem Programm mit Adminrechten angelegt: Besitzer sind dann die Administratoren (oder SYSTEM), sonst der Benutzer.</summary>
+    internal static bool FromAdmin(string file) =>
+        new FileInfo(file).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner
+        && (owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || owner.IsWellKnown(WellKnownSidType.LocalSystemSid));
 
     /// <summary>Beim Start: liegengebliebene Aufträge verwerfen (sie gehörten zu einem früheren Lauf).</summary>
     public static void DropStaleCommands()

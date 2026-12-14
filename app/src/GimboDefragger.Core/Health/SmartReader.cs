@@ -313,7 +313,8 @@ public static unsafe class SmartReader
             : warnStatus == SmartStatus.Warn ? L.T("Die SSD meldet eine Warnung", "The SSD reports a warning") : "",
             SmartExplain.Nvme("warning")));
         if (temperature is { } t) list.Add(new SmartValue(L.T("Temperatur", "Temperature"), $"{t} °C", t >= 70 ? SmartStatus.Warn : SmartStatus.Ok, "", SmartExplain.Nvme("temp")));
-        var spareStatus = spare <= spareThr ? SmartStatus.Bad : spare < 50 ? SmartStatus.Warn : SmartStatus.Ok;
+        // laut NVMe-Norm erst unter der Grenze ein Fehler (manche Brücken melden 0 % / 0 %)
+        var spareStatus = spare < spareThr ? SmartStatus.Bad : spare < 50 ? SmartStatus.Warn : SmartStatus.Ok;
         if (spareStatus == SmartStatus.Bad) state = HealthState.Bad;
         list.Add(new SmartValue(L.T("Reserve verfügbar", "Available spare"), $"{spare} %", spareStatus, L.T($"Grenze {spareThr} %", $"threshold {spareThr} %"), SmartExplain.Nvme("spare")));
         var usedStatus = used >= 100 ? SmartStatus.Bad : used >= 90 ? SmartStatus.Warn : SmartStatus.Ok;

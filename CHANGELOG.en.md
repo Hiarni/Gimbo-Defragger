@@ -12,6 +12,34 @@
 
 </div>
 
+## 2.3.4
+
+- **Update and schedule without files in the temp folder:** the winget update and registering schedule, autostart and resume no longer use files that other programs without admin rights could change
+- **Tasks only from Gimbo itself:** forwarded tasks (command line, Explorer) are only accepted when a program with admin rights created them
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-13.svg" alt="13 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A scheduled start or task arriving during a restart could still be lost in its last seconds |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If the schedule fired during an update restart, Gimbo closed after maintenance and vanished from the notification area |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A run resumed at start got in the way of scheduled maintenance; a question then waited for an answer at night |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If the analysis at start took over 5 minutes, the large disk was left out of scheduled maintenance |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | If a file could not be overwritten during a restore, a half-restored state remained without notice |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | On drives with a blocked allocation query (e.g. Xbox games), joining the MFT failed again and again with “please analyze again” |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | After changed exclusions the window froze for a few seconds when a run started on large drives |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Partitions of the same disk were analyzed at the same time and took longer together |
+| <picture><img src="https://img.shields.io/badge/Health-14B8A6?style=flat-square" alt="Health"></picture> | An NVMe SSD with spare exactly at the threshold (often 0 % / 0 %) counted as critical and was no longer maintained |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The “Pause while the PC is in use” switch in the tray and on the Schedule page showed different states |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | After changed drive rules the recommendation stayed outdated until the page was switched |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The map legend only worked with the mouse, icon buttons had no name for screen readers |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The map kept redrawing the whole picture during a run, even with the window minimized |
+
+</details>
+
 ## 2.3.3
 
 - **Safer restore:** a backup is checked the way Gimbo reads it at start; a damaged history inside no longer blocks the restore, and a restore left waiting never later overwrites newer settings or history

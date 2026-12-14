@@ -109,26 +109,24 @@ public static class WingetPackage
                  $"The update with winget failed (code 0x{exitCode:X8}). Nothing was changed. By hand: “winget upgrade {Id}” in a console."),
     };
 
-    /// <summary>Hilfsskript (cmd): wartet, bis Gimbo beendet ist, aktualisiert mit winget und startet Gimbo neu, mit dem
-    /// Exit-Code von winget als Argument. Pfad und Prozessnummer kommen über Umgebungsvariablen (GIMBO_EXE, GIMBO_PID),
-    /// so stören Sonderzeichen im Pfad nicht. Nach höchstens zwei Minuten Warten wird trotzdem versucht.</summary>
-    public static string UpgradeScript() => string.Join("\r\n",
-        "@echo off",
-        "title Gimbo Defragger - winget",
-        "echo Gimbo Defragger: waiting for the program to close ...",
-        "set /a n=0",
-        ":wait",
-        "tasklist /FI \"PID eq %GIMBO_PID%\" /NH 2>nul | find /I \"Gimbo\" >nul || goto run",
-        "set /a n+=1",
-        "if %n% GEQ 120 goto run",
-        "ping -n 2 127.0.0.1 >nul",
-        "goto wait",
-        ":run",
-        "echo.",
-        "echo winget upgrade " + Id,
-        "winget upgrade --id " + Id + " --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity",
-        "set code=%ERRORLEVEL%",
-        "start \"\" \"%GIMBO_EXE%\" --restart --nach-winget-update %code%",
-        "(goto) 2>nul & del \"%~f0\"",
-        "");
+    /// <summary>Hilfsskript (PowerShell, wird als -EncodedCommand übergeben, nie als Datei: eine Datei im Temp-Ordner könnte
+    /// ein Programm ohne Adminrechte während des Wartens ändern). Wartet, bis Gimbo beendet ist (höchstens zwei Minuten),
+    /// aktualisiert mit winget und startet Gimbo neu, mit dem Exit-Code von winget als Argument. Pfad und Prozessnummer
+    /// kommen über Umgebungsvariablen (GIMBO_EXE, GIMBO_PID), so stören Sonderzeichen im Pfad nicht.</summary>
+    public static string UpgradeScript() => string.Join("\n",
+        "$Host.UI.RawUI.WindowTitle = 'Gimbo Defragger - winget'",
+        "'Gimbo Defragger: waiting for the program to close ...'",
+        "Wait-Process -Id $env:GIMBO_PID -Timeout 120 -ErrorAction SilentlyContinue",
+        "''",
+        "'winget upgrade " + Id + "'",
+        "$code = " + CommandNotFound,
+        "if (Get-Command winget -ErrorAction SilentlyContinue) {",
+        "  winget upgrade --id " + Id + " --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity",
+        "  $code = $LASTEXITCODE",
+        "}",
+        "Start-Process -FilePath $env:GIMBO_EXE -ArgumentList '--restart', '--nach-winget-update', $code");
+
+    /// <summary>Argumente für powershell.exe, die <see cref="UpgradeScript"/> ohne Datei ausführen.</summary>
+    public static string UpgradeArguments() =>
+        "-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(UpgradeScript()));
 }

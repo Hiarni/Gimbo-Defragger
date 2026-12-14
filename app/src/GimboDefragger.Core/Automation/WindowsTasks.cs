@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Security;
-using System.Text;
 using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
@@ -67,17 +66,24 @@ public static class WindowsTasks
         return Run($"/Delete /TN \"{name}\" /F", out var o) == 0 ? null : o.Trim();
     }
 
+    /// <summary>Aufgabe direkt über die Aufgabenplanung eintragen. Nicht über eine XML-Datei für schtasks: im Temp-Ordner
+    /// könnte ein Programm ohne Adminrechte sie zwischen Schreiben und Einlesen austauschen.</summary>
     private static string? Create(string name, string xml)
     {
-        string file = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-task-{Guid.NewGuid():N}.xml");
         try
         {
-            File.WriteAllText(file, xml, new UnicodeEncoding(false, true));
-            return Run($"/Create /TN \"{name}\" /XML \"{file}\" /F", out var o) == 0 ? null : o.Trim();
+            dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+            service.Connect();
+            dynamic folder;
+            try { folder = service.GetFolder(Folder.TrimEnd('\\')); }
+            catch { folder = service.GetFolder("\\").CreateFolder(Folder.Trim('\\')); }
+            // 6 = TASK_CREATE_OR_UPDATE, 3 = TASK_LOGON_INTERACTIVE_TOKEN (wie im Principal der XML)
+            folder.RegisterTask(name[Folder.Length..], xml, 6, null, null, 3);
+            return null;
         }
-        finally
+        catch (Exception ex)
         {
-            try { File.Delete(file); } catch { }
+            return ex.Message;
         }
     }
 

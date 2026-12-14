@@ -57,7 +57,7 @@
                     Icon="{ui:SymbolIcon CalendarClock24}"
                     ToolTip="{l:T 'Zeitplan öffnen', 'Open the schedule'}" />
             </StackPanel>
-            <ui:Button Margin="6,0,0,0" Command="{Binding RefreshDrivesCommand}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Laufwerke neu einlesen', 'Reload drives'}" />
+            <ui:Button Margin="6,0,0,0" Command="{Binding RefreshDrivesCommand}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Laufwerke neu einlesen', 'Reload drives'}" AutomationProperties.Name="{l:T 'Laufwerke neu einlesen', 'Reload drives'}" />
         </StackPanel>
     </c:UiPageHeader>
     <Grid>
@@ -378,7 +378,7 @@
                 <!-- Hinweis zur Analyse (z. B. eingeschränkter Zugriff) -->
                 <c:UiInfoBar Grid.Row="1" Margin="10" VerticalAlignment="Bottom" Symbol="Info24" Text="{Binding MapNote}" Tone="Info" />
 
-                <!-- Legende in Gruppen; Maus darüber hebt die Kategorie in der Karte hervor, Klick hält sie fest -->
+                <!-- Legende in Gruppen; Maus darüber (oder Tastaturfokus) hebt die Kategorie in der Karte hervor, Klick/Enter hält sie fest -->
                 <Grid Grid.Row="2" Margin="0,8,0,0">
                     <Grid.Resources>
                         <DataTemplate x:Key="LegendTpl" DataType="{x:Type vm:LegendItem}">
@@ -389,8 +389,14 @@
                                 BorderBrush="Transparent"
                                 BorderThickness="1"
                                 Background="Transparent"
+                                AutomationProperties.HelpText="{Binding Description}"
+                                AutomationProperties.Name="{Binding Name}"
                                 CornerRadius="4"
                                 Cursor="Hand"
+                                Focusable="True"
+                                GotKeyboardFocus="OnLegendEnter"
+                                KeyDown="OnLegendKey"
+                                LostKeyboardFocus="OnLegendLeave"
                                 MouseEnter="OnLegendEnter"
                                 MouseLeave="OnLegendLeave"
                                 MouseLeftButtonUp="OnLegendClick"
@@ -416,6 +422,9 @@
                                     <Setter TargetName="Item" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
                                     <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                                 </DataTrigger>
+                                <Trigger SourceName="Item" Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+                                </Trigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
                         <ItemsPanelTemplate x:Key="LegendPanel">
@@ -536,7 +545,7 @@
                             BorderThickness="0"
                             Command="{Binding Selected.ClearResultCommand}"
                             Icon="{ui:SymbolIcon Dismiss16}"
-                            ToolTip="{l:T 'Meldung schließen', 'Close message'}" />
+                            ToolTip="{l:T 'Meldung schließen', 'Close message'}" AutomationProperties.Name="{l:T 'Meldung schließen', 'Close message'}" />
                     </c:UiInfoBar>
                 </Border>
             </Grid>

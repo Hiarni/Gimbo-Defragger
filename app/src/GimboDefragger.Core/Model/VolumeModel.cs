@@ -198,7 +198,7 @@ public sealed class VolumeModel
     }
 
     /// <summary>Lage einer Datei hat sich geändert: Belegung, Lücken und Karte nachziehen.</summary>
-    internal void ApplyNewLayout(FileItem f, Extent[] newExtents, ClusterKind oldKind, List<LcnRange>? releasedHint = null)
+    internal void ApplyNewLayout(FileItem f, Extent[] newExtents, ClusterKind oldKind)
     {
         var oldRanges = Model.Extents.Physical(f.Extents);
         var newRanges = Model.Extents.Physical(newExtents);

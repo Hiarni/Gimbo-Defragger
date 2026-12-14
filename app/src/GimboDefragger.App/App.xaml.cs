@@ -43,6 +43,8 @@ public partial class App
 
     /// <summary>Beim Start wurde eine Sicherung der Einstellungen eingespielt.</summary>
     private bool _restored;
+    /// <summary>Dateien der Sicherung, die sich beim Einspielen nicht überschreiben ließen.</summary>
+    private List<string> _restoreFailed = [];
     private bool _startedAuto;
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
     private bool _autoPending;
@@ -142,12 +144,12 @@ public partial class App
             }
             SingleInstance.DropStaleCommands();
             // Wiederherstellung aus einer Sicherung: jetzt einspielen, das alte Programm ist beendet
-            try { _restored = SettingsArchive.ApplyPending(); }
-            catch (Exception ex) { Debug.WriteLine(ex); }
+            try { _restored = SettingsArchive.ApplyPending(null, out _restoreFailed); }
+            catch (Exception ex) { Debug.WriteLine(ex); _restoreFailed = ["?"]; }
             // Neustart: das alte Programm kann beim Beenden noch gespeichert haben (z. B. was fortzusetzen ist), also frisch lesen
             LoadSettings(lang);
             // Läufe, die beim Sichern gerade liefen, nicht von selbst wieder aufnehmen
-            if (_restored && _settings.Pending.Count > 0)
+            if (_restored && !_restoreFailed.Contains("settings.json") && _settings.Pending.Count > 0)
             {
                 _settings.Pending.Clear();
                 _settings.Save();
@@ -249,12 +251,13 @@ public partial class App
             }));
         _win.FilesDropped = paths => _ = _vm.DefragFilesAsync(paths);
 
-        _startedAuto = auto;
+        // nach einem Neustart sind --auto und Aufträge nur weitergereicht: Gimbo lief schon und beendet sich danach nicht
+        _startedAuto = auto && !restart;
         bool cli = cmd.Action != CliAction.None;
-        bool hidden = (auto || tray || resume || (cli && cmd.Exit)) && _tray.Available;
+        bool hidden = (auto || tray || resume || (cli && cmd.Exit && !restart)) && _tray.Available;
         if (!hidden) ShowMainWindow();
         if (auto) _ = AutoAfterAnalysisAsync();
-        if (cli) _ = RunCommandAsync(cmd, startedByIt: true);
+        if (cli) _ = RunCommandAsync(cmd, startedByIt: !restart);
         _ = ResumeAfterStartAsync(resume);
 
         if (!InstalledByWinget) AppUpdate.CleanupOld(ExePath);
@@ -269,9 +272,14 @@ public partial class App
                 var exe = ExePath;
                 _ = Task.Run(() => { try { ExplorerMenu.Set(false, exe); } catch { } });
             }
-            ShowNotice(new Notice(NoticeKind.Done, L.T("Einstellungen wiederhergestellt", "Settings restored"),
-                L.T("Einstellungen, Zeitplan, Laufwerksregeln und Verlauf stammen jetzt aus der Sicherung.", "Settings, schedule, drive rules and history now come from the backup.")));
+            if (_restoreFailed.Count == 0)
+                ShowNotice(new Notice(NoticeKind.Done, L.T("Einstellungen wiederhergestellt", "Settings restored"),
+                    L.T("Einstellungen, Zeitplan, Laufwerksregeln und Verlauf stammen jetzt aus der Sicherung.", "Settings, schedule, drive rules and history now come from the backup.")));
         }
+        if (_restoreFailed.Count > 0 && !demo)
+            ShowNotice(new Notice(NoticeKind.Warning, L.T("Wiederherstellung unvollständig", "Restore incomplete"),
+                L.T($"Nicht eingespielt (Datei gesperrt): {string.Join(", ", _restoreFailed)}. Bitte die Sicherung erneut wiederherstellen.",
+                    $"Not restored (file locked): {string.Join(", ", _restoreFailed)}. Please restore the backup again.")));
         if (!demo && _settings.ExplorerMenu)
         {
             // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten).
@@ -403,18 +411,9 @@ public partial class App
                                 "Optimizations are still running. Stop safely and exit?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
                 return;
         }
-        _exiting = true;
-        if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
-        _trayLost?.Stop();
-        // Fenster gleich ausblenden: das Warten auf das Anhalten (bis zu 10 s) soll nicht wie ein Hänger wirken
-        _win?.SavePlacement();
-        _win?.Hide();
         // Symbol gleich entfernen: während des Wartens soll es nicht mehr zum Öffnen einladen
         if (_tray != null) _tray.Visible = false;
-        await StopRunsAsync();
-        _vm?.ForgetUnstartedAutoRun();
-        _settings.Save();
-        await WaitForWindowsTasksAsync();
+        await StopForExitAsync();
         _tray?.Dispose();
         _notifier?.Dispose();
         _drives?.Dispose();
@@ -427,6 +426,22 @@ public partial class App
             catch { }
         }
         Shutdown();
+    }
+
+    /// <summary>Gemeinsam für Beenden und Neustart: Läufe anhalten, Lage und Einstellungen sichern, auf die Aufgabenplanung warten.</summary>
+    private async Task StopForExitAsync()
+    {
+        _exiting = true;
+        if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
+        _trayLost?.Stop();
+        // Fenster gleich ausblenden: das Warten auf das Anhalten (bis zu 10 s) soll nicht wie ein Hänger wirken;
+        // Lage und Größe sichern, bevor ein neuer Prozess die Einstellungen liest
+        _win?.SavePlacement();
+        _win?.Hide();
+        await StopRunsAsync();
+        _vm?.ForgetUnstartedAutoRun();
+        _settings.Save();
+        await WaitForWindowsTasksAsync();
     }
 
     /// <summary>Alle Läufe anhalten und höchstens einige Sekunden warten, bis sie sauber beendet und im Verlauf stehen.</summary>
@@ -465,21 +480,12 @@ public partial class App
                 SettingsArchive.DiscardPending(); // eine bereitgelegte Wiederherstellung käme sonst irgendwann später überraschend
                 return false;
             }
-            _exiting = true;
-            if (_vm != null) _vm.ShuttingDown = true; // angehaltene Läufe bleiben zum Fortsetzen stehen
-            _trayLost?.Stop();
-            // Lage und Größe sichern, bevor der neue Prozess die Einstellungen liest
-            _win?.SavePlacement();
             wasVisible = _win?.IsVisible == true;
-            _win?.Hide();
-            await StopRunsAsync();
-            // wollte inzwischen jemand das Fenster sehen, nicht versteckt neu starten
+            await StopForExitAsync();
+            // erst jetzt, nach allem Warten: wollte inzwischen jemand das Fenster sehen, nicht versteckt neu starten,
+            // und was kam (Zeitplan, Auftrag aus dem Explorer), an den neuen Prozess weitergeben
             if (_lateShow) extra = extra.Where(a => a != "--tray").ToArray();
-            // was während des Wartens kam (Zeitplan, Auftrag aus dem Explorer), an den neuen Prozess weitergeben
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []).Append(LateArgs()).Where(a => a.Length > 0));
-            _vm?.ForgetUnstartedAutoRun();
-            _settings.Save();
-            await WaitForWindowsTasksAsync();
             Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
         }
         catch (Exception ex)
@@ -586,14 +592,10 @@ public partial class App
         _notifier?.Show(n);
     }
 
-    private void OnNoticeActivated(string action, string path)
+    private void OnNoticeActivated(string action)
     {
         switch (action)
         {
-            case Notifier.ActionFolder:
-                ShowMainWindow();
-                _win?.ShowPage("history");
-                break;
             case Notifier.ActionUpdate:
                 ShowMainWindow();
                 _win?.ShowPage("settings");
@@ -636,7 +638,8 @@ public partial class App
         await Task.Delay(TimeSpan.FromSeconds(resumeStart ? 5 : 20));
         // die Analyse beim Start abwarten: ein Laufwerk, das noch eingelesen wird, gilt als beschäftigt, und mit --resume
         // würde sich das Programm sonst beenden, bevor der Lauf weitergehen konnte
-        for (int i = 0; i < 600 && !_exiting && _vm.Drives.Any(d => d.State == DriveState.Analyzing); i++) await Task.Delay(500);
+        // ebenso eine geplante Pflege, die gerade darauf wartet: sonst schnappte das Fortsetzen ihr das Laufwerk weg
+        for (int i = 0; i < 600 && !_exiting && (_autoPending || _vm.Drives.Any(d => d.State == DriveState.Analyzing)); i++) await Task.Delay(500);
         if (_exiting) return;
         await _vm.ResumePendingAsync();
         // nur für das Fortsetzen gestartet und nie geöffnet: nach getaner Arbeit leise beenden
@@ -654,7 +657,8 @@ public partial class App
         _autoPending = true;
         try
         {
-            for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing); i++)
+            // ohne Obergrenze: eine große Platte, deren Analyse länger dauert, fiele sonst aus der Pflege
+            while (_vm.Drives.Any(d => d.State == DriveState.Analyzing))
                 await Task.Delay(500);
         }
         finally
@@ -792,7 +796,6 @@ public partial class App
                 await InstallUpdateAsync(auto: true);
                 return;
             }
-            if (!manual && _settings.SkippedVersion == _release.VersionText) return;
             ShowNotice(new Notice(NoticeKind.Update, L.T("Neue Version verfügbar", "New version available"),
                 L.T($"Gimbo Defragger {_release.VersionText} ist da.", $"Gimbo Defragger {_release.VersionText} is available."))
             {
@@ -910,9 +913,7 @@ public partial class App
         }
         try
         {
-            string script = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-winget-{Guid.NewGuid().ToString("N")[..6]}.cmd");
-            File.WriteAllText(script, WingetPackage.UpgradeScript(), new System.Text.UTF8Encoding(false));
-            var psi = new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { UseShellExecute = false };
+            var psi = new ProcessStartInfo("powershell.exe", WingetPackage.UpgradeArguments()) { UseShellExecute = false };
             psi.Environment["GIMBO_EXE"] = ExePath;
             psi.Environment["GIMBO_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
             Process.Start(psi);

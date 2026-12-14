@@ -29,11 +29,11 @@ public class SettingsArchiveTests
             SettingsArchive.Stage(zip, b);
             Assert.Equal("{\"ReportRunDays\": 30}", File.ReadAllText(Path.Combine(b, "settings.json"))); // erst beim Start
 
-            Assert.True(SettingsArchive.ApplyPending(b));
+            Assert.True(SettingsArchive.ApplyPending(b, out _));
             Assert.Equal("{\"ReportRunDays\": 7}", File.ReadAllText(Path.Combine(b, "settings.json")));
             Assert.Equal("[]", File.ReadAllText(Path.Combine(b, "history.json")));
             Assert.Equal("{}", File.ReadAllText(Path.Combine(b, "health-history.json"))); // fehlte in der Sicherung: bleibt
-            Assert.False(SettingsArchive.ApplyPending(b));
+            Assert.False(SettingsArchive.ApplyPending(b, out _));
         }
         finally
         {
@@ -63,7 +63,7 @@ public class SettingsArchiveTests
 
             File.WriteAllText(zip, "keine zip");
             Assert.Throws<InvalidDataException>(() => SettingsArchive.Stage(zip, dir));
-            Assert.False(SettingsArchive.ApplyPending(dir));
+            Assert.False(SettingsArchive.ApplyPending(dir, out _));
             Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(dir)!, "evil.json")));
         }
         finally { Directory.Delete(dir, true); }
@@ -92,13 +92,34 @@ public class SettingsArchiveTests
 
             Zip(zip, ("settings.json", "{\"ReportRunDays\": 7}"), ("history.json", "\0\0\0"));
             SettingsArchive.Stage(zip, dir);
-            Assert.True(SettingsArchive.ApplyPending(dir));
+            Assert.True(SettingsArchive.ApplyPending(dir, out _));
             Assert.Equal("{\"ReportRunDays\": 7}", File.ReadAllText(Path.Combine(dir, "settings.json")));
             Assert.Equal("[1]", File.ReadAllText(Path.Combine(dir, "history.json"))); // kaputter Verlauf übersprungen
 
             SettingsArchive.Stage(zip, dir);
             SettingsArchive.DiscardPending(dir); // Neustart gescheitert: nichts bleibt für später liegen
-            Assert.False(SettingsArchive.ApplyPending(dir));
+            Assert.False(SettingsArchive.ApplyPending(dir, out _));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Apply_reports_a_locked_file_and_still_applies_the_others()
+    {
+        string dir = NewDir();
+        try
+        {
+            string zip = Path.Combine(dir, "x.zip");
+            File.WriteAllText(Path.Combine(dir, "history.json"), "[1]");
+            Zip(zip, ("settings.json", "{\"ReportRunDays\": 7}"), ("history.json", "[2]"));
+            SettingsArchive.Stage(zip, dir);
+            List<string> failed;
+            using (new FileStream(Path.Combine(dir, "history.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.True(SettingsArchive.ApplyPending(dir, out failed));
+            Assert.Equal(["history.json"], failed);
+            Assert.Equal("{\"ReportRunDays\": 7}", File.ReadAllText(Path.Combine(dir, "settings.json")));
+            Assert.Equal("[1]", File.ReadAllText(Path.Combine(dir, "history.json")));
+            Assert.False(SettingsArchive.ApplyPending(dir, out _)); // auch nach einem Teilfehler nichts liegen gelassen
         }
         finally { Directory.Delete(dir, true); }
     }

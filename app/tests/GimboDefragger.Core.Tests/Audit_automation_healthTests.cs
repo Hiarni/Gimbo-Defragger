@@ -214,6 +214,14 @@ public class Audit_automation_healthTests
         Assert.Equal(HealthState.Good, ok);
         Assert.Equal(HealthState.Good, temp); // nur Temperatur: HealthProbe bewertet es als Hitze
         Assert.Equal(HealthState.Bad, bad);
+
+        var atLimit = Log(0x00);
+        atLimit[3] = atLimit[4] = 10; // Reserve genau auf der Grenze: noch kein Defekt
+        SmartReader.ParseNvme(atLimit, out _, out _, out _, out var edge);
+        Assert.Equal(HealthState.Good, edge);
+        atLimit[3] = 9;
+        SmartReader.ParseNvme(atLimit, out _, out _, out _, out var below);
+        Assert.Equal(HealthState.Bad, below);
     }
 
     [Fact]

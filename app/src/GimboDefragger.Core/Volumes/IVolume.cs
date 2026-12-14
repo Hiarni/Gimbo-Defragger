@@ -60,7 +60,4 @@ public interface IVolume : IDisposable
     /// einer Ablehnung (<see cref="MoveResult.Refused"/>) ist unklar, ob das Ziel belegt ist oder die Datei sich nicht verschieben lässt.
     /// </summary>
     bool BitmapBlocked => false;
-
-    /// <summary>Pfad für Anzeige und Ausschlüsse.</summary>
-    string PathOf(VolumeModel model, FileItem file) => model.PathOf(file);
 }
