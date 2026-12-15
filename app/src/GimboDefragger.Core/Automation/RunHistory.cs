@@ -18,6 +18,8 @@ public sealed record HistoryEntry
     public bool Failed { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
+    /// <summary>Anteil, den ein Lauf beheben kann (ohne ausgeschlossene und gesperrte Dateien); danach richten sich Automatik und Grenze. Null: ältere Einträge.</summary>
+    public double? ActionableAfter { get; init; }
     /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
     public bool FragMeasured { get; init; } = true;
     public long FilesMoved { get; init; }
@@ -61,10 +63,6 @@ public static class RunHistory
     /// <summary>Zeitpunkt eines Eintrags; Einträge ohne lesbare Zeit verfallen nie.</summary>
     private static DateTime TimeOf(JsonElement e) =>
         Parse(e)?.Time ?? (e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nameof(HistoryEntry.Time), out var t) && t.TryGetDateTime(out var d) ? d : DateTime.MaxValue);
-
-    /// <summary>Einträge aus dem Text der Datei; einzelne unlesbare Einträge werden übersprungen.</summary>
-    internal static List<HistoryEntry> ParseAll(string json) =>
-        (JsonSerializer.Deserialize<List<JsonElement>>(json) ?? new()).Select(Parse).OfType<HistoryEntry>().ToList();
 
     public static List<HistoryEntry> Load()
     {

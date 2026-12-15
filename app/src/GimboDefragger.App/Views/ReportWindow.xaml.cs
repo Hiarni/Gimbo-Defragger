@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -66,9 +67,28 @@ public partial class ReportWindow : FluentWindow
             if (inApp && Open(path)) return;
         }
         catch (Exception ex) { Debug.WriteLine(ex); }
-        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        try { OpenOutside(path); }
         catch (Exception ex) { Dialog.Info(ex.Message, DialogKind.Warning); }
     }
+
+    /// <summary>Datei oder Adresse mit dem Standardprogramm öffnen, aber über den Explorer des Nutzers: Gimbo läuft als Admin,
+    /// direkt gestartet liefe auch der Browser als Admin (und die Dateizuordnung kann jedes Programm ohne Adminrechte ändern).</summary>
+    public static void OpenOutside(string target) => StartExplorer($"\"{target}\"");
+
+    /// <summary>Datei im Explorer des Nutzers markieren (ohne Adminrechte, wie <see cref="OpenOutside"/>).</summary>
+    public static void ShowInFolder(string path) => StartExplorer($"/select,\"{path}\"");
+
+    private static void StartExplorer(string args)
+    {
+        // ohne laufende Shell startete explorer.exe selbst als Shell, mit Adminrechten: dann lieber nichts öffnen
+        if (GetShellWindow() == IntPtr.Zero) return;
+        // voller Pfad: ein Name allein würde auch im aktuellen Ordner gesucht (z. B. eine fremde explorer.exe in Downloads)
+        string exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
 
     /// <summary>Öffnet den Bericht (oder holt sein schon offenes Fenster nach vorn). False, wenn WebView2 fehlt.</summary>
     private static bool Open(string path)
@@ -200,7 +220,8 @@ public partial class ReportWindow : FluentWindow
     {
         try
         {
-            Directory.CreateDirectory(DataFolder);
+            // der Browser schreibt und löscht hier mit Adminrechten: nie durch eine Verknüpfung
+            Core.Settings.AppSettings.RealDir(DataFolder);
             _environment ??= CoreWebView2Environment.CreateAsync(null, DataFolder,
                 new CoreWebView2EnvironmentOptions { Language = L.German ? "de-DE" : "en-US" });
             var env = await _environment;
@@ -229,6 +250,8 @@ public partial class ReportWindow : FluentWindow
                 e.Cancel = true;
                 OpenExternal(e.Uri);
             };
+            // Downloads aus einem (untergeschobenen) Bericht: nie mit Adminrechten herunterladen
+            core.DownloadStarting += (_, e) => e.Cancel = true;
             core.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
@@ -283,7 +306,7 @@ public partial class ReportWindow : FluentWindow
     private static void OpenExternal(string uri)
     {
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https" or "mailto")) return;
-        try { Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
+        try { OpenOutside(u.AbsoluteUri); }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
@@ -462,13 +485,13 @@ public partial class ReportWindow : FluentWindow
     private void OnStatus(object sender, RoutedEventArgs e)
     {
         if (_pdf == null || !File.Exists(_pdf)) return;
-        try { Process.Start(new ProcessStartInfo(_pdf) { UseShellExecute = true }); }
+        try { OpenOutside(_pdf); }
         catch (Exception ex) { Dialog.Info(ex.Message, DialogKind.Warning); }
     }
 
     private void OpenInBrowser()
     {
-        try { Process.Start(new ProcessStartInfo(_path) { UseShellExecute = true }); }
+        try { OpenOutside(_path); }
         catch (Exception ex) { Dialog.Info(ex.Message, DialogKind.Warning); }
     }
 
@@ -476,7 +499,7 @@ public partial class ReportWindow : FluentWindow
 
     private void OnFolder(object sender, RoutedEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{_path}\"") { UseShellExecute = true }); }
+        try { ShowInFolder(_path); }
         catch (Exception ex) { Dialog.Info(ex.Message, DialogKind.Warning); }
     }
 }

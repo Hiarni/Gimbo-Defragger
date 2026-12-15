@@ -140,17 +140,6 @@ public class Audit_automation_healthTests
         }
     }
 
-    [Fact]
-    public void Run_history_skips_unknown_entries_instead_of_dropping_all()
-    {
-        const string json = "[{\"Time\":\"2026-11-02T10:00:00\",\"Drive\":\"D:\",\"Job\":\"Optimize\"}," +
-                            "{\"Time\":\"2026-11-01T10:00:00\",\"Drive\":\"E:\",\"Job\":\"KuenftigeLaufart\"}," +
-                            "{\"Time\":\"2026-10-31T10:00:00\",\"Drive\":\"F:\",\"Job\":\"Retrim\"}]";
-        var list = RunHistory.ParseAll(json);
-        Assert.Equal(2, list.Count);
-        Assert.Equal(["D:", "F:"], list.Select(e => e.Drive));
-    }
-
     // ---------------- Gesundheitsverlauf ----------------
 
     [Fact]

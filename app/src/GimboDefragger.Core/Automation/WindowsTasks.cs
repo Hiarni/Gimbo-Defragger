@@ -19,13 +19,13 @@ public static class WindowsTasks
     public static string? SetSchedule(AppSettings s, string exePath)
     {
         if (!s.ScheduleEnabled) return Delete(ScheduleName);
-        return Create(ScheduleName, ScheduleXml(s, exePath));
+        return Register(ScheduleName, exePath, exe => ScheduleXml(s, exe));
     }
 
     public static string? SetAutostart(bool enabled, bool minimized, string exePath)
     {
         if (!enabled) return Delete(AutostartName);
-        return Create(AutostartName, LogonXml(exePath, minimized ? "--tray" : ""));
+        return Register(AutostartName, exePath, exe => LogonXml(exe, minimized ? "--tray" : ""));
     }
 
     public const string ResumeName = Folder + "Fortsetzen";
@@ -37,7 +37,73 @@ public static class WindowsTasks
     public static string? SetResume(bool enabled, string exePath)
     {
         if (!enabled) return Delete(ResumeName);
-        return Create(ResumeName, LogonXml(exePath, "--resume --tray"));
+        return Register(ResumeName, exePath, exe => LogonXml(exe, "--resume --tray"));
+    }
+
+    /// <summary>
+    /// Aufgabe mit einer sicheren EXE eintragen (siehe <see cref="SafeExe"/>). Gibt es keine, wird sie entfernt und der Grund gemeldet.
+    /// </summary>
+    private static string? Register(string name, string exePath, Func<string, string> xml)
+    {
+        if (UnsafeLocation(exePath) is not { } why) return Create(name, xml(exePath));
+        string? task = ScheduleCheck.ReadTask(name);
+        // nicht lesbar, aber schtasks antwortete nicht mit seinem allgemeinen Fehlercode 1 („nicht gefunden“ und fast alles andere):
+        // da, aber unlesbar, oder Zeitüberschreitung (-1, beim Anmelden üblich). In Ruhe lassen statt eine funktionierende zu
+        // löschen, und nicht „Programme“ als Grund melden (das schaltete den Zeitplan aus)
+        if (task == null && Run($"/Query /TN \"{name}\"", out _) != 1)
+            return Util.L.T("Die Aufgabenplanung antwortet gerade nicht, später noch einmal versuchen.", "Task Scheduler is not responding right now, try again later.");
+        // fehlt die Aufgabe, ist aber eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan
+        // für beide auszuschalten
+        if ((SafeExe(exePath, task) ?? InstalledExe()) is { } exe) return Create(name, xml(exe));
+        // der Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
+        return Delete(name) is { } failed ? why + "\n" + failed : why;
+    }
+
+    /// <summary>Eintrag des Setups unter „Apps“ (die AppId steht auch im Setup-Skript).</summary>
+    public const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F8941C1-033D-4F16-AFE7-988FF9C15F78}_is1";
+
+    /// <summary>Die installierte EXE laut diesem Eintrag, wenn sie unter „Programme“ liegt und da ist; sonst null.</summary>
+    internal static string? InstalledExe()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(UninstallKey);
+            if (k?.GetValue("InstallLocation") is not string dir || dir.Length == 0) return null;
+            string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+            return UnsafeLocation(exe) == null && File.Exists(exe) ? exe : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// EXE, die eine Aufgabe starten darf: die eigene unter „Programme“; sonst die installierte Version, auf die die Aufgabe schon
+    /// zeigt (portable daneben gestartet, gleiche Einstellungen). Null: keine sichere EXE.
+    /// </summary>
+    internal static string? SafeExe(string exePath, string? taskXml) =>
+        UnsafeLocation(exePath) == null ? exePath
+        : taskXml != null && ScheduleCheck.CommandOf(taskXml) is { Length: > 0 } exe && UnsafeLocation(exe) == null && File.Exists(exe) ? exe : null;
+
+    /// <summary>
+    /// Scheiterte das Eintragen, weil die EXE nicht unter „Programme“ liegt (und keine installierte Version da ist)? Nur dann den
+    /// Schalter ausschalten; ein kurzer Aussetzer der Aufgabenplanung soll nichts dauerhaft abschalten (die Einstellungen teilen
+    /// sich portable und installierte Version).
+    /// </summary>
+    public static bool RefusedAsUnsafe([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? error, string exePath) => error != null && UnsafeLocation(exePath) is { } why && error.StartsWith(why, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Aufgaben starten Gimbo mit Adminrechten ohne Rückfrage. Das ist nur sicher, wenn die EXE unter „Programme“ liegt: In einem
+    /// Benutzerordner (portable Version) könnte jedes Programm ohne Adminrechte sie austauschen. Rückgabe: Grund oder null.
+    /// </summary>
+    public static string? UnsafeLocation(string exePath)
+    {
+        string full = Path.GetFullPath(exePath);
+        foreach (var root in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath))
+            if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return null;
+        return Util.L.T("Geht nur, wenn Gimbo unter „Programme“ liegt (mit dem Setup neu installieren): Dieser Ordner (portable Version oder eigener Installationsordner) lässt sich von anderen Programmen ändern, die Gimbo dann ohne Rückfrage mit Administratorrechten starten würde.",
+                        "Only available when Gimbo is in “Program Files” (reinstall with the setup): this folder (portable version or a custom install folder) can be changed by other programs, which Gimbo would then start with administrator rights without asking.");
     }
 
     public static bool Exists(string name) => Run($"/Query /TN \"{name}\"", out _) == 0;

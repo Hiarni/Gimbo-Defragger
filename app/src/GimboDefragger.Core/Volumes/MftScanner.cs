@@ -148,30 +148,51 @@ internal sealed unsafe class MftScanner
             if (!MftParser.ApplyFixup(span)) throw new InvalidDataException("MFT-Datensatz 0 ist ungültig");
             var r0 = MftParser.Parse(span, 0) ?? throw new InvalidDataException("MFT-Datensatz 0 ist leer");
             var segs = r0.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0).ToList();
-            var runs = segs.OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
-            var attrList = AttributeListOf(r0);
-            if (attrList != null)
+            var pending = AttributeListOf(r0)?.Where(a => a.Type == MftParser.AttrData && a.Segment != 0).Select(a => a.Segment).Distinct().ToList() ?? [];
+            var runs = JoinExtensions(segs, pending, _recSize, _clusterSize, (seg, known) =>
             {
-                foreach (var (type, seg, _) in attrList)
+                byte* rb = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(_recSize, (int)_clusterSize), 4096);
+                try
                 {
-                    if (type != MftParser.AttrData || seg == 0) continue;
-                    byte* rb = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(_recSize, (int)_clusterSize), 4096);
-                    try
-                    {
-                        ReadVirtual(runs, seg * _recSize, rb, _recSize, allowPartialCluster: true);
-                        var s2 = new Span<byte>(rb, _recSize);
-                        if (!MftParser.ApplyFixup(s2)) continue;
-                        var rx = MftParser.Parse(s2, seg);
-                        if (rx != null) segs.AddRange(rx.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0));
-                    }
-                    finally { NativeMemory.AlignedFree(rb); }
+                    ReadVirtual(known, seg * _recSize, rb, _recSize, allowPartialCluster: true);
+                    var s2 = new Span<byte>(rb, _recSize);
+                    if (!MftParser.ApplyFixup(s2)) return null;
+                    return MftParser.Parse(s2, seg)?.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0);
                 }
-                runs = segs.GroupBy(s => s.StartVcn).Select(g => g.First()).OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
-            }
+                finally { NativeMemory.AlignedFree(rb); }
+            });
             if (runs.Count == 0) throw new InvalidDataException("MFT ohne Lauflisten");
             return runs;
         }
         finally { NativeMemory.AlignedFree(buf); }
+    }
+
+    /// <summary>
+    /// Lage der MFT aus Datensatz 0 und seinen Erweiterungsdatensätzen. Ein Erweiterungsdatensatz kann in einem Teil der MFT liegen,
+    /// den erst ein anderer beschreibt: lesen, was schon erreichbar ist, die Lage nachziehen und wiederholen, solange es weitergeht.
+    /// read: Datenstücke eines Erweiterungsdatensatzes über die bisher bekannte Lage (null: unlesbar, wird übergangen).
+    /// </summary>
+    internal static List<Extent> JoinExtensions(List<MftStream> segs, List<long> pending, long recSize, long clusterSize,
+        Func<long, List<Extent>, IEnumerable<MftStream>?> read)
+    {
+        List<Extent> Join() => segs.GroupBy(s => s.StartVcn).Select(g => g.First()).OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
+        var runs = Join();
+        for (bool progress = true; progress && pending.Count > 0;)
+        {
+            progress = false;
+            foreach (long seg in pending.ToList())
+            {
+                long vcn = seg * recSize / clusterSize;
+                if (!runs.Any(x => !x.IsVirtual && x.Vcn <= vcn && vcn < x.Vcn + x.Length)) continue;
+                pending.Remove(seg);
+                progress = true;
+                if (read(seg, runs) is not { } more) continue;
+                segs.AddRange(more);
+                runs = Join();
+            }
+        }
+        if (pending.Count > 0) throw new InvalidDataException($"MFT-Erweiterungsdatensatz {pending[0]} nicht erreichbar");
+        return runs;
     }
 
     /// <summary>Attributliste eines Datensatzes; liegt sie außerhalb (nicht-resident), wird sie vom Laufwerk gelesen.</summary>
@@ -260,6 +281,8 @@ internal sealed class MftAssembler(VolumeInfo info)
         public List<MftStream>? ExtStreams;
         public string? ExtName;
         public long ExtParent;
+        /// <summary>Folgenummer, auf die die Erweiterungen verweisen (0 = unbekannt).</summary>
+        public ushort ExtSeq;
     }
 
     private readonly Dictionary<long, Partial> _partials = new();
@@ -275,6 +298,17 @@ internal sealed class MftAssembler(VolumeInfo info)
         {
             if (r.Streams.Count == 0 && r.Name == null) return;
             if (!_partials.TryGetValue(r.BaseIndex, out var p)) _partials[r.BaseIndex] = p = new Partial();
+            if (r.BaseSeq != 0)
+            {
+                // zwei Belegungen desselben Platzes: die neuere (höhere Folgenummer) gilt, gleich in welcher Reihenfolge gelesen
+                if (p.ExtSeq != 0 && r.BaseSeq != p.ExtSeq)
+                {
+                    if (r.BaseSeq < p.ExtSeq) return;
+                    p.ExtStreams = null;
+                    p.ExtName = null;
+                }
+                p.ExtSeq = r.BaseSeq;
+            }
             (p.ExtStreams ??= new()).AddRange(r.Streams);
             if (r.Name != null && r.NameSpace != 2) { p.ExtName = r.Name; p.ExtParent = r.ParentRef; }
             return;
@@ -349,6 +383,13 @@ internal sealed class MftAssembler(VolumeInfo info)
 
     private void Make(long idx, MftRecord b, Partial? p)
     {
+        // Erweiterungen nur für einen Basisdatensatz mit Attributliste und passender Folgenummer (nach einem Absturz kann ein
+        // veralteter Erweiterungsdatensatz auf einen Platz zeigen, den inzwischen eine andere Datei belegt)
+        if (p?.ExtStreams != null && (!b.HasAttributeList || (p.ExtSeq != 0 && p.ExtSeq != b.Sequence)))
+        {
+            p.ExtStreams = null;
+            p.ExtName = null;
+        }
         var (nm, parentRef) = NameOf(b, p);
         long parentIdx = parentRef & 0xFFFFFFFFFFFF;
         if (b.IsDirectory) _dirParents[idx] = (parentIdx, nm ?? "");
@@ -395,6 +436,8 @@ internal sealed class MftAssembler(VolumeInfo info)
         else if (idx < 24 || (parentIdx == VolumeModel.RootIndex && IsRootSystemFile(name)))
             flags |= FileFlags.Metafile;
         if (parentIdx == VolumeModel.RootIndex && !b.IsDirectory && IsRootBootLoader(name)) flags |= FileFlags.Unmovable;
+        // beschädigte Laufliste über das Laufwerksende hinaus: nicht anfassen (die Karte begrenzt selbst)
+        if (mainExt.Concat(otherExt ?? []).Any(e => !e.IsVirtual && e.Lcn > info.TotalClusters - e.Length)) flags |= FileFlags.Unmovable;
 
         var f = new FileItem
         {

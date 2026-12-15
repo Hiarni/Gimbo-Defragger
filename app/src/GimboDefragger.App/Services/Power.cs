@@ -35,7 +35,8 @@ internal static partial class Power
     {
         try
         {
-            Process.Start(new ProcessStartInfo("shutdown.exe", L.T("/s /t 15 /c \"Gimbo Defragger: Pflege erledigt, der PC wird heruntergefahren.\"", "/s /t 15 /c \"Gimbo Defragger: maintenance done, shutting down the PC.\""))
+            // voller Pfad: ein Name allein würde auch im Programm- und im aktuellen Ordner gesucht (läuft mit Adminrechten)
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), L.T("/s /t 15 /c \"Gimbo Defragger: Pflege erledigt, der PC wird heruntergefahren.\"", "/s /t 15 /c \"Gimbo Defragger: maintenance done, shutting down the PC.\""))
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,

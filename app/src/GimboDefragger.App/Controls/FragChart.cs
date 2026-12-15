@@ -39,13 +39,27 @@ public sealed class FragChart : FrameworkElement
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         var pts = Points;
+        // gezeichnet wird, woran Grenze und Prognose messen: der behebbare Anteil. Je Abschnitt zwischen zwei Läufen ein Maß
+        // (wie in der Prognose): hat ein Punkt darin nur den Gesamtwert (vor 2.3.5), gilt dort der Gesamtwert, sonst knickte
+        // die Linie am Tag des Updates
+        var values = new Dictionary<FragPoint, double>(ReferenceEqualityComparer.Instance);
+        for (int s = 0; pts != null && s < pts.Count;)
+        {
+            int e = s + 1;
+            while (e < pts.Count && !pts[e].AfterRun) e++;
+            bool act = true;
+            for (int i = s; i < e; i++) act &= pts[i].Actionable != null;
+            for (int i = s; i < e; i++) values[pts[i]] = act ? pts[i].Actionable!.Value : pts[i].Fragmentation;
+            s = e;
+        }
+        double Value(FragPoint p) => values[p];
         var faint = ThemeBrushes.TextTertiary;
         var grid = new Pen(Tones.Tint(faint, 0.25), 1);
         const double left = 34, bottom = 18, top = 6, right = 6;
         double pw = w - left - right, ph = h - top - bottom;
         if (pw < 40 || ph < 30) return;
 
-        double maxPct = Math.Max(Math.Max(Threshold * 1.25, 2), (pts?.Count > 0 ? pts.Max(p => p.Fragmentation) * 100 : 0) * 1.15);
+        double maxPct = Math.Max(Math.Max(Threshold * 1.25, 2), (pts?.Count > 0 ? pts.Max(Value) * 100 : 0) * 1.15);
         double step = maxPct <= 4 ? 1 : maxPct <= 10 ? 2 : maxPct <= 25 ? 5 : maxPct <= 50 ? 10 : 20;
         maxPct = Math.Ceiling(maxPct / step) * step;
 
@@ -73,7 +87,7 @@ public sealed class FragChart : FrameworkElement
         var t0 = pts[0].Time;
         var t1 = pts[^1].Time;
         double span = Math.Max((t1 - t0).TotalHours, 24);
-        Point P(FragPoint p) => new(left + (p.Time - t0).TotalHours / span * pw, top + ph - Math.Min(p.Fragmentation * 100, maxPct) / maxPct * ph);
+        Point P(FragPoint p) => new(left + (p.Time - t0).TotalHours / span * pw, top + ph - Math.Min(Value(p) * 100, maxPct) / maxPct * ph);
 
         // Datum links und rechts
         string fmt = L.German ? "dd.MM." : "d MMM";

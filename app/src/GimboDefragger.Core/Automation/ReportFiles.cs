@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
 
@@ -12,7 +13,7 @@ public enum ReportKind
 }
 
 /// <summary>Ein gespeicherter Bericht im Berichtsordner.</summary>
-public sealed record ReportFile(string Path, ReportKind Kind, string Subject, DateTime Created, long Size)
+public sealed record ReportFile(string Path, ReportKind Kind, string Subject, DateTime Created, long Size, bool Auto = false)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
 }
@@ -22,6 +23,15 @@ public static partial class ReportFiles
 {
     public const string MetaKind = "gimbo-report";
     public const string MetaSubject = "gimbo-subject";
+    /// <summary>Automatisch nach einem Lauf gespeichert: nur solche räumt Gimbo selbst wieder weg.</summary>
+    public const string MetaAuto = "gimbo-auto";
+
+    /// <summary>Kennzeichnet einen fertigen Bericht als automatisch gespeichert.</summary>
+    public static string MarkAuto(string html)
+    {
+        int i = html.IndexOf("<head>", StringComparison.Ordinal);
+        return i < 0 ? html : html.Insert(i + "<head>".Length, $"<meta name=\"{MetaAuto}\" content=\"1\">");
+    }
 
     public static string KindValue(ReportKind k) => k switch
     {
@@ -51,7 +61,10 @@ public static partial class ReportFiles
         return (kind, subject);
     }
 
-    /// <summary>Alle Berichte im Ordner (nur *.html), neueste zuerst; der Ordner darf fehlen.</summary>
+    /// <summary>
+    /// Alle Berichte von Gimbo im Ordner, neueste zuerst; der Ordner darf fehlen. Fremde HTML-Dateien (ohne Meta-Angabe, z. B.
+    /// in einem selbst gewählten Ordner wie „Dokumente“) erscheinen nicht, sonst lägen sie einen Klick vom Papierkorb entfernt.
+    /// </summary>
     public static List<ReportFile> List(string folder)
     {
         var list = new List<ReportFile>();
@@ -66,7 +79,7 @@ public static partial class ReportFiles
             return list; // Ordner gerade nicht erreichbar (Netzlaufwerk, Rechte)
         }
         foreach (var file in files)
-            if (Read(file) is { } report) list.Add(report);
+            if (Read(file) is { Kind: not ReportKind.Unknown } report) list.Add(report);
         return list.OrderByDescending(r => r.Created).ToList();
     }
 
@@ -85,7 +98,7 @@ public static partial class ReportFiles
             }
             var (kind, subject) = ParseHead(head);
             if (subject.Length == 0) subject = System.IO.Path.GetFileNameWithoutExtension(file);
-            return new ReportFile(file, kind, subject, fi.LastWriteTime, fi.Length);
+            return new ReportFile(file, kind, subject, fi.LastWriteTime, fi.Length, head.Contains($"name=\"{MetaAuto}\"", StringComparison.Ordinal));
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -100,8 +113,10 @@ public static partial class ReportFiles
         int moved = 0;
         foreach (var old in new[] { Path.Combine(oldRoot, "Berichte"), Path.Combine(oldRoot, "Reports") })
         {
-            if (!Directory.Exists(old)) continue;
-            Directory.CreateDirectory(target);
+            // eine Verknüpfung könnte auf Dateien zeigen, die nur Admins lesen dürfen: nie von dort holen
+            // (unter „Dokumente“ greift LinkOnPath nicht, darum direkt am Ordner und seinem Elternordner fragen)
+            if (!Directory.Exists(old) || IsLink(old) || IsLink(oldRoot)) continue;
+            AppSettings.RealDir(target);
             foreach (var f in Directory.GetFiles(old, "*.html"))
             {
                 string to = Path.Combine(target, Path.GetFileName(f));
@@ -111,8 +126,24 @@ public static partial class ReportFiles
             }
             if (!Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
         }
-        if (Directory.Exists(oldRoot) && !Directory.EnumerateFileSystemEntries(oldRoot).Any()) Directory.Delete(oldRoot);
+        if (Directory.Exists(oldRoot) && !IsLink(oldRoot) && !Directory.EnumerateFileSystemEntries(oldRoot).Any()) Directory.Delete(oldRoot);
         return moved;
+    }
+
+    /// <summary>
+    /// Automatisch gespeicherte Laufwerksberichte, die älter als <paramref name="days"/> Tage sind (0 = keine).
+    /// Was von Hand gespeichert wurde, bleibt, fremde Dateien sowieso.
+    /// </summary>
+    public static List<string> OldDriveReports(string folder, int days, DateTime now) => days <= 0 ? []
+        : List(folder).Where(r => r.Auto && r.Kind == ReportKind.Drive && r.Created < now.AddDays(-days)).Select(r => r.Path).ToList();
+
+    /// <summary>Echte Verknüpfung (Junction, Symlink)? OneDrive-Ordner sind auch Analysepunkte, aber ohne Ziel: die zählen nicht.</summary>
+    public static bool IsLink(string dir)
+    {
+        var d = new DirectoryInfo(dir);
+        if (!d.Exists || !d.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+        try { return d.LinkTarget != null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; } // unbekannte Art: lieber nicht
     }
 
     /// <summary>
@@ -121,7 +152,7 @@ public static partial class ReportFiles
     /// </summary>
     public static string Write(string folder, string name, string html)
     {
-        Directory.CreateDirectory(folder);
+        AppSettings.RealDir(folder);
         string stem = Path.Combine(folder, SafeName(name));
         for (int n = 1; ; n++)
         {

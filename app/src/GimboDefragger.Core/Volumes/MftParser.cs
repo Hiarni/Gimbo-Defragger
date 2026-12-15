@@ -23,6 +23,8 @@ internal sealed class MftRecord
     public ushort Sequence;
     public bool IsDirectory;
     public long BaseIndex;
+    /// <summary>Folgenummer im Verweis auf den Basisdatensatz (0 = unbekannt): ein veralteter Erweiterungsdatensatz zeigt auf eine frühere Belegung.</summary>
+    public ushort BaseSeq;
     /// <summary>Erweiterungsdatensatz einer anderen Datei (Verweis auf den Basisdatensatz ≠ 0, auch für die MFT selbst mit Index 0).</summary>
     public bool IsExtension;
     public string? Name;
@@ -110,6 +112,7 @@ internal static class MftParser
             Sequence = BinaryPrimitives.ReadUInt16LittleEndian(rec[0x10..]),
             IsDirectory = (flags & 2) != 0,
             BaseIndex = (long)(baseRef & 0xFFFFFFFFFFFF),
+            BaseSeq = (ushort)(baseRef >> 48),
             IsExtension = baseRef != 0,
         };
         int used = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec[0x18..]);
@@ -236,7 +239,7 @@ internal static class MftParser
             if (lenSize == 0 || lenSize > 8 || offSize > 8 || p + 1 + lenSize + offSize > runs.Length) break;
             long length = 0;
             for (int i = 0; i < lenSize; i++) length |= (long)runs[p + 1 + i] << (8 * i);
-            if (length <= 0) break;
+            if (length <= 0 || length > long.MaxValue - vcn) break;
             if (offSize == 0)
             {
                 list.Add(new Extent(vcn, -1, length));
@@ -248,6 +251,7 @@ internal static class MftParser
                 int shift = 64 - 8 * offSize;
                 off = (off << shift) >> shift; // Vorzeichen erweitern
                 lcn += off;
+                if (lcn < 0) break; // beschädigt: wäre sonst still eine Lücke ohne Speicher (-1 bedeutet sparse)
                 list.Add(new Extent(vcn, lcn, length));
             }
             vcn += length;

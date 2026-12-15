@@ -40,10 +40,14 @@ public sealed class DefragEngine
     // Jede Datei zählt je Lauf nur einmal als verschoben bzw. übersprungen, auch wenn mehrere Schritte sie anfassen
     private readonly HashSet<FileItem> _movedThisRun = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<FileItem> _skippedThisRun = new(ReferenceEqualityComparer.Instance);
+    // in wenige große Stücke gelegt: die Nacharbeit versucht sie nur noch am Stück, zerlegt sie nicht erneut
+    private readonly HashSet<FileItem> _inPieces = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Ohne passende Lücke geblieben (je Lauf, ein späterer Schritt kann sie noch zusammenfügen).</summary>
+    private readonly HashSet<FileItem> _noSpace = new(ReferenceEqualityComparer.Instance);
 
-    // Dateien, die ein Lauf (nicht die Analyse) als gesperrt markiert hat. Das Modell wird zwischen Läufen weiterverwendet:
-    // Der nächste Lauf versucht sie wieder, die Datei war vielleicht nur kurz in Benutzung.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VolumeModel, HashSet<FileItem>> LockedByRun = new();
+    // Dateien, die ein Lauf (nicht die Analyse) als gesperrt oder verschoben markiert hat. Das Modell wird zwischen Läufen
+    // weiterverwendet: Der nächste Lauf versucht gesperrte wieder (vielleicht nur kurz in Benutzung), „verschoben“ gilt je Lauf.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VolumeModel, HashSet<FileItem>> MarkedByRun = new();
 
     // Fortschritt innerhalb der gerade verschobenen Datei (nicht beim Lücken schließen, das zählt nach Lage)
     private bool _partProgress = true;
@@ -85,7 +89,9 @@ public sealed class DefragEngine
         lock (_statusLock) _status = f(_status);
     }
 
-    private void Note(string text) => _notes.Add(text);
+    /// <summary>Gehört nach vorn: schnelle Ordner, mit „Startdateien nach vorn“ auch Start-Dateien und Ordner.</summary>
+    private bool IsHot(FileItem f) =>
+        (f.Flags & FileFlags.Fast) != 0 || (_s.HddBootFilesFront && ((f.Flags & FileFlags.Boot) != 0 || f.IsDirectory));
 
     /// <summary>Hinweis, der vor dem Lauf feststeht (z. B. „schonend wegen Wiederherstellungspunkten“), landet im Ergebnis.</summary>
     public void Remark(string text) => _notes.Add(text);
@@ -121,6 +127,9 @@ public sealed class DefragEngine
     {
         _ct = ct;
         _dry = _s.DryRun;
+        // sonst scheiterte jede Datei einzeln (Minuten bei vielen Dateien) und hieße am Ende „übersprungen“ oder „gesperrt“
+        if (_vol.Info.ReadOnly && !_dry)
+            throw new IOException(L.T("Das Laufwerk ist schreibgeschützt, es lässt sich nichts verschieben.", "The drive is write-protected; nothing can be moved."));
         lock (_statusLock)
         {
             _active = true;
@@ -129,10 +138,10 @@ public sealed class DefragEngine
         }
         lock (_m.Sync)
         {
-            // Sperren aus früheren Läufen auf demselben Modell gelten nicht mehr (die Sperre aus der Analyse bleibt)
-            if (LockedByRun.TryGetValue(_m, out var earlier))
+            // Sperren und „verschoben“ aus früheren Läufen auf demselben Modell gelten nicht mehr (die Sperre aus der Analyse bleibt)
+            if (MarkedByRun.TryGetValue(_m, out var earlier))
             {
-                foreach (var f in earlier) _m.SetFlags(f, FileFlags.None, FileFlags.Locked);
+                foreach (var f in earlier) _m.SetFlags(f, FileFlags.None, FileFlags.Locked | FileFlags.Moved);
                 earlier.Clear();
             }
         }
@@ -144,6 +153,8 @@ public sealed class DefragEngine
         switch (job)
         {
             case JobKind.Defragment:
+                // große, selten genutzte Dateien gehören ans Ende (wie beim Optimieren), nicht zusammengefügt nach vorn
+                if (!ssd && _s.HddLargeToEnd) PlanBack();
                 phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(ssd ? Math.Max(2, _s.SsdMinFragments) : 2)));
                 break;
             case JobKind.Optimize when ssd:
@@ -191,6 +202,15 @@ public sealed class DefragEngine
                 phases.Add((L.T("Startdateien nach vorn", "Boot files to the front"), BootFront));
                 break;
             case JobKind.Consolidate:
+                // den Bereich am Ende kennen: sonst füllten genau die großen Dateien von dort die Lücken vorn, und das nächste
+                // Optimieren schöbe sie wieder zurück
+                if (!ssd && _s.HddLargeToEnd)
+                {
+                    PlanBack();
+                    // ohne „nach hinten“ davor ist der Bereich nicht gefüllt: bis zum Ende arbeiten, aber nichts hineinschieben
+                    _evictEnd = _backStart;
+                    _backStart = long.MaxValue;
+                }
                 phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
                 break;
             case JobKind.MftOptimize:
@@ -230,6 +250,10 @@ public sealed class DefragEngine
             SetStatus(s => s with { Running = false, CurrentFile = "", PhaseIndex = phases.Count, Done = 0, Total = 0, PartDone = 0 });
         }
 
+        // einmal am Ende: ein späterer Schritt (Lücken schließen, Nacharbeit) kann eine solche Datei noch zusammengefügt haben
+        if (_noSpace.Count > 0)
+            Remark(L.T($"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
+                     $"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
         var after = _m.ComputeStats();
         return new RunReport
         {
@@ -243,6 +267,7 @@ public sealed class DefragEngine
             FragmentedAfter = after.FragmentedFiles,
             FragmentationBefore = before.Fragmentation,
             FragmentationAfter = after.Fragmentation,
+            ActionableAfter = after.ActionableFragmentation,
             GapsBefore = before.FreeGaps,
             GapsAfter = after.FreeGaps,
             Duration = _clock.Elapsed,
@@ -294,12 +319,12 @@ public sealed class DefragEngine
         var split = all.Where(f => f.Fragments > 1).ToList();
         if (chosen == 0)
         {
-            Note(L.T("Die gewählten Dateien wurden auf dem Laufwerk nicht gefunden.", "The chosen files were not found on the drive."));
+            Remark(L.T("Die gewählten Dateien wurden auf dem Laufwerk nicht gefunden.", "The chosen files were not found on the drive."));
             return;
         }
         if (split.Count == 0)
         {
-            Note(chosen == 1
+            Remark(chosen == 1
                 ? L.T("Die gewählte Datei liegt schon am Stück.", "The chosen file is already in one piece.")
                 : L.T($"Alle {Fmt.Number(chosen)} gewählten Dateien liegen schon am Stück.", $"All {Fmt.Number(chosen)} chosen files are already in one piece."));
             return;
@@ -320,19 +345,19 @@ public sealed class DefragEngine
             else system++;
         }
         if (compressed > 0)
-            Note(compressed == 1
+            Remark(compressed == 1
                 ? L.T("1 gewählte Datei ist NTFS-komprimiert und wird nicht verschoben.", "1 chosen file is NTFS-compressed and is not moved.")
                 : L.T($"{Fmt.Number(compressed)} gewählte Dateien sind NTFS-komprimiert und werden nicht verschoben.", $"{Fmt.Number(compressed)} chosen files are NTFS-compressed and are not moved."));
         if (locked > 0)
-            Note(locked == 1
+            Remark(locked == 1
                 ? L.T("1 gewählte Datei ist gesperrt oder in Benutzung und bleibt, wie sie ist.", "1 chosen file is locked or in use and stays as it is.")
                 : L.T($"{Fmt.Number(locked)} gewählte Dateien sind gesperrt oder in Benutzung und bleiben, wie sie sind.", $"{Fmt.Number(locked)} chosen files are locked or in use and stay as they are."));
         if (excluded > 0)
-            Note(excluded == 1
+            Remark(excluded == 1
                 ? L.T("1 gewählte Datei ist in den Einstellungen ausgeschlossen und bleibt, wie sie ist.", "1 chosen file is excluded in the settings and stays as it is.")
                 : L.T($"{Fmt.Number(excluded)} gewählte Dateien sind in den Einstellungen ausgeschlossen und bleiben, wie sie sind.", $"{Fmt.Number(excluded)} chosen files are excluded in the settings and stay as they are."));
         if (system > 0)
-            Note(system == 1
+            Remark(system == 1
                 ? L.T("1 gewählte Datei ist eine Systemdatei und wird nicht verschoben.", "1 chosen file is a system file and is not moved.")
                 : L.T($"{Fmt.Number(system)} gewählte Dateien sind Systemdateien und werden nicht verschoben.", $"{Fmt.Number(system)} chosen files are system files and are not moved."));
     }
@@ -348,7 +373,7 @@ public sealed class DefragEngine
             list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable && (only == null || only(f))).ToList();
         list = list.OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
         BeginPhase(list.Sum(f => f.Clusters));
-        int noSpace = 0, inPieces = 0;
+        int inPieces = 0;
         foreach (var f in list)
         {
             Checkpoint();
@@ -366,19 +391,29 @@ public sealed class DefragEngine
             if (!ok)
             {
                 long last = -1;
+                Extent[]? lastExt = null;
                 for (int attempt = 0; attempt < 3 && !ok; attempt++)
                 {
                     if (attempt > 0 && (!f.Movable || f.Fragments < 2)) break;
                     long target;
-                    lock (_m.Sync) target = _m.Free.FirstFit(f.Clusters);
-                    // dieselbe Lücke wie eben (nichts als fremd gebucht, z. B. frisch frei): kein zweites Warten
-                    if (target >= 0 && target == last) break;
+                    lock (_m.Sync)
+                    {
+                        // gehört ans Ende: dort am Stück ablegen, nur ohne Platz dort vorn
+                        target = _coldSet?.Contains(f) == true ? _m.Free.LastFit(f.Clusters, _backStart) : -1;
+                        if (target < 0) target = _m.Free.FirstFit(f.Clusters);
+                    }
+                    // dieselbe Lücke wie eben und die Datei unverändert (nichts als fremd gebucht, z. B. frisch frei): kein zweites
+                    // Warten. Hat sich die Datei seit der Analyse geändert, ist dieselbe Lücke ein neuer Versuch.
+                    if (target >= 0 && target == last && lastExt != null && Extents.SameLayout(f.Extents, lastExt)) break;
                     last = target;
+                    lastExt = f.Extents;
                     if (target >= 0) ok = MoveFile(f, target);
                     else
                     {
-                        if (MoveInFewPieces(f)) { ok = true; inPieces++; }
-                        else noSpace++;
+                        // schon in wenige große Stücke gelegt und noch immer keine Lücke für das Ganze: so bleibt sie
+                        if (_inPieces.Contains(f)) { ok = true; break; }
+                        if (MoveInFewPieces(f)) { ok = true; inPieces++; _inPieces.Add(f); }
+                        else _noSpace.Add(f);
                         break;
                     }
                 }
@@ -387,14 +422,11 @@ public sealed class DefragEngine
             Advance(n);
         }
         if (inPieces > 0)
-            Note(inPieces == 1
+            Remark(inPieces == 1
                 ? L.T("1 große Datei: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
                       "1 large file: no gap for the whole file, so it was joined into a few large pieces")
                 : L.T($"{Fmt.Number(inPieces)} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
                       $"{Fmt.Number(inPieces)} large files: no gap for the whole file, so they were joined into a few large pieces"));
-        if (noSpace > 0)
-            Note(L.T($"{Plural.Of(noSpace, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
-                     $"{Plural.Of(noSpace, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
     }
 
     /// <summary>
@@ -465,6 +497,8 @@ public sealed class DefragEngine
 
     /// <summary>Bereich am Ende für große, selten genutzte Dateien.</summary>
     private long _backStart = long.MaxValue;
+    /// <summary>Bis hierher dürfen Dateien beim Platzmachen ausweichen (der Bereich dahinter ist für große Dateien).</summary>
+    private long _evictEnd = long.MaxValue;
 
     /// <summary>Große, selten genutzte Dateien, die nach hinten kommen (null: nichts nach hinten).</summary>
     private HashSet<FileItem>? _coldSet;
@@ -483,7 +517,8 @@ public sealed class DefragEngine
         long used;
         lock (_m.Sync)
         {
-            cold = _m.Files.Where(f => f.Movable && !f.IsDirectory && Classifier.IsCold(f, _s))
+            // Startdateien bleiben vorn, auch wenn sie groß und alt sind (sonst je Lauf erst nach hinten, dann wieder nach vorn)
+            cold = _m.Files.Where(f => f.Movable && !f.IsDirectory && Classifier.IsCold(f, _s) && !IsHot(f))
                 .OrderByDescending(f => f.Clusters).ToList();
             used = _m.Files.Where(f => f.Movable).Sum(f => f.Clusters);
         }
@@ -505,7 +540,7 @@ public sealed class DefragEngine
     private void LargeToEnd()
     {
         if (_coldTooMuch)
-            Note(L.T("Große Dateien bleiben, wo sie sind: Das Laufwerk besteht überwiegend aus ihnen.", "Large files stay where they are: they make up most of this drive."));
+            Remark(L.T("Große Dateien bleiben, wo sie sind: Das Laufwerk besteht überwiegend aus ihnen.", "Large files stay where they are: they make up most of this drive."));
         if (_coldList == null) return;
         List<FileItem> todo;
         lock (_m.Sync) todo = _coldList.Where(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart)).ToList();
@@ -532,7 +567,7 @@ public sealed class DefragEngine
             boot = _m.Files.Where(f => (f.Flags & FileFlags.Boot) != 0 && f.Movable).ToList();
         if (boot.Count == 0)
         {
-            Note(L.T("Keine Startdateien gefunden (nur auf dem Windows-Laufwerk, Layout entsteht nach einigen Starts).", "No boot files found (only on the Windows drive; the layout appears after a few starts)."));
+            Remark(L.T("Keine Startdateien gefunden (nur auf dem Windows-Laufwerk, Layout entsteht nach einigen Starts).", "No boot files found (only on the Windows drive; the layout appears after a few starts)."));
             return;
         }
         // Rang laut Start-Layout: einmal als Wörterbuch, jeder Pfad nur einmal gebildet (sonst Tausende × Tausende Vergleiche)
@@ -553,6 +588,9 @@ public sealed class DefragEngine
             {
                 if (MoveFile(f, target)) cursor = target + f.Clusters;
             }
+            // liegt schon direkt am bisher Gelegten (davor passt sie in keine Lücke): die nächsten dahinter, nicht in Löcher
+            // davor (Ladereihenfolge). Weiter hinten nicht: sonst kämen alle weiteren nicht mehr nach vorn
+            else if (f.Fragments <= 1 && f.FirstLcn >= cursor && f.FirstLcn - cursor < f.Clusters) cursor = f.FirstLcn + f.Clusters;
             Advance(f.Clusters);
         }
     }
@@ -570,7 +608,7 @@ public sealed class DefragEngine
         lock (_m.Sync) mft = _m.Files.FirstOrDefault(f => (f.Flags & FileFlags.Mft) != 0);
         if (mft == null || mft.Fragments <= 1)
         {
-            Note(L.T("Die MFT liegt bereits in einem Stück.", "The MFT is already in one piece."));
+            Remark(L.T("Die MFT liegt bereits in einem Stück.", "The MFT is already in one piece."));
             return;
         }
         var parts = mft.Extents.Where(e => !e.IsVirtual && e.Length > 0).ToList();
@@ -600,20 +638,21 @@ public sealed class DefragEngine
                 }
                 inPlace = true;
             }
+            if (_vol.BitmapBlocked) break; // ohne Belegungsabfrage wird die Reserve nie „frei“: nicht umsonst warten
         }
         if (!inPlace)
         {
             // Sonst alle übrigen Teile gemeinsam in eine Lücke: aus vielen Teilen werden zwei. Bei schon zwei Teilen bringt das nichts.
             if (before <= 2)
             {
-                Note(L.T("Direkt hinter der MFT ist kein Platz frei, sie bleibt in zwei Teilen.", "There is no free space right behind the MFT, it stays in two pieces."));
+                Remark(L.T("Direkt hinter der MFT ist kein Platz frei, sie bleibt in zwei Teilen.", "There is no free space right behind the MFT, it stays in two pieces."));
                 Advance(rest);
                 return;
             }
             lock (_m.Sync) target = _m.Free.FirstFit(rest);
             if (target < 0)
             {
-                Note(L.T("Für die MFT gibt es keine ausreichend große freie Lücke.", "There is no free gap large enough for the MFT."));
+                Remark(L.T("Für die MFT gibt es keine ausreichend große freie Lücke.", "There is no free gap large enough for the MFT."));
                 Advance(rest);
                 return;
             }
@@ -633,7 +672,7 @@ public sealed class DefragEngine
         int after = Extents.CountFragments(mft.Extents);
         // nur eine wirklich verweigerte MFT gilt als gesperrt; sonst hatte sich die MFT oder das Ziel seit der Analyse geändert
         bool refused = (mft.Flags & FileFlags.Locked) != 0;
-        Note(!ok
+        Remark(!ok
             ? refused
                 ? L.T("Windows erlaubt das Verschieben der MFT hier nicht.", "Windows does not allow moving the MFT here.")
                 : L.T("Die MFT hat sich seit der Analyse geändert, bitte neu analysieren.", "The MFT has changed since the analysis, please analyze again.")
@@ -653,8 +692,7 @@ public sealed class DefragEngine
         long movableUsed;
         lock (_m.Sync)
         {
-            bool bootAndDirs = _s.HddBootFilesFront;
-            hot = _m.Files.Where(f => f.Movable && ((f.Flags & FileFlags.Fast) != 0 || (bootAndDirs && ((f.Flags & FileFlags.Boot) != 0 || f.IsDirectory)))).ToList();
+            hot = _m.Files.Where(f => f.Movable && IsHot(f)).ToList();
             movableUsed = _m.Files.Where(f => f.Movable).Sum(f => f.Clusters);
         }
         frontEnd = 0;
@@ -683,9 +721,13 @@ public sealed class DefragEngine
         return res;
     }
 
+    /// <summary>Ende der vorderen Zone aus „nach vorn“ in diesem Lauf (0: lief nicht); dort liegende heiße Dateien weichen nicht aus.</summary>
+    private long _hotFrontEnd;
+
     private void HotToFront()
     {
         var todo = HotPlan(sorted: true, out long frontEnd);
+        _hotFrontEnd = frontEnd;
         if (todo.Count == 0) return;
         BeginPhase(todo.Sum(f => f.Clusters));
         foreach (var f in todo)
@@ -726,6 +768,9 @@ public sealed class DefragEngine
 
     private void ConsolidateCore()
     {
+        // allein gestartet (ohne „nach vorn“ davor): die vordere Zone trotzdem schützen, sonst wanderten Start- und Ordnerdaten
+        // ans Ende und das nächste Optimieren holte sie zurück
+        if (_hotFrontEnd == 0) HotPlan(sorted: false, out _hotFrontEnd);
         long limit = Math.Min(_backStart, _m.TotalClusters);
         long maxEvict = Math.Max(1, (long)_s.ConsolidateMoveMaxMb * 1024 * 1024 / _m.Info.ClusterSize);
         var bySize = new OrderedIndex<SizeKey>(Comparer<SizeKey>.Create((a, b) =>
@@ -741,17 +786,19 @@ public sealed class DefragEngine
         // je Datei der Schlüssel, unter dem sie im Index steht (Größe und Lage zum Zeitpunkt der Aufnahme)
         var keyOf = new Dictionary<FileItem, SizeKey>(ReferenceEqualityComparer.Instance);
 
-        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && f.FirstLcn < limit
-            && !(_backStart != long.MaxValue && Classifier.IsCold(f, _s));
+        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && f.FirstLcn < limit;
+        // gehört nach hinten: nie nach vorn in eine Lücke, nur beim Platzmachen nach hinten ausweichen
+        bool Back(FileItem f) => _coldSet?.Contains(f) == true;
 
         void AddIdx(FileItem f)
         {
             if (!Candidate(f)) return;
             var key = new SizeKey(f.Clusters, f.FirstLcn, nextKey++);
             keyOf[f] = key;
+            byStart[f.FirstLcn] = f;
+            if (Back(f)) return;
             byKey[key.Key] = f;
             bySize.Add(key);
-            byStart[f.FirstLcn] = f;
         }
 
         void RemoveIdx(FileItem f)
@@ -808,12 +855,15 @@ public sealed class DefragEngine
             // nichts passt: Datei direkt hinter der Lücke nach hinten ausweichen lassen
             FileItem? next = null;
             if (byStart.TryGetValue(gap.End, out var nf) && keyOf.ContainsKey(nf) && nf.FirstLcn == gap.End) next = nf;
-            if (next != null && next.Clusters <= maxEvict && evictions < evictBudget)
+            // was „nach vorn“ eben dorthin gelegt hat, nicht wieder nach hinten schieben (sonst bei jedem Lauf neu geschrieben)
+            if (next != null && next.Clusters <= maxEvict && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
             {
                 long target;
                 // hinterste passende Lücke, die bis limit endet (ragt die letzte darüber, zählt ihr Teil davor)
-                lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, next.FirstLcn + next.Clusters, limit);
-                if (target >= 0 && target + next.Clusters <= limit)
+                // Große, alte Dateien dürfen bis ans Ende; andere nicht in den Bereich, der für jene gedacht ist
+                long end = Math.Min(limit, Back(next) ? long.MaxValue : _evictEnd);
+                lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, next.FirstLcn + next.Clusters, end);
+                if (target >= 0 && target + next.Clusters <= end)
                 {
                     RemoveIdx(next);
                     evictions++;
@@ -926,7 +976,7 @@ public sealed class DefragEngine
         VolumeLostException? lost = null;
         OperationCanceledException? cancel = null;
         var expected = f.Extents;
-        bool locked = false;
+        bool locked = false, hardFail = false;
         bool deleted = false;
         LcnRange? refused = null;
         bool refusedBlind = false;
@@ -956,6 +1006,11 @@ public sealed class DefragEngine
                         {
                             case MoveResult.Locked:
                                 locked = true;
+                                break;
+                            case MoveResult.Failed:
+                                // dauerhafter Fehler (z. B. schreibgeschützt): für diesen Lauf übergehen, der nächste versucht es wieder;
+                                // hat sich nur die Datei geändert, hebt der Abgleich das wieder auf
+                                locked = hardFail = true;
                                 break;
                             case MoveResult.Gone:
                                 deleted = true; // gelöscht: im Abgleich freigeben statt als gesperrt zu führen
@@ -1036,10 +1091,16 @@ public sealed class DefragEngine
         {
             // Reservierung zurückgeben; ApplyNewLayout belegt danach die wirklich genutzten neuen Bereiche
             foreach (var r in targets) _m.Free.Release(r.Lcn, r.Length);
+            // „dauerhaft“ war nur eine geänderte Datei (gekürzt, neu geschrieben): nicht sperren, mit der neuen Lage neu planen
+            if (hardFail && !Extents.SameLayout(after, expected)) locked = false;
             var old = f.Extents;
             _m.ApplyNewLayout(f, after, oldKind);
             if (!_dry) NoteFreed(old, after);
-            if (!failed && countAsMoved) _m.SetFlags(f, FileFlags.Moved);
+            if (!failed && countAsMoved)
+            {
+                _m.SetFlags(f, FileFlags.Moved);
+                if (!_dry) MarkedByRun.GetOrCreateValue(_m).Add(f);
+            }
         }
         // Ziel von NTFS abgelehnt, obwohl es frei schien: als belegt merken, sonst würde es immer wieder versucht
         if (!gone) BookForeign(refusedUsed);
@@ -1052,6 +1113,12 @@ public sealed class DefragEngine
         if (failed) return false;
         // jede Datei zählt je Lauf einmal, auch wenn mehrere Schritte sie verschieben
         if (countAsMoved && _movedThisRun.Add(f)) _filesMoved++;
+        // ein früherer Schritt fand keine Lücke, ein späterer hat sie zusammengefügt: nicht mehr „übersprungen“
+        if (f.Fragments <= 1 && _skippedThisRun.Remove(f))
+        {
+            _filesSkipped--;
+            _noSpace.Remove(f);
+        }
         SetStatus(s => s with { FilesMoved = _filesMoved, BytesMoved = _bytesMoved });
         return true;
     }
@@ -1118,7 +1185,8 @@ public sealed class DefragEngine
         for (int attempt = 0; ; attempt++)
         {
             var r = _vol.Move(f, vcn, lcn, count);
-            if (r is MoveResult.Ok or MoveResult.Locked or MoveResult.Gone) return r;
+            // Failed: dauerhafter Fehler (z. B. schreibgeschützt), Warten hilft nicht
+            if (r is MoveResult.Ok or MoveResult.Locked or MoveResult.Gone or MoveResult.Failed) return r;
             if (r == MoveResult.Refused)
             {
                 if (!RecentlyFreed(lcn, count)) return r;
@@ -1142,7 +1210,7 @@ public sealed class DefragEngine
             if ((f.Flags & FileFlags.Locked) == 0)
             {
                 _m.SetFlags(f, FileFlags.Locked);
-                LockedByRun.GetOrCreateValue(_m).Add(f);
+                MarkedByRun.GetOrCreateValue(_m).Add(f);
             }
         }
         Skip(f);

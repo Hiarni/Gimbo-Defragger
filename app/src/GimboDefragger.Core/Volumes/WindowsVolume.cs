@@ -159,6 +159,12 @@ public sealed unsafe class WindowsVolume : IVolume
         {
             long i = c - got;
             if (i < 0 || i / 8 >= bits0.Length) return null;
+            // ganze 64er-Wörter ohne Wechsel überspringen: ein großes freies Ziel sonst Bit für Bit (Hunderte Millionen Schritte)
+            if ((i & 63) == 0 && c + 64 <= lcn + count && (i >> 3) + 8 <= bits0.Length)
+            {
+                ulong word = BinaryPrimitives.ReadUInt64LittleEndian(bits0.Slice((int)(i >> 3), 8));
+                if (word == (runStart < 0 ? 0UL : ulong.MaxValue)) { c += 63; continue; }
+            }
             bool set = (bits0[(int)(i >> 3)] & (1 << (int)(i & 7))) != 0;
             if (set && runStart < 0) runStart = c;
             else if (!set && runStart >= 0)
@@ -212,8 +218,9 @@ public sealed unsafe class WindowsVolume : IVolume
         // Datei nicht erreichbar: ist das ganze Laufwerk weg, endet der Lauf mit Fehler statt alle Dateien als gesperrt zu zählen
         if (h.IsInvalid)
         {
-            // seit der Analyse gelöscht (Papierkorb geleert): keine Lage mehr, ihr Platz ist frei (wie in Move)
-            if (Marshal.GetLastWin32Error() is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return [];
+            // seit der Analyse gelöscht (Papierkorb geleert): keine Lage mehr, ihr Platz ist frei (wie in Move). Nur über die
+            // Datei-ID sicher; über den Pfad heißt „nicht gefunden“ oft nur „Ordner umbenannt“
+            if (file.Id != 0 && Marshal.GetLastWin32Error() is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return [];
             EnsureAlive();
             return null;
         }
@@ -261,7 +268,7 @@ public sealed unsafe class WindowsVolume : IVolume
         if (h.IsInvalid)
         {
             int e = Marshal.GetLastWin32Error();
-            if (e is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return MoveResult.Gone;
+            if (file.Id != 0 && e is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return MoveResult.Gone; // wie QueryExtents
             EnsureAlive();
             return MoveResult.Locked;
         }
@@ -449,7 +456,7 @@ public sealed unsafe class WindowsVolume : IVolume
             var (dir, dirUnderSystem) = stack.Pop();
             bool atRoot = string.Equals(dir, Info.Root, StringComparison.OrdinalIgnoreCase);
             IEnumerable<FileSystemInfo> entries;
-            try { entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts); }
+            try { entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts).ToList(); } // Lesefehler kommen erst beim Durchlaufen
             catch
             {
                 // Stammordner nicht lesbar und Laufwerk weg: Fehler statt einer „fertigen“ Analyse ohne Dateien

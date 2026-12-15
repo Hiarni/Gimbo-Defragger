@@ -1,7 +1,7 @@
 namespace GimboDefragger.App.Services;
 
 // Reine Logik rund um den Infobereich (ohne WPF und ohne Windows-Aufrufe), damit die Kerntests sie prüfen können:
-// Die Testbibliothek bindet diese Datei direkt ein (GimboDefragger.Core.Tests.csproj).
+// Die Testbibliothek bindet diese Datei direkt ein (GimboDefragger.Core.Tests.csproj, TrayLogicTests).
 
 public static partial class TrayNative
 {
@@ -18,7 +18,6 @@ public static partial class TrayNative
 
         public readonly bool Intersects(Rect o) => Left < o.Right && o.Left < Right && Top < o.Bottom && o.Top < Bottom;
 
-        public static Rect Of(int left, int top, int right, int bottom) => new() { Left = left, Top = top, Right = right, Bottom = bottom };
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -253,31 +252,6 @@ internal sealed class TrayIconKeeper
     {
         if (Added != before) AddedChanged?.Invoke(Added);
     }
-}
-
-/// <summary>Restzeit für Karte und Menü am Infobereich.</summary>
-public static class TrayEstimate
-{
-    /// <summary>Obergrenze für die Restzeit (größere Werte sind Unsinn und lassen DateTime.AddSeconds werfen).</summary>
-    public const double MaxSeconds = 99 * 24 * 3600d;
-
-    /// <summary>Restzeit des ganzen Durchlaufs: Sind nur noch die laufenden Dateien übrig, deren längste Restzeit; sonst grob aus dem
-    /// bisherigen Tempo (erst nach fünf Minuten Laufzeit ohne Pausen und drei Dateien, sonst wäre die Zahl Unsinn).</summary>
-    /// <param name="busy">laufende Dateien: Anteil fertig (0…1) und deren eigene Restzeit in Sekunden</param>
-    /// <param name="elapsed">Laufzeit dieses Durchlaufs ohne Pausen</param>
-    public static double? Remaining(int total, int done, IReadOnlyList<(double Fraction, double Eta)> busy, TimeSpan? elapsed)
-    {
-        if (busy.Count == 0) return null;
-        var left = total - done - busy.Count;
-        if (left <= 0) return busy.All(x => x.Eta > 0) ? Cap(busy.Max(x => x.Eta)) : null;
-        if (elapsed is not { } el) return null;
-        var seconds = el.TotalSeconds;
-        var progress = done + busy.Sum(x => Math.Clamp(x.Fraction, 0, 1));
-        if (seconds < 300 || done < 3 || progress <= 0) return null;
-        return Cap(Math.Max(0, total - progress) * seconds / progress);
-    }
-
-    public static double? Cap(double seconds) => double.IsNaN(seconds) ? null : Math.Min(seconds, MaxSeconds);
 }
 
 /// <summary>Regeln für Windows-Benachrichtigungen und den Start des Programms über eine Benachrichtigung.</summary>

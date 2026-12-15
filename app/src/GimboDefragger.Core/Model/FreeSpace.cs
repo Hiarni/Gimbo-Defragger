@@ -29,20 +29,63 @@ public sealed class FreeSpace
     /// <summary>Lücken aus der Belegung; der reservierte Bereich (MFT-Reserve) zählt nicht als frei.</summary>
     public static FreeSpace FromBitmap(ClusterBitmap bitmap, LcnRange? reserved = null)
     {
-        var fs = new FreeSpace();
+        var runs = new List<LcnRange>();
         foreach (var run in bitmap.FreeRuns())
         {
             if (reserved is { Length: > 0 } z && run.Overlaps(z.Lcn, z.Length))
             {
-                if (run.Lcn < z.Lcn) fs.Release(run.Lcn, z.Lcn - run.Lcn);
-                if (run.End > z.End) fs.Release(z.End, run.End - z.End);
+                if (run.Lcn < z.Lcn) runs.Add(new LcnRange(run.Lcn, z.Lcn - run.Lcn));
+                if (run.End > z.End) runs.Add(new LcnRange(z.End, run.End - z.End));
             }
             else
             {
-                fs.Release(run.Lcn, run.Length);
+                runs.Add(run);
             }
         }
+        return FromSorted(runs);
+    }
+
+    /// <summary>
+    /// Baut den Baum in einem Durchgang (die Lücken kommen aufsteigend und durch Belegtes getrennt): Millionen Lücken einzeln
+    /// einzufügen dauerte bei stark zersplittertem freiem Platz zig Sekunden je Analyse. Andernfalls wie bisher einzeln.
+    /// </summary>
+    internal static FreeSpace FromSorted(List<LcnRange> runs)
+    {
+        var fs = new FreeSpace();
+        for (int i = 1; i < runs.Count; i++)
+        {
+            if (runs[i].Lcn > runs[i - 1].End && runs[i].Length > 0) continue;
+            foreach (var r in runs) fs.Release(r.Lcn, r.Length);
+            return fs;
+        }
+        // rechter Rand als Stapel: jeder Knoten hängt unter dem letzten mit höherer Priorität (Treap = kartesischer Baum)
+        var spine = new List<Node>();
+        foreach (var r in runs)
+        {
+            if (r.Length <= 0) continue;
+            var n = new Node(r.Lcn, r.Length, fs.NextPri());
+            Node? below = null;
+            while (spine.Count > 0 && spine[^1].Pri < n.Pri)
+            {
+                below = spine[^1];
+                spine.RemoveAt(spine.Count - 1);
+            }
+            n.L = below;
+            if (spine.Count > 0) spine[^1].R = n;
+            spine.Add(n);
+            fs.TotalFree += r.Length;
+            fs.GapCount++;
+        }
+        fs._root = spine.Count > 0 ? spine[0] : null;
+        if (fs._root != null) FixMax(fs._root);
         return fs;
+    }
+
+    private static void FixMax(Node n)
+    {
+        if (n.L != null) FixMax(n.L);
+        if (n.R != null) FixMax(n.R);
+        Up(n);
     }
 
     private int NextPri()
@@ -225,28 +268,11 @@ public sealed class FreeSpace
         return null;
     }
 
-    /// <summary>Höchste Position (am Ende einer Lücke), an der need Cluster frei sind, Start ≥ minLcn; -1 wenn keine.</summary>
-    public long LastFit(long need, long minLcn = 0)
-    {
-        if (need <= 0) return -1;
-        var t = _root;
-        Node? found = null;
-        while (t != null && t.Max >= need)
-        {
-            if (M(t.R) >= need) { t = t.R; continue; }
-            if (t.Len >= need) { found = t; break; }
-            t = t.L;
-        }
-        if (found == null) return -1;
-        long start = found.End - need;
-        return start >= minLcn ? start : -1;
-    }
-
     /// <summary>
     /// Höchste Position ≥ <paramref name="minLcn"/>, an der <paramref name="need"/> Cluster frei sind und die bis
     /// <paramref name="maxEnd"/> endet; -1 wenn keine. Eine Lücke, die über die Grenze reicht, zählt mit ihrem Teil davor.
     /// </summary>
-    public long LastFit(long need, long minLcn, long maxEnd)
+    public long LastFit(long need, long minLcn = 0, long maxEnd = long.MaxValue)
     {
         if (need <= 0 || maxEnd - need < minLcn) return -1;
         return RightmostFit(_root, need, minLcn, maxEnd);
@@ -304,8 +330,8 @@ public sealed class FreeSpace
         return n == null ? null : new LcnRange(n.Start, n.Len);
     }
 
-    /// <summary>Lücken in aufsteigender Reihenfolge (Momentaufnahme).</summary>
-    public List<LcnRange> ToList()
+    /// <summary>Lücken in aufsteigender Reihenfolge (Momentaufnahme, nur für Tests).</summary>
+    internal List<LcnRange> ToList()
     {
         var list = new List<LcnRange>(GapCount);
         var stack = new Stack<Node>();

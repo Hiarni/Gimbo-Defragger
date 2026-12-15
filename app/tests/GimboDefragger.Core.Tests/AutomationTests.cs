@@ -107,6 +107,25 @@ public class AutomationTests
     }
 
     [Fact]
+    public void Run_history_skips_unknown_entries_instead_of_dropping_all()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"gimbo-hist-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, "[{\"Time\":\"2026-11-02T10:00:00\",\"Drive\":\"D:\",\"Job\":\"Optimize\"}," +
+                                "{\"Time\":\"2026-11-01T10:00:00\",\"Drive\":\"E:\",\"Job\":\"KuenftigeLaufart\"}," +
+                                "{\"Time\":\"2026-10-31T10:00:00\",\"Drive\":\"F:\",\"Job\":\"Retrim\"}]");
+        RunHistory.OverridePath = file;
+        try
+        {
+            Assert.Equal(["D:", "F:"], RunHistory.Load().Select(e => e.Drive));
+        }
+        finally
+        {
+            RunHistory.OverridePath = null;
+            SafeFile.Delete(file);
+        }
+    }
+
+    [Fact]
     public void History_roundtrip()
     {
         var file = Path.Combine(Path.GetTempPath(), $"gimbo-hist-{Guid.NewGuid():N}.json");
@@ -126,7 +145,7 @@ public class AutomationTests
         finally
         {
             RunHistory.OverridePath = null;
-            File.Delete(file);
+            SafeFile.Delete(file);
         }
     }
 
@@ -163,8 +182,8 @@ public class AutomationTests
             RunHistory.KeepDays = null;
             RunHistory.OverridePath = null;
             FragHistory.OverridePath = null;
-            File.Delete(file);
-            File.Delete(frag);
+            SafeFile.Delete(file);
+            SafeFile.Delete(frag);
         }
     }
 }

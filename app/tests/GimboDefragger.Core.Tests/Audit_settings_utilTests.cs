@@ -321,13 +321,21 @@ public class Audit_settings_utilTests
     {
         string[] args = ["--files", "spiel.bin", "--exit"];
         var c = CommandLine.Parse(args);
-        var fwd = CommandLine.ForwardArgs(c, args);
-        Assert.Equal(["--files", Path.GetFullPath("spiel.bin"), "--exit"], fwd);
+        var fwd = CommandLine.ForwardArgs(c);
+        Assert.Equal([CommandLine.DriveOf(Path.GetFullPath("spiel.bin")[..2])!, "--files", Path.GetFullPath("spiel.bin"), "--exit"], fwd);
         // so geparst wie beim Empfänger: dieselben Pfade
         Assert.Equal(c.Paths, CommandLine.Parse(fwd).Paths);
 
         string[] opt = ["--optimize", "D:"];
-        Assert.Equal(opt, CommandLine.ForwardArgs(CommandLine.Parse(opt), opt));
+        Assert.Equal(opt, CommandLine.ForwardArgs(CommandLine.Parse(opt)));
+        Assert.Equal(["--maintain", "--all", "--exit"], CommandLine.ForwardArgs(CommandLine.Parse(["--pflegen", "--alle", "--beenden"])));
+        // interne Schalter aus einem untergeschobenen Auftrag gehen nicht weiter, unbekannte machen ihn ungültig
+        Assert.Equal(opt, CommandLine.ForwardArgs(CommandLine.Parse(["--optimize", "D:", "--screenshots", @"C:\x", "--tray"])));
+        Assert.NotNull(CommandLine.Parse(["--optimize", "D:", "--deinstallieren"]).Error);
+        // Laufwerke vor --files kommen mit an
+        var files = CommandLine.Parse(["D:", "--files", @"C:\x.bin"]);
+        Assert.Equal(files.Drives, CommandLine.Parse(CommandLine.ForwardArgs(files)).Drives);
+        Assert.Equal(files.Paths, CommandLine.Parse(CommandLine.ForwardArgs(files)).Paths);
     }
 
     [Fact]

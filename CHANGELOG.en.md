@@ -12,6 +12,55 @@
 
 </div>
 
+## 3.0.0
+
+- **Thoroughly reviewed:** the whole code was checked line by line in many rounds, over 100 bugs are fixed, and the tests grew from 215 to 250
+- **Safer with administrator rights:** tasks travel over a connection only elevated programs can reach; Gimbo never writes or deletes through links in its folders, and schedule, autostart and resume only start a Gimbo file in “Program Files”
+- **Portable version without schedule:** schedule, start with Windows and resume after a restart now need the setup, because other programs could swap the portable EXE. If you used the portable version that way, you see a notice after the update and should install the setup
+- **Large, old files stay at the back:** closing gaps, defragmenting and boot optimization no longer pull them forward, so the next optimization does not have to push them back again
+- **One measure for fragmentation:** automation, recommendation, history, forecast and reports now only count what can be fixed; excluded, locked and compressed files no longer trigger maintenance
+- **Command line with `--exit` for your own tasks:** no more questions; when in doubt the drive is left alone and Gimbo says so in a notification
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Stop all” and closing did not reliably stop waiting maintenance and later tasks |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Scheduled starts and tasks that arrived during a restart or update were lost |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A cancelled shutdown could leave Gimbo without icon or window |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Night maintenance worked from an analysis days old when the window had been left open |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If a drive's analysis failed, it was skipped silently or maintained from an old state |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A drive that could not be read was not reported when other drives ran |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “All drives” turned into a fixed list as soon as a USB stick was unchecked |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Gimbo did not notice when the schedule's Windows task was missing |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Resume after a restart could continue on another drive with the same letter or stay pending forever |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Closing gaps pulled large, old files from the end to the front, and the next optimization pushed them back |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Exclusions and fast folders without a drive letter or with a trailing “\” did not apply |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Patterns such as *.bak also matched folders and so excluded all their contents |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Optimizing split some files twice, and the follow-up pass counted them twice |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A deleted or changed file counted as locked for the rest of the run |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | On a write-protected drive the run waited again on every file |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Boot optimization mixed up the load order when a file was already in front |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A heavily scattered MFT could not be read completely |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Windows analysis of blocked drives was only understood in German and English |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A program without admin rights could make Gimbo overwrite or delete files elsewhere through links in its folders |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A program without admin rights could pose as the running Gimbo and accept tasks |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Without questions (command line with --exit) closing gaps started despite restore points |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Restore accepted broken or foreign history files, and the program then crashed |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Backup silently saved an old state when the current settings could not be saved |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Uninstalling left paused runs and update leftovers behind |
+| <picture><img src="https://img.shields.io/badge/Health-14B8A6?style=flat-square" alt="Health"></picture> | Temperature and wear were colored by different limits on the drive page than in the SMART window |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | The reports folder grew without end; Gimbo now clears old automatically saved drive reports |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Foreign HTML files in the reports folder showed up in the report list |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | “All fine” also appeared above the automation threshold |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Stopping an analysis during maintenance reported “All fine” |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Switches and fields in the settings had no name for screen readers |
+
+</details>
+
 ## 2.3.4
 
 - **Update and schedule without files in the temp folder:** the winget update and registering schedule, autostart and resume no longer use files that other programs without admin rights could change

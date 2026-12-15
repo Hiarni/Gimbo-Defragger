@@ -45,9 +45,10 @@ public static unsafe class DriveProbe
     {
         root = root.EndsWith('\\') ? root : root + "\\";
         string label = "", fs = "";
+        uint flags = 0;
         char* name = stackalloc char[261];
         char* fsName = stackalloc char[261];
-        if (Native.GetVolumeInformationW(root, name, 261, out _, out _, out _, fsName, 261))
+        if (Native.GetVolumeInformationW(root, name, 261, out _, out _, out flags, fsName, 261))
         {
             label = new string(name);
             fs = new string(fsName);
@@ -115,6 +116,8 @@ public static unsafe class DriveProbe
             Model = model,
             Trim = trim,
             Removable = removable || bus == "USB",
+            ReadOnly = (flags & 0x80000) != 0, // FILE_READ_ONLY_VOLUME
+            VolumeId = ShadowCopies.VolumeGuid(root) ?? "",
             IsSystem = sys.StartsWith(root, StringComparison.OrdinalIgnoreCase),
             DiskNumber = diskNo,
         };

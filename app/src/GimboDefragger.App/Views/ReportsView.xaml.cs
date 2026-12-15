@@ -16,21 +16,14 @@ public partial class ReportsView : UserControl
         // rutscht der nächste Bericht an dieselbe Stelle und würde sonst mit gelöscht)
         ReportList.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (e.ClickCount > 1 && InButton(e.OriginalSource as DependencyObject)) e.Handled = true;
+            if (e.ClickCount > 1 && Controls.TrayUi.InButton(e.OriginalSource as DependencyObject)) e.Handled = true;
         };
-    }
-
-    private static bool InButton(DependencyObject? d)
-    {
-        for (; d != null && d is not ListBoxItem; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
-            if (d is ButtonBase) return true;
-        return false;
     }
 
     /// <summary>Doppelklick auf einen Bericht öffnet ihn (nicht auf einem der Knöpfe der Zeile).</summary>
     private void OnReportDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (InButton(e.OriginalSource as DependencyObject)) return;
+        if (Controls.TrayUi.InButton(e.OriginalSource as DependencyObject)) return;
         if (e.OriginalSource is System.Windows.DependencyObject src && ItemsControl.ContainerFromElement(ReportList, src) is ListBoxItem { DataContext: ReportRow row }
             && DataContext is MainViewModel vm)
             vm.OpenReportCommand.Execute(row);

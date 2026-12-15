@@ -11,12 +11,25 @@ public class Audit_review2Tests
     [Fact]
     public void Pending_run_belongs_only_to_a_drive_of_the_same_size()
     {
-        var p = new PendingRun { Drive = "E:", Job = JobKind.Optimize, TotalBytes = 500_000_000_000 };
-        Assert.True(p.SameDisk(500_000_000_000));
+        static VolumeInfo Disk(long bytes, string id = "") => new() { Root = @"E:\", TotalBytes = bytes, VolumeId = id };
+        var p = new PendingRun { Drive = "E:", Job = JobKind.Optimize, TotalBytes = 500_000_000_000, VolumeId = @"\\?\Volume{a}\" };
+        Assert.True(p.SameDisk(Disk(500_000_000_000, @"\\?\Volume{A}\")));
         // anderer USB-Stick unter demselben Buchstaben
-        Assert.False(p.SameDisk(32_000_000_000));
-        // alter Eintrag ohne Größe: nur der Buchstabe zählt
-        Assert.True((p with { TotalBytes = 0 }).SameDisk(32_000_000_000));
+        Assert.False(p.SameDisk(Disk(32_000_000_000)));
+        // baugleiche zweite Platte: gleiche Größe, andere Kennung
+        Assert.False(p.SameDisk(Disk(500_000_000_000, @"\\?\Volume{b}\")));
+        // alter Eintrag ohne Größe und Kennung: nur der Buchstabe zählt
+        Assert.True((p with { TotalBytes = 0, VolumeId = "" }).SameDisk(Disk(32_000_000_000, @"\\?\Volume{b}\")));
+    }
+
+    [Fact]
+    public void Pending_run_expires_three_days_after_its_first_start_or_when_the_clock_went_back()
+    {
+        var now = new DateTime(2026, 12, 15, 12, 0, 0);
+        var p = new PendingRun { Drive = "E:", Started = now.AddDays(-2) };
+        Assert.False(p.Expired(now));
+        Assert.True(p.Expired(now.AddDays(1)));
+        Assert.True((p with { Started = now.AddDays(1) }).Expired(now));
     }
 
     /// <summary>Aufgeteilte MFT (drei Teile) mit freiem Platz direkt dahinter.</summary>

@@ -5,7 +5,7 @@
     xmlns:c="clr-namespace:GimboDefragger.App.Controls"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <!--
-        Gemeinsame Bausteine für Start, Statistik und Bibliothek: Kennzahlkarten, Chips, Kartenköpfe.
+        Gemeinsame Bausteine für Start, Statistik und Bibliothek: Kennzahlkarten, Kartenköpfe.
         Die Seiten binden dieses Wörterbuch in Page.Resources ein. Farben nur über Tones/ThemeColors
         oder WPF-UI-Ressourcen, damit helles und dunkles Design stimmen.
     -->
@@ -93,41 +93,6 @@
                             </Grid>
                         </Grid>
                     </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style TargetType="c:Chip">
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="8,2,9,3" />
-        <Setter Property="HorizontalAlignment" Value="Left" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="c:Chip">
-                    <Border
-                        Padding="{TemplateBinding Padding}"
-                        Background="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Tint}, ConverterParameter=0.16}"
-                        CornerRadius="10">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon
-                                x:Name="Icon"
-                                Margin="0,0,5,0"
-                                VerticalAlignment="Center"
-                                FontSize="13"
-                                Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=0.16}"
-                                Symbol="{TemplateBinding Symbol}" />
-                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=0.16}" />
-                        </StackPanel>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="Symbol" Value="Empty">
-                            <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

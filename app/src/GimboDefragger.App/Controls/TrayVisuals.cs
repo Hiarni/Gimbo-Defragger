@@ -74,28 +74,32 @@ internal static class TrayUi
         return g;
     }
 
-    /// <summary>Gestapelter Balken: komprimiert (grün), schon in Ordnung (grau), übersprungen (gelb), Fehler (rot).</summary>
-    public static Grid StackBar(RunCounts c, double height = 6)
+    /// <summary>
+    /// Gestapelter Balken: komprimiert (grün), schon in Ordnung (grau), übersprungen (gelb), Fehler (rot).
+    /// <paramref name="light"/> gesetzt: für das Benachrichtigungsbild, das ohne die Pinsel der App gezeichnet wird.
+    /// </summary>
+    public static Grid StackBar(RunCounts c, double height = 6, double gap = 2, double minWidth = 4, bool? light = null)
     {
         var g = new Grid { Height = height };
-        var parts = Segments(c).ToList();
+        var parts = Segments(c, light ?? Light).ToList();
         if (parts.Count == 0)
         {
             var empty = new Border { CornerRadius = new CornerRadius(height / 2) };
-            empty.SetResourceReference(Border.BackgroundProperty, "ControlStrongFillColorDisabledBrush");
+            if (light is { } l) empty.Background = new SolidColorBrush(l ? Color.FromArgb(0x30, 0, 0, 0) : Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+            else empty.SetResourceReference(Border.BackgroundProperty, "ControlStrongFillColorDisabledBrush");
             g.Children.Add(empty);
             return g;
         }
         for (var i = 0; i < parts.Count; i++)
         {
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(parts[i].Count, GridUnitType.Star), MinWidth = 4 });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(parts[i].Count, GridUnitType.Star), MinWidth = minWidth });
             var left = i == 0 ? height / 2 : 0;
             var right = i == parts.Count - 1 ? height / 2 : 0;
             var seg = new Border
             {
                 Background = parts[i].Brush,
                 CornerRadius = new CornerRadius(left, right, right, left),
-                Margin = new Thickness(0, 0, i == parts.Count - 1 ? 0 : 2, 0),
+                Margin = new Thickness(0, 0, i == parts.Count - 1 ? 0 : gap, 0),
             };
             Grid.SetColumn(seg, i);
             g.Children.Add(seg);
@@ -111,6 +115,14 @@ internal static class TrayUi
 
     /// <summary>Teile des gestapelten Balkens im aktuellen Design der App.</summary>
     public static IEnumerable<(int Count, SolidColorBrush Brush, string Label)> Segments(RunCounts c) => Segments(c, Light);
+
+    /// <summary>Liegt das Element in einem Knopf? (Klick auf Karte, Hinweis oder Berichtszeile soll dann nichts anderes auslösen)</summary>
+    public static bool InButton(DependencyObject? d)
+    {
+        for (; d != null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is System.Windows.Controls.Primitives.ButtonBase) return true;
+        return false;
+    }
 
     /// <summary>Teile des gestapelten Balkens für helles oder dunkles Design (Benachrichtigungsbild: nach Windows).</summary>
     public static IEnumerable<(int Count, SolidColorBrush Brush, string Label)> Segments(RunCounts c, bool light)
@@ -190,20 +202,7 @@ internal sealed class Ring : FrameworkElement
             dc.DrawEllipse(null, pen, c, r, r);
             return;
         }
-        var angle = v / 100 * 360;
-        Point At(double deg)
-        {
-            var rad = (deg - 90) * Math.PI / 180;
-            return new Point(c.X + r * Math.Cos(rad), c.Y + r * Math.Sin(rad));
-        }
-        var g = new StreamGeometry();
-        using (var ctx = g.Open())
-        {
-            ctx.BeginFigure(At(0), false, false);
-            ctx.ArcTo(At(angle), new Size(r, r), 0, angle > 180, SweepDirection.Clockwise, true, true);
-        }
-        g.Freeze();
-        dc.DrawGeometry(null, pen, g);
+        dc.DrawGeometry(null, pen, RingGauge.Arc(c, r, 0, v / 100 * 360));
     }
 }
 
@@ -227,7 +226,7 @@ internal static class TrayCard
         var chip = TrayUi.Chip(s.PhaseText, s.Phase switch
         {
             TrayPhase.Paused => ThemeColors.Warn,
-            TrayPhase.Running or TrayPhase.Starting => ThemeColors.Info,
+            TrayPhase.Running => ThemeColors.Info,
             _ => null,
         });
         Grid.SetColumn(chip, 2);
@@ -242,7 +241,7 @@ internal static class TrayCard
             sum.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var ringBox = new Grid { Width = 58, Height = 58 };
             ringBox.Children.Add(new Ring { Value = s.ListPercent, Width = 58, Height = 58, Thickness = 5 });
-            var pct = TrayUi.Text(Math.Floor(double.IsNaN(s.ListPercent) ? 0 : Math.Clamp(s.ListPercent, 0, 100)).ToString("0", L.Culture) + "\u00A0%", 14, weight: FontWeights.SemiBold);
+            var pct = TrayUi.Text(s.PercentText + "\u00A0%", 14, weight: FontWeights.SemiBold);
             pct.HorizontalAlignment = HorizontalAlignment.Center;
             ringBox.Children.Add(pct);
             sum.Children.Add(ringBox);
@@ -283,13 +282,6 @@ internal static class TrayCard
             root.Children.Add(idle);
         }
 
-        if (s.OtherWork.Length > 0)
-        {
-            var o = TrayUi.Text(s.OtherWork, 12, "TextFillColorSecondaryBrush");
-            o.Margin = new Thickness(0, 10, 0, 0);
-            root.Children.Add(o);
-        }
-
         if (s.Update.Length > 0)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
@@ -299,24 +291,6 @@ internal static class TrayCard
             u.MaxWidth = TrayUi.CardWidth - 60;
             row.Children.Add(u);
             root.Children.Add(row);
-        }
-
-        var c = s.Counts;
-        if (c.Compressed + c.Skipped + c.Errors > 0 || c.HasGain)
-        {
-            var chips = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-            void Add(string text, SolidColorBrush color)
-            {
-                var ch = TrayUi.Chip(text, color);
-                ch.Margin = new Thickness(0, 0, 6, 4);
-                chips.Children.Add(ch);
-            }
-            var n = (int x) => x.ToString("N0", L.Culture);
-            Add(n(c.Compressed) + " " + L.T("optimiert", "optimized"), ThemeColors.Ok);
-            if (c.HasGain) Add(c.Gain, ThemeColors.Info);
-            if (c.Errors > 0) Add(n(c.Errors) + " " + (c.Errors == 1 ? L.T("Fehler", "error") : L.T("Fehler", "errors")), ThemeColors.Err);
-            if (c.Skipped > 0) Add(n(c.Skipped) + " " + L.T("übersprungen", "skipped"), ThemeColors.Warn);
-            root.Children.Add(chips);
         }
 
         return TrayUi.Surface(root);

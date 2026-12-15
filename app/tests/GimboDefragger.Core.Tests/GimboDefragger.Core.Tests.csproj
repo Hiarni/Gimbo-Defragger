@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GimboDefragger.Core\GimboDefragger.Core.csproj" />
+    <!-- reine Logik aus der App (ohne WPF): Tray-Symbol, Platzierung, Benachrichtigungen -->
+    <Compile Include="..\..\src\GimboDefragger.App\Services\TrayLogic.cs" Link="TrayLogic.cs" />
   </ItemGroup>
 
 </Project>

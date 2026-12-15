@@ -12,7 +12,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 [Download](../../releases) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
-<sub>Windows 10/11 (64-bit) · setup, portable ZIP or winget · NTFS, FAT32, exFAT · English and German · light and dark</sub>
+<sub>Windows 10/11 (64-bit) · setup or portable ZIP · NTFS, FAT32, exFAT · English and German · light and dark</sub>
 
 </div>
 
@@ -24,8 +24,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 ## Quick start
 
 1. **Setup** (recommended): run `Gimbo-Defragger-Setup-….exe` from [Releases](../../releases). It installs to “Program Files”, adds a Start menu entry and can be removed again under “Apps” (this also removes the schedule, autostart and Explorer menu; settings are kept).
-   **Portable**: unzip the ZIP and run `Gimbo Defragger.exe`, no installation. Both ask for administrator rights, which every defragmenter needs.
-   Or with winget: `winget install Hiarni.GimboDefragger` (installs the setup). The package is being submitted to Microsoft and becomes available once approved.
+   **Portable**: unzip the ZIP and run `Gimbo Defragger.exe`, no installation. Both ask for administrator rights, which every defragmenter needs. Schedule, start with Windows and resuming after a restart are only available with the setup (the portable EXE sits in a folder where other programs could replace it).
 2. Pick a drive on the left and press **Analyse**: the map shows its state. Drives are only read when you ask (spares sleeping disks); until then the list shows the last known state. Optionally Gimbo analyses all drives at startup (Settings).
 3. **Optimize** (hard disk) or **Run TRIM** (SSD). Several at once: tick them and press **Maintain**. More actions under **More …**.
 4. Under **Schedule**, let Gimbo take care of maintenance by itself and optionally turn off Windows' own drive optimizer.
@@ -60,7 +59,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **Check first, then move.** Before every step Gimbo reads the real location of the file and whether the target is really free. If another program changed something, it re-plans instead of carrying on blindly.
 - **System files stay where they are.** Page file, hibernation file, NTFS metadata, shadow copies and locked files are never touched. The MFT is only joined when you explicitly ask for it.
 - **Restore points stay.** If a drive has restore points, Gimbo only joins fragmented files there and rearranges nothing: every move fills their storage, and Windows then deletes old points. Before the run Gimbo shows about how much they will grow, afterwards how much they actually grew.
-- **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation or when its free space is heavily scattered (the history then names the reason), data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with critical SMART values, and to drives with warnings only if you allow it under Schedule.
+- **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation (only what can be fixed counts: excluded, locked and compressed files do not) or when its free space is heavily scattered (the history then names the reason), data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with critical SMART values, and to drives with warnings only if you allow it under Schedule.
 - **Light in the background.** While Gimbo waits in the tray it ticks only rarely and hands its memory back to Windows.
 
 ## Map colours
@@ -126,7 +125,7 @@ For scripts and shortcuts. The examples use the short `gimbo-defragger`: after i
 | `gimbo-defragger --files "D:\Games\Game"` | Defragments the files of a folder |
 | `gimbo-defragger --analyze --all` | Reads all drives and prints their fragmentation |
 
-`--exit` closes Gimbo when the work is done, `/?` lists all commands. If Gimbo is already running, the open window takes over the job.
+`--exit` closes Gimbo when the work is done, without questions (meant for your own Task Scheduler jobs): where Gimbo would otherwise ask, for example about restore points or bad health values, it leaves the drive out and says so in a notification. `/?` lists all commands. If Gimbo is already running, the open window takes over the job.
 
 ## Why HDDs are treated differently
 

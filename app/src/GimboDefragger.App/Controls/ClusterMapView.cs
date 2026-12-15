@@ -154,9 +154,6 @@ public sealed class ClusterMapView : FrameworkElement
     /// <summary>Liefert den Tooltip-Inhalt für ein Kästchen.</summary>
     public Func<ClusterMap, int, object?>? Describe { get; set; }
 
-    /// <summary>Anzahl Kästchen, die gerade Platz haben.</summary>
-    public int Capacity => _cols * _rows;
-
     public void SetMap(ClusterMap? map)
     {
         _map = map;

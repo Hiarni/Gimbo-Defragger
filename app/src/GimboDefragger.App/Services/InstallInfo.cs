@@ -1,17 +1,18 @@
 using System.IO;
 using GimboDefragger.Core.Automation;
+using GimboDefragger.Core.Settings;
 using Microsoft.Win32;
 
 namespace GimboDefragger.App.Services;
 
 /// <summary>
-/// Installierte Fassung (Setup, auch über winget): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen.
+/// Installierte Fassung (Setup): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen.
 /// Die portable Fassung (ZIP) hat keinen solchen Eintrag.
 /// </summary>
 public static class InstallInfo
 {
     /// <summary>AppId des Setups (installer\GimboDefragger.iss); Inno Setup hängt „_is1“ an.</summary>
-    public const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F8941C1-033D-4F16-AFE7-988FF9C15F78}_is1";
+    public const string UninstallKey = Core.Automation.WindowsTasks.UninstallKey;
 
     /// <summary>Läuft diese EXE aus dem Ordner, den das Setup eingetragen hat?</summary>
     public static bool IsInstalled(string exePath)
@@ -30,8 +31,8 @@ public static class InstallInfo
     }
 
     /// <summary>
-    /// Nach einem Update aus dem Programm heraus (tauscht nur die EXE) die Version unter „Apps“ nachziehen, damit Windows und
-    /// winget den richtigen Stand sehen. Gimbo läuft mit Administratorrechten und darf den Eintrag schreiben.
+    /// Nach einem Update aus dem Programm heraus (tauscht nur die EXE) die Version unter „Apps“ nachziehen, damit Windows den
+    /// richtigen Stand sieht. Gimbo läuft mit Administratorrechten und darf den Eintrag schreiben.
     /// </summary>
     public static void RefreshVersion(string exePath, string version)
     {
@@ -60,17 +61,29 @@ public static class InstallInfo
         {
             bool asked;
             using (var first = new SingleInstance(TimeSpan.Zero))
-                asked = !first.IsFirst && first.SendCommand([App.QuitArg]);
+                asked = !first.IsFirst && SingleInstance.SendCommand([App.QuitArg]);
             // warten, bis das laufende Gimbo seine Läufe angehalten und sich beendet hat (gibt dann die Sperre frei)
             if (asked)
             {
-                using var again = new SingleInstance(TimeSpan.FromSeconds(30));
+                // Beenden kann bis etwa 35 s dauern (Läufe anhalten 10 s, Aufgabenplanung 20 s, Pipe 5 s)
+                using var again = new SingleInstance(TimeSpan.FromSeconds(60));
             }
         }
         catch
         {
             // weiter aufräumen
         }
+        try
+        {
+            // angehaltene Läufe nicht nach einer Neuinstallation ungefragt fortsetzen (Einstellungen und Verlauf bleiben)
+            var s = AppSettings.Load();
+            if (!s.LoadFailed && s.Pending.Count > 0)
+            {
+                s.Pending.Clear();
+                s.Save();
+            }
+        }
+        catch { }
         try { WindowsTasks.RemoveAll(); } catch { }
         try { ExplorerMenu.Set(false, ""); } catch { }
         try

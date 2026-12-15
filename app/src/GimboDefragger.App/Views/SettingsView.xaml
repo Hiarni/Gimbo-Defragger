@@ -280,7 +280,7 @@
 
                         <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Daten', 'Data'}" />
                         <c:SettingGroup>
-                            <c:SettingCard Description="{l:T 'Gilt für Verlauf und Fragmentierungs-Diagramm. 0 = nie löschen.', 'Applies to the history and the fragmentation chart. 0 = never delete.'}" Header="{l:T 'Verlauf automatisch löschen nach', 'Delete history automatically after'}" Icon="Delete24">
+                            <c:SettingCard Description="{l:T 'Gilt für Verlauf, Fragmentierungs-Diagramm und, wenn Berichte automatisch gespeichert werden, für die so gespeicherten Laufwerksberichte (von Hand gespeicherte bleiben). 0 = nie löschen.', 'Applies to the history, the fragmentation chart and, if reports are saved automatically, to the drive reports saved that way (reports saved by hand stay). 0 = never delete.'}" Header="{l:T 'Verlauf automatisch löschen nach', 'Delete history automatically after'}" Icon="Delete24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Style="{StaticResource Num}" Text="{Binding Settings.HistoryKeepDays, UpdateSourceTrigger=LostFocus}" />
                                     <TextBlock MinWidth="36" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tagen', 'days'}" />

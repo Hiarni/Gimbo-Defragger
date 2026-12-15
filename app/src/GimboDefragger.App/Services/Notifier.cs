@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using GimboDefragger.App.Controls;
+using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 using Microsoft.Toolkit.Uwp.Notifications;
 
@@ -216,13 +217,12 @@ public sealed class Notifier : IDisposable
         return b.GetXml();
     }
 
-    /// <summary>%LOCALAPPDATA%\GimboKonverter\toast: Bilder der Benachrichtigungen. Alte Bilder werden beim Anlegen neuer gelöscht
+    /// <summary>%LOCALAPPDATA%\GimboDefragger\toast: Bilder der Benachrichtigungen. Alte Bilder werden beim Anlegen neuer gelöscht
     /// (nach drei Tagen, so lange bleiben Benachrichtigungen höchstens im Infocenter).</summary>
     public static string ImageFolder()
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboDefragger", "toast");
-        Directory.CreateDirectory(dir);
-        return dir;
+        var root = AppSettings.RealDir(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboDefragger"));
+        return AppSettings.RealDir(Path.Combine(root, "toast"));
     }
 
     /// <summary>Das Infobereich-Symbol als Datei (Windows braucht für Benachrichtigungen einen Pfad).</summary>
@@ -233,8 +233,9 @@ public sealed class Notifier : IDisposable
         if (File.Exists(file)) return file;
         try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { }
         var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/tray-256.png"));
+        File.Delete(file + ".tmp"); // eine vorab gelegte Verknüpfung nur entfernen, nie durch sie schreiben
         using (var s = info!.Stream)
-        using (var fs = File.Create(file + ".tmp"))
+        using (var fs = new FileStream(file + ".tmp", FileMode.CreateNew))
             s.CopyTo(fs);
         File.Move(file + ".tmp", file, true);
         return file;
@@ -247,11 +248,11 @@ public sealed class Notifier : IDisposable
         return file;
     }
 
-    public static string SummaryImage(string folder, RunCounts c, bool? light = null)
+    public static string SummaryImage(string folder, RunCounts c)
     {
         Cleanup(folder);
         var file = Path.Combine(folder, $"lauf-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png");
-        ToastImages.SavePng(ToastImages.Summary(c, light ?? TrayNative.SystemUsesLightTheme()), ToastImages.SummaryWidth, ToastImages.SummaryHeight, file);
+        ToastImages.SavePng(ToastImages.Summary(c, TrayNative.SystemUsesLightTheme()), ToastImages.SummaryWidth, ToastImages.SummaryHeight, file);
         return file;
     }
 

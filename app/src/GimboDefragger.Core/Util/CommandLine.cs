@@ -54,7 +54,7 @@ public static class CommandLine
     private static readonly Dictionary<string, int> Internal = new(StringComparer.OrdinalIgnoreCase)
     {
         ["--demo"] = 0, ["--auto"] = 0, ["--tray"] = 0, ["--restart"] = 0, ["--resume"] = 0, ["--real"] = 0, ["--map-styles"] = 0,
-        ["--ohne-analyse"] = 0, ["--screenshots"] = 1, ["--lang"] = 1, ["--nach-winget-update"] = 1,
+        ["--ohne-analyse"] = 0, ["--screenshots"] = 1, ["--lang"] = 1,
     };
 
     public static bool IsHelp(string a) => a is "-h" or "-?" or "/?" or "/h" || a.Equals("--help", StringComparison.OrdinalIgnoreCase) || a.Equals("--hilfe", StringComparison.OrdinalIgnoreCase);
@@ -131,13 +131,19 @@ public static class CommandLine
         return new CliCommand { Action = action, Job = job, Drives = drives, Paths = paths, AllDrives = all, Exit = exit, Error = error };
     }
 
-    /// <summary>Argumente für die Übergabe an ein schon laufendes Gimbo. Bei --files die aufgelösten, absoluten Pfade statt der rohen
-    /// Angaben, denn der Empfänger würde relative Pfade gegen seinen eigenen aktuellen Ordner auflösen.</summary>
-    public static string[] ForwardArgs(CliCommand cmd, IReadOnlyList<string> args)
+    /// <summary>
+    /// Argumente für die Übergabe an ein schon laufendes oder neu gestartetes Gimbo, aus dem geprüften Auftrag neu gebildet: nur
+    /// Auftrag, Laufwerke, Pfade und --exit, nie interne Schalter (--deinstallieren, --screenshots …) aus den rohen Angaben.
+    /// Pfade aufgelöst und absolut, denn der Empfänger würde relative gegen seinen eigenen aktuellen Ordner auflösen.
+    /// </summary>
+    public static string[] ForwardArgs(CliCommand cmd)
     {
-        if (cmd.Action != CliAction.Run || cmd.Job != JobKind.Files) return args.ToArray();
-        var list = new List<string> { "--files" };
-        list.AddRange(cmd.Paths);
+        // erster Eintrag je Auftrag ist der englische Name
+        var list = new List<string> { Verbs.First(kv => kv.Value == (cmd.Action, cmd.Job)).Key };
+        // bei --files die Laufwerke davor (dahinter wären sie Pfade „D:\“); sie enthalten auch die der Pfade, das schadet nicht
+        if (cmd.Job == JobKind.Files) { list.InsertRange(0, cmd.Drives); list.AddRange(cmd.Paths); }
+        else list.AddRange(cmd.Drives);
+        if (cmd.AllDrives) list.Add("--all");
         if (cmd.Exit) list.Add("--exit");
         return list.ToArray();
     }

@@ -43,6 +43,12 @@ public sealed record VolumeInfo
 
     public bool Removable { get; init; }
 
+    /// <summary>Schreibgeschützt eingebunden (Schalter an der SD-Karte, VHD, Richtlinie): nichts lässt sich verschieben.</summary>
+    public bool ReadOnly { get; init; }
+
+    /// <summary>Eindeutige Kennung (\\?\Volume{…}\, leer wenn unbekannt): unterscheidet gleich große Laufwerke unter demselben Buchstaben.</summary>
+    public string VolumeId { get; init; } = "";
+
     public long MftStartLcn { get; init; } = -1;
 
     public long MftZoneStart { get; init; } = -1;

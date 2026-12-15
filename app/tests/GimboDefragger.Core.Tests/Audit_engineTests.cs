@@ -90,6 +90,15 @@ public class Audit_engineTests
     [InlineData(@"D:\", @"E:\a.bin", false)]
     [InlineData("\"D:\\VMs\\\"", @"D:\VMs\a", true)]
     [InlineData(@"\", @"D:\a.bin", false)]
+    [InlineData(@"C:\Users\*\AppData\Local\Temp", @"C:\Users\bob\AppData\Local\Temp\x.tmp", true)]
+    [InlineData(@"D:\Games\*\", @"D:\Games\Foo\a.pak", true)]
+    [InlineData(@"Steam\steamapps", @"E:\Programme\Steam\steamapps\common\x.pak", true)]
+    [InlineData(@"Steam\steamapps", @"E:\Steam\steamappsX\a", false)]
+    [InlineData(@"\Temp", @"C:\Temp\a", true)]
+    [InlineData(@"\Temp", @"C:\x\Temp\a", false)]
+    [InlineData("*.bak", @"D:\Projekt.bak\f.txt", false)]
+    [InlineData("*.bak", @"D:\Projekt\f.bak", true)]
+    [InlineData("?", @"C:\a\b.txt", false)]
     [InlineData(@"D:\VMs\*", @"D:\VMs\win.vhdx", true)]
     public void Folder_patterns_with_trailing_backslash_match_below(string pattern, string path, bool match)
     {
@@ -126,6 +135,17 @@ public class Audit_engineTests
         model.AddDirectoryName((long)b.Id, (long)a.Id, "B");
         model.AddDirectoryName((long)ab.Id, VolumeModel.RootIndex, "AB");
         return (model, model.Files);
+    }
+
+    [Fact]
+    public void Fast_folders_and_exclusions_without_drive_letter_work_on_every_drive()
+    {
+        var (model, files) = Tree();
+        Classifier.Apply(model, new AppSettings { FastFolders = [@"*\B"], Exclusions = [@"A\B"] });
+        var f3 = files.First(f => f.Name == "f3.bin");
+        Assert.True((f3.Flags & FileFlags.Fast) != 0);
+        Assert.True((f3.Flags & FileFlags.Excluded) != 0);
+        Assert.All(files.Where(f => f.Name is "f1.bin" or "f4.bin"), f => Assert.True((f.Flags & (FileFlags.Fast | FileFlags.Excluded)) == 0, f.Name));
     }
 
     /// <summary>Der bisherige Abgleich ohne Zwischenspeicher, als Maßstab.</summary>
@@ -509,7 +529,20 @@ public class Audit_engineTests
         p.Values.Clear();
         Retrim.ReportLines("Defragmentierung: 10% … 12% abgeschlossen\rDefragmentierung: 3% abgeschlossen", p);
         Assert.Equal(new[] { 0.12, 0.03 }, p.Values);
+        p.Values.Clear();
+        Retrim.ReportLines("Birleştirme: %43 tamamlandı", p); // türkisch: Zeichen vor der Zahl
+        Assert.Equal(new[] { 0.43 }, p.Values);
     }
+
+    [Theory]
+    [InlineData("\tFragmentierter Speicherplatz insgesamt = 7%\n\tMFT-Nutzung = 100%", 0.07)]
+    [InlineData("\tTotal fragmented space      = 2%\n\tMFT usage = 100%", 0.02)]
+    [InlineData("\tMFT usage = 100%\n\tSpazio frammentato totale = 12%", 0.12)]
+    [InlineData("\tToplam parçalanmış alan = %43", 0.43)]
+    [InlineData("\tEspace fragmenté total = 5\u00a0%", 0.05)]
+    [InlineData("\tFree space = 49%\n\tunbekannte Sprache = 3%", null)]
+    public void Windows_analysis_is_read_in_several_languages(string output, double? expected) =>
+        Assert.Equal(expected, Retrim.FragmentedShare(output));
 
     [Fact]
     public async Task Pause_before_the_run_then_stop_moves_nothing()
@@ -582,5 +615,156 @@ public class Audit_engineTests
             Assert.Equal(total, covered);
             return a;
         }
+    }
+
+    // ---------------- Prüfung 15 ----------------
+
+    private static AppSettings ColdToEnd() => new() { LargeFileMb = 1, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+
+    [Fact]
+    public void Closing_gaps_alone_leaves_large_cold_files_at_the_end()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("x.dat", 100), [new Extent(0, 0, 100)]);
+        // Lücke 100..600, in die der Film passen würde
+        vol.AddFile(ids.Item("neu.bin", 300), [new Extent(0, 600, 300)]);
+        var film = ids.Item("film.mkv", 400, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 9000, 400)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 9000, $"liegt bei {vol.TruthOf(film.Id)[0].Lcn}"); // nie nach vorn, das nächste Optimieren schöbe ihn sonst zurück
+    }
+
+    [Fact]
+    public void Defragment_joins_a_large_cold_file_at_the_end()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("a.dat", 300), [new Extent(0, 300, 300)]);
+        var film = ids.Item("film.mkv", 400, modified: new DateTime(2000, 1, 1));
+        // zwei gleich große Stücke, hinter dem ersten steht eine Datei: am Ort zusammenfügen geht nicht
+        vol.AddFile(film, [new Extent(0, 1000, 200), new Extent(200, 3000, 200)]);
+        vol.AddFile(ids.Item("b.dat", 50), [new Extent(0, 1200, 50)]);
+        vol.AddFile(ids.Item("c.dat", 300), [new Extent(0, 5000, 300)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        var after = vol.TruthOf(film.Id);
+        Assert.Equal(1, Extents.CountFragments(after));
+        Assert.True(after[0].Lcn >= 9000, $"liegt bei {after[0].Lcn}");
+    }
+
+    [Fact]
+    public void Boot_optimize_keeps_the_load_order_when_a_file_is_already_in_front()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        // frei 0..50, A liegt schon so weit vorn wie möglich (keine Lücke davor passt), B und C weiter hinten
+        var a = ids.Item("a.pf", 100);
+        vol.AddFile(a, [new Extent(0, 50, 100)]);
+        vol.AddFile(ids.Item("fill.dat", 850), [new Extent(0, 150, 850)]);
+        var b = ids.Item("b.pf", 30);
+        vol.AddFile(b, [new Extent(0, 5000, 30)]);
+        var c = ids.Item("c.pf", 30);
+        vol.AddFile(c, [new Extent(0, 6000, 30)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        var boot = new[] { a, b, c }.Select(x => model.Files.First(f => f.Id == x.Id)).ToList();
+        foreach (var f in boot) f.Flags |= FileFlags.Boot;
+        model.BuildMap(2000); // die Kennung ändert die Kategorie in der Karte
+        engine.BootOrder = boot.Select(f => model.PathOf(f)).ToList();
+        engine.Run(JobKind.BootOptimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        long la = vol.TruthOf(a.Id)[0].Lcn, lb = vol.TruthOf(b.Id)[0].Lcn, lc = vol.TruthOf(c.Id)[0].Lcn;
+        Assert.True(la < lb && lb < lc, $"A {la}, B {lb}, C {lc}");
+        Assert.True(lc < 5000, $"C {lc}"); // trotzdem nach vorn
+    }
+
+    [Fact]
+    public void Closing_gaps_alone_still_pulls_ordinary_files_from_the_back()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("x.dat", 2000), [new Extent(0, 100, 2000)]);
+        // viele große alte Dateien: der Bereich für sie finge bei etwa 6950 an
+        var film = ids.Item("film.mkv", 3000, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 2200, 3000)]);
+        var late = ids.Item("spaet.dat", 100);
+        vol.AddFile(late, [new Extent(0, 7000, 100)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.True(vol.TruthOf(late.Id)[0].Lcn < 7000, $"liegt bei {vol.TruthOf(late.Id)[0].Lcn}");
+        Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 2200); // nie nach vorn, höchstens nach hinten ausgewichen
+    }
+
+    [Fact]
+    public void Defragment_keeps_large_old_boot_files_in_front()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("a.dat", 300), [new Extent(0, 300, 300)]);
+        var pf = ids.Item("gross.pf", 400, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(pf, [new Extent(0, 1000, 200), new Extent(200, 3000, 200)]);
+        vol.AddFile(ids.Item("b.dat", 50), [new Extent(0, 1200, 50)]);
+        vol.FinishSetup();
+        var s = ColdToEnd();
+        s.HddBootFilesFront = true;
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        model.Files.First(f => f.Id == pf.Id).Flags |= FileFlags.Boot;
+        model.BuildMap(2000);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        var after = vol.TruthOf(pf.Id);
+        Assert.Equal(1, Extents.CountFragments(after));
+        Assert.True(after[0].Lcn < 5000, $"liegt bei {after[0].Lcn}");
+    }
+
+    [Fact]
+    public void Boot_optimize_still_moves_later_files_forward_after_a_large_one_far_back()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        // frei 0..100; davor passt die große Startdatei nirgends hin, hinter ihr ist viel frei
+        vol.AddFile(ids.Item("fill1.dat", 4900), [new Extent(0, 100, 4900)]);
+        var b = ids.Item("b.pf", 50);
+        vol.AddFile(b, [new Extent(0, 5000, 50)]);
+        vol.AddFile(ids.Item("fill2.dat", 2950), [new Extent(0, 5050, 2950)]);
+        var a = ids.Item("a.pf", 300);
+        vol.AddFile(a, [new Extent(0, 8000, 300)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        var boot = new[] { a, b }.Select(x => model.Files.First(f => f.Id == x.Id)).ToList();
+        foreach (var f in boot) f.Flags |= FileFlags.Boot;
+        model.BuildMap(2000);
+        engine.BootOrder = boot.Select(f => model.PathOf(f)).ToList();
+        engine.Run(JobKind.BootOptimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(8000, vol.TruthOf(a.Id)[0].Lcn);
+        Assert.True(vol.TruthOf(b.Id)[0].Lcn < 100, $"B {vol.TruthOf(b.Id)[0].Lcn}");
+    }
+
+    [Fact]
+    public void Closing_gaps_alone_moves_old_large_files_in_front_out_of_the_way()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        // frei 0..10, davor passt nichts; dahinter eine große alte Datei und eine gewöhnliche
+        var film = ids.Item("film.mkv", 300, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 10, 300)]);
+        var n = ids.Item("n.dat", 2000);
+        vol.AddFile(n, [new Extent(0, 310, 2000)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // weicht nach hinten aus statt als Wand die Lücke offen zu halten
+        Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 9000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
+        Assert.Equal(0, vol.TruthOf(n.Id)[0].Lcn);
     }
 }

@@ -301,7 +301,7 @@ public static unsafe class SmartReader
         decimal read = U128(log, 32) * 512000m, written = U128(log, 48) * 512000m;
         hours = (long)Math.Min(U128(log, 128), long.MaxValue);
         decimal cycles = U128(log, 112), unsafeShut = U128(log, 144), media = U128(log, 160), errLog = U128(log, 176);
-        int warnTime = BitConverter.ToInt32(log, 192), critTime = BitConverter.ToInt32(log, 196);
+        var (_, warnTime, critTime) = NvmeCounters(log);
 
         // Bits einzeln: Bit 1 (Temperatur über/unter der Grenze) ist vorübergehend und kein Defekt, die übrigen sind ernst.
         // Bit 1 allein hebt den Zustand hier nicht an: HealthProbe bewertet es wie Hitze (nur Hinweis, kein Defekt)

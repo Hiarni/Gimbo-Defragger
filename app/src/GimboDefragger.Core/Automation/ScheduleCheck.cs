@@ -57,7 +57,8 @@ public static class ScheduleCheck
     public static bool IdleDue(AppSettings s, DateTime now)
     {
         var last = s.LastAutoRun;
-        if (last == default || last > now) return true;
+        // nur eine deutlich zurückgestellte Uhr gilt als fällig: nicht die Stunde der Winterzeit-Umstellung oder eine Korrektur aus dem Netz
+        if (last == default || last > now + TimeSpan.FromHours(2)) return true;
         return s.IdleFrequency switch
         {
             IdleFrequency.Weekly => now.Date >= last.Date.AddDays(7),
@@ -138,9 +139,25 @@ public static class ScheduleCheck
             return error == null;
         }
         var xml = ReadTask();
-        if (xml != null && Matches(xml, s, exePath)) return false;
+        // gegen die EXE prüfen, mit der SetSchedule eintragen würde (portable: die der installierten Version; keine: neu eintragen lassen, SetSchedule entfernt sie)
+        if (xml != null && WindowsTasks.SafeExe(exePath, xml) is { } exe && Matches(xml, s, exe)) return false;
         error = WindowsTasks.SetSchedule(s, exePath);
         return error == null;
+    }
+
+    /// <summary>Programmpfad der Aufgabe (ohne Anführungszeichen), null bei unlesbarem XML.</summary>
+    public static string? CommandOf(string taskXml)
+    {
+        try
+        {
+            var doc = XDocument.Parse(taskXml);
+            XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
+            return doc.Descendants(ns + "Command").FirstOrDefault()?.Value.Trim().Trim('"') ?? "";
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>Passt die von Windows gelesene Aufgabe (XML) zu den Einstellungen? Häufigkeit, Uhrzeit, Tage und Programmpfad.</summary>
@@ -173,8 +190,7 @@ public static class ScheduleCheck
                     if (!want.SequenceEqual(have)) return false;
                     break;
             }
-            string cmd = doc.Descendants(ns + "Command").FirstOrDefault()?.Value.Trim('"') ?? "";
-            return string.Equals(cmd, exePath, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(CommandOf(taskXml), exePath, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {

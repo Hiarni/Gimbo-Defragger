@@ -12,7 +12,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 [Download](../../releases) · [Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Änderungen](CHANGELOG.md)
 
-<sub>Windows 10/11 (64 Bit) · Setup, portable ZIP oder winget · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel</sub>
+<sub>Windows 10/11 (64 Bit) · Setup oder portable ZIP · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel</sub>
 
 </div>
 
@@ -25,8 +25,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 ## Schnellstart
 
 1. **Setup** (empfohlen): `Gimbo-Defragger-Setup-….exe` aus [Releases](../../releases) ausführen. Es installiert unter „Programme“, legt einen Startmenü-Eintrag an und lässt sich unter „Apps“ wieder entfernen (dabei verschwinden auch Zeitplan, Autostart und Explorer-Menü; Einstellungen bleiben).
-   **Portabel**: die ZIP entpacken und `Gimbo Defragger.exe` starten, ohne Installation. Beide fragen nach Administratorrechten, die braucht jedes Defragmentierprogramm.
-   Oder mit winget: `winget install Hiarni.GimboDefragger` (installiert das Setup). Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
+   **Portabel**: die ZIP entpacken und `Gimbo Defragger.exe` starten, ohne Installation. Beide fragen nach Administratorrechten, die braucht jedes Defragmentierprogramm. Zeitplan, Start mit Windows und Fortsetzen nach einem Neustart gibt es nur mit dem Setup (die portable EXE liegt in einem Ordner, in dem andere Programme sie austauschen könnten).
 2. Links ein Laufwerk wählen und **Analysieren**: Die Karte zeigt seinen Zustand. Gelesen wird erst auf Knopfdruck (schont schlafende Platten); bis dahin zeigt die Liste den letzten bekannten Stand. Auf Wunsch analysiert Gimbo beim Start alle Laufwerke (Einstellungen).
 3. **Optimieren** (Festplatte) oder **TRIM ausführen** (SSD). Mehrere auf einmal: ankreuzen und **Pflegen**. Weitere Aktionen unter **Mehr …**.
 4. Unter **Zeitplan** einstellen, dass Gimbo die Pflege künftig selbst erledigt, und auf Wunsch die Windows-eigene Laufwerksoptimierung abschalten.
@@ -61,7 +60,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Erst prüfen, dann bewegen.** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel wirklich frei ist. Hat ein anderes Programm etwas geändert, wird umgeplant statt blind weitergemacht.
 - **Systemdateien bleiben, wo sie sind.** Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien werden nicht angefasst. Die MFT wird nur auf ausdrücklichen Wunsch zusammengefügt.
 - **Wiederherstellungspunkte bleiben.** Hat ein Laufwerk Wiederherstellungspunkte, fügt Gimbo dort nur zersplitterte Dateien zusammen und sortiert nichts um: Jedes Verschieben füllt den Speicher dafür, und Windows löscht dann alte Punkte. Vor dem Lauf zeigt Gimbo, um wie viel sie etwa wachsen, danach, um wie viel sie tatsächlich gewachsen sind.
-- **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung oder bei stark zersplittertem freiem Platz (der Verlauf nennt dann den Grund), Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit kritischen SMART-Werten fasst die Automatik nie schreibend an, auffällige nur, wenn du es unter Zeitplan erlaubst.
+- **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung (gezählt wird nur, was sich beheben lässt: ausgeschlossene, gesperrte und komprimierte Dateien nicht) oder bei stark zersplittertem freiem Platz (der Verlauf nennt dann den Grund), Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit kritischen SMART-Werten fasst die Automatik nie schreibend an, auffällige nur, wenn du es unter Zeitplan erlaubst.
 - **Sparsam im Hintergrund.** Wartet Gimbo im Infobereich, tickt es nur noch selten und gibt seinen Arbeitsspeicher an Windows zurück.
 
 ## Die Farben der Karte
@@ -127,7 +126,7 @@ Für Skripte und Verknüpfungen. In den Beispielen steht kurz `gimbo-defragger`:
 | `gimbo-defragger --files "D:\Spiele\Spiel"` | Fügt die Dateien eines Ordners zusammen |
 | `gimbo-defragger --analyze --all` | Liest alle Laufwerke ein und gibt die Fragmentierung aus |
 
-`--exit` beendet Gimbo nach getaner Arbeit, `/?` zeigt alle Befehle. Läuft Gimbo schon, übernimmt das offene Fenster den Auftrag.
+`--exit` beendet Gimbo nach getaner Arbeit, ohne Rückfragen (gedacht für eigene Aufgaben in der Aufgabenplanung): Wo Gimbo sonst fragen würde, etwa wegen Wiederherstellungspunkten oder auffälliger Gesundheitswerte, lässt es das Laufwerk aus und meldet das per Benachrichtigung. `/?` zeigt alle Befehle. Läuft Gimbo schon, übernimmt das offene Fenster den Auftrag.
 
 ## Warum HDDs anders behandelt werden
 

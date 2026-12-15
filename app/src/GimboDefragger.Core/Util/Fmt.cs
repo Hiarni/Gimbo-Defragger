@@ -6,8 +6,6 @@ public static class Fmt
 
     public static System.Globalization.CultureInfo De => L.Culture;
 
-    public static string Size(double bytes) => double.IsNaN(bytes) || bytes <= 0 ? "-" : Bytes((long)bytes);
-
     public static string Time(double seconds)
     {
         if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) return "--:--:--";

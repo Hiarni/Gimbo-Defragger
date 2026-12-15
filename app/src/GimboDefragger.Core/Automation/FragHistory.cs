@@ -5,7 +5,8 @@ using GimboDefragger.Core.Util;
 namespace GimboDefragger.Core.Automation;
 
 /// <summary>Fragmentierung eines Laufwerks zu einem Zeitpunkt; <see cref="AfterRun"/>: Wert direkt nach einer Optimierung.</summary>
-public sealed record FragPoint(DateTime Time, double Fragmentation, bool AfterRun = false);
+/// <param name="Actionable">Behebbarer Anteil für den Vergleich mit der Grenze; null bei älteren Punkten (dann der Gesamtwert).</param>
+public sealed record FragPoint(DateTime Time, double Fragmentation, bool AfterRun = false, double? Actionable = null);
 
 /// <summary>Wie schnell ein Laufwerk wieder zersplittert und wann sich Optimieren lohnt.</summary>
 public sealed record FragForecast(double PerWeek, double? DaysUntilThreshold, string Text);
@@ -128,13 +129,17 @@ public static class FragHistory
         // Steigung nach kleinsten Quadraten (robuster als nur erster und letzter Punkt)
         double t0 = seg[0].Time.Ticks;
         var xs = seg.Select(p => (p.Time.Ticks - t0) / TimeSpan.TicksPerDay).ToList();
-        var ys = seg.Select(p => p.Fragmentation * 100).ToList();
+        // Punkte von vor 2.3.5 kennen nur den Gesamtwert: durchgehend ein Maß, sonst kippt die Gerade beim Wechsel
+        bool act = seg.All(p => p.Actionable != null) && points[^1].Actionable != null;
+        double Y(FragPoint p) => (act ? p.Actionable!.Value : p.Fragmentation) * 100;
+        var ys = seg.Select(Y).ToList();
         double mx = xs.Average(), my = ys.Average();
         double sxx = xs.Sum(x => (x - mx) * (x - mx));
         double perDay = sxx > 0 ? xs.Zip(ys).Sum(t => (t.First - mx) * (t.Second - my)) / sxx : 0;
         double perWeek = perDay * 7;
         // Ausgangspunkt für „Tage bis zur Schwelle“ ist immer der neueste Wert (nach einem Lauf also der Wert danach)
-        double now = points[^1].Fragmentation * 100;
+        // im behebbaren Anteil, sobald der neueste Punkt ihn kennt: daran misst die Automatik (auch im ersten Abschnitt nach dem Update)
+        double now = (points[^1].Actionable ?? points[^1].Fragmentation) * 100;
         double? until = null;
         if (perDay > 0.0005)
             until = now >= thresholdPercent ? 0 : (thresholdPercent - now) / perDay;

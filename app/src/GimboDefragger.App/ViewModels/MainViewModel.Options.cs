@@ -3,6 +3,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GimboDefragger.App.Controls;
+using GimboDefragger.App.Services;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Model;
@@ -11,7 +12,7 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.App.ViewModels;
 
-public sealed record HistoryRow(HistoryEntry Entry)
+public sealed record HistoryRow(HistoryEntry Entry, double LimitPercent = 3)
 {
     public string Time => Entry.Time.ToString(L.German ? "dd.MM. HH:mm" : "MMM dd, HH:mm", L.Culture);
     public string Drive => string.IsNullOrEmpty(Entry.Label) ? Entry.Drive : $"{Entry.Drive} {Entry.Label}";
@@ -32,8 +33,11 @@ public sealed record HistoryRow(HistoryEntry Entry)
 
     public string FragAfter => ShowsFrag ? Fmt.Percent(Entry.FragmentationAfter) : "–";
 
-    /// <summary>Nachher-Wert grün, wenn gut (unter 2 %), sonst gelb; ohne Messung neutral.</summary>
-    public UiTone FragTone => !ShowsFrag ? UiTone.Neutral : Entry.FragmentationAfter < 0.02 ? UiTone.Ok : UiTone.Warn;
+    /// <summary>Warum die Farbe grün sein kann, obwohl die Zahl über der Grenze liegt (wie auf der Laufwerksseite); null = kein Tooltip.</summary>
+    public string? FragHint => ShowsFrag && Entry.ActionableAfter is { } a ? MainViewModel.FixedShare(Entry.FragmentationAfter, a) : null;
+
+    /// <summary>Nachher-Wert in der Farbe der Laufwerksseite (<see cref="MainViewModel.FragLevel"/>); ohne Messung neutral.</summary>
+    public UiTone FragTone => !ShowsFrag ? UiTone.Neutral : MainViewModel.FragLevel(Entry.ActionableAfter ?? Entry.FragmentationAfter, LimitPercent) switch { 0 => UiTone.Ok, 1 => UiTone.Warn, _ => UiTone.Error };
 
     private bool ShowsFrag => Entry.Job is not (JobKind.Retrim or JobKind.Check) && !Entry.Failed && Entry.FragMeasured;
 
@@ -69,6 +73,8 @@ public sealed record HistoryRow(HistoryEntry Entry)
     /// <summary>Gehört zum Filter „Probleme“: Fehler oder gestoppt.</summary>
     public bool IsProblem => Entry.Failed || Entry.Cancelled;
 
+    public override string ToString() => $"{Time} {Drive} {Job} {Outcome}"; // Sprachausgabe und Tippsuche in der Liste
+
     public string Outcome => Entry.Failed ? L.T("Fehler", "Error") : Entry.Cancelled ? L.T("gestoppt", "stopped") : Entry.DryRun ? L.T("Probelauf", "dry run") : L.T("fertig", "done");
     public UiTone Tone => Entry.Failed ? UiTone.Error : Entry.Cancelled ? UiTone.Warn : Entry.DryRun ? UiTone.Purple : UiTone.Ok;
     public string Detail
@@ -78,8 +84,7 @@ public sealed record HistoryRow(HistoryEntry Entry)
             var parts = new List<string>();
             // TRIM und Prüfen ändern die Fragmentierung nicht (ältere Einträge haben dort 0 % → 0 % stehen)
             // ohne Messung vorher oder nachher (Windows-Optimierung) kein „x % → x %“
-            if (Entry.Job is not (JobKind.Retrim or JobKind.Check) && !Entry.Failed && Entry.FragMeasured)
-                parts.Add($"{Fmt.Percent(Entry.FragmentationBefore)} → {Fmt.Percent(Entry.FragmentationAfter)}");
+            if (ShowsFrag) parts.Add($"{Fmt.Percent(Entry.FragmentationBefore)} → {Fmt.Percent(Entry.FragmentationAfter)}");
             if (Entry.FilesMoved > 0)
             {
                 // Einzahl/Mehrzahl: „1 Datei“, „3 Dateien“
@@ -87,11 +92,7 @@ public sealed record HistoryRow(HistoryEntry Entry)
                 parts.Add($"{files}, {Fmt.Bytes(Entry.BytesMoved)}");
             }
             if (Entry.Duration > TimeSpan.Zero) parts.Add(Fmt.Duration(Entry.Duration));
-            if (Entry.Automatic) parts.Add(TriggerName(Entry.Trigger));
-            if (!string.IsNullOrEmpty(Entry.Reason)) parts.Add(Entry.Reason);
-            if (Entry.Job == JobKind.Check && !Entry.Failed && !Entry.Cancelled && (Entry.Text.Length == 0 || IsPhrase(Entry.Text, NoProblems)))
-                parts.Add(L.T(NoProblems.De, NoProblems.En));
-            else if (Entry.Text.Length > 0) parts.Add(Localize(Entry.Text));
+            if (Note is { Length: > 0 } note) parts.Add(note);
             return string.Join(" · ", parts);
         }
     }
@@ -133,10 +134,10 @@ public sealed record HistoryRow(HistoryEntry Entry)
 /// <summary>Ein anderer Defragmentierer mit Schalter (an = darf laufen).</summary>
 public sealed partial class ForeignToggle : ObservableObject
 {
-    private readonly Func<ForeignDefragger, bool, string?> _set;
+    private readonly Func<ForeignDefragger, bool, Task<string?>> _set;
     private bool _busy;
 
-    public ForeignToggle(ForeignDefragger item, Func<ForeignDefragger, bool, string?> set)
+    public ForeignToggle(ForeignDefragger item, Func<ForeignDefragger, bool, Task<string?>> set)
     {
         Item = item;
         _set = set;
@@ -160,11 +161,15 @@ public sealed partial class ForeignToggle : ObservableObject
     partial void OnEnabledChanged(bool value)
     {
         OnPropertyChanged(nameof(Hint));
-        if (_busy) return;
-        var err = _set(Item, value);
+        if (!_busy) _ = ApplyAsync(value);
+    }
+
+    private async Task ApplyAsync(bool value)
+    {
+        var err = await _set(Item, value);
         if (err == null) { Error = ""; return; }
         Error = err;
-        SetSilently(!value);
+        if (Enabled == value) SetSilently(!value); // inzwischen erneut umgeschaltet: dessen Stand gilt
     }
 
     /// <summary>Nur die Anzeige angleichen (der Zustand wurde schon anderswo umgeschaltet), ohne schtasks ein zweites Mal.</summary>
@@ -296,7 +301,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Pfadliste aus einem Textfeld (eine Angabe je Zeile) einheitlich machen: ohne Anführungszeichen, „\“ statt „/“, ohne
-    /// abschließenden „\“ (außer bei Mustern mit * oder ? und bei der Laufwerkswurzel „D:\“), ohne Doppelte. So zeigt die
+    /// abschließenden „\“ (außer bei der Laufwerkswurzel „D:\“), ohne Doppelte. So zeigt die
     /// Oberfläche dieselbe Form, die auch wirkt.
     /// </summary>
     public static List<string> NormalizePaths(string text)
@@ -305,7 +310,7 @@ public sealed partial class MainViewModel
         foreach (var raw in text.Split('\n'))
         {
             string p = raw.Trim().Trim('"').Trim().Replace('/', '\\');
-            if (!(p.Contains('*') || p.Contains('?'))) p = p.TrimEnd('\\');
+            p = p.TrimEnd('\\');
             if (p.Length == 2 && p[1] == ':') p += "\\";
             if (p.Length == 0 || list.Contains(p, StringComparer.OrdinalIgnoreCase)) continue;
             list.Add(p);
@@ -531,14 +536,8 @@ public sealed partial class MainViewModel
         else
         {
             // schtasks im Hintergrund, damit die Seite beim Öffnen nicht hängt
-            bool? winOn;
-            (found, winOn) = await Task.Run(() =>
-            {
-                var list = SystemTools.FindOthers();
-                return (list, list.Any(f => f.IsWindows) ? null : SystemTools.WindowsDefragEnabled());
-            });
-            if (winOn is { } on)
-                found.Insert(0, new ForeignDefragger("task", SystemTools.WindowsDefragTask, L.T("Windows: Laufwerke optimieren (Zeitplan)", "Windows: Optimize drives (schedule)"), on));
+            // den Stand der Windows-Laufwerksoptimierung liest LoadSystemStateAsync (nicht ein zweites Mal hier)
+            found = await Task.Run(SystemTools.FindOthers);
         }
         // die Windows-Laufwerksoptimierung hat ihren Schalter unter Zeitplan (Text hängt an Gimbos Automatik)
         var winItem = found.FirstOrDefault(f => f.IsWindows);
@@ -549,10 +548,19 @@ public sealed partial class MainViewModel
         }
         found.RemoveAll(f => f.IsWindows);
         Others.Clear();
-        foreach (var f in found) Others.Add(new ForeignToggle(f, SetForeign));
+        foreach (var f in found) Others.Add(new ForeignToggle(f, SetForeignAsync));
         OthersStatus = found.Count == 0 ? L.T("Keine anderen Defragmentierer gefunden.", "No other defragmenters found.") : "";
         OthersLoading = false;
         _ = LoadSystemStateAsync();
+    }
+
+    /// <summary>sc.exe/schtasks im Hintergrund und nacheinander, sonst hängt das Fenster bei jedem Klick.</summary>
+    private async Task<string?> SetForeignAsync(ForeignDefragger f, bool enabled)
+    {
+        await _systemGate.WaitAsync();
+        try { return await Task.Run(() => SetForeign(f, enabled)); }
+        catch (Exception ex) { return ex.Message; }
+        finally { _systemGate.Release(); }
     }
 
     private string? SetForeign(ForeignDefragger f, bool enabled)
@@ -568,26 +576,32 @@ public sealed partial class MainViewModel
             lock (saved) before = saved.GetValueOrDefault(f.Name);
             if (!enabled && SystemTools.ServiceStartType(f.Name) is { } st && st != "disabled")
             {
-                lock (saved) saved[f.Name] = st;
-                Settings.Save();
+                OnUi(() => { lock (saved) saved[f.Name] = st; });
                 before = st;
             }
             err = SystemTools.SetService(f.Name, enabled, enabled ? before : null);
             if (err == null && enabled && before != null)
             {
-                lock (saved) saved.Remove(f.Name);
-                Settings.Save();
+                OnUi(() => { lock (saved) saved.Remove(f.Name); });
             }
         }
         else err = SystemTools.SetTask(f.Name, enabled);
-        if (err == null && f.IsWindows)
-        {
-            // derselbe Schalter steht auch auf der Seite Zeitplan
-            _winDefrag = enabled;
-            _winDefragChanged++;
-            OnPropertyChanged(nameof(WindowsDefragOn));
-        }
         return err;
+    }
+
+    /// <summary>
+    /// Ändern und Speichern im Fenster: Speichern liest die Listen, die das Fenster gleichzeitig ändern kann (eine Änderung im
+    /// Hintergrund während eines Speicherns im Fenster bräche es mit „Liste wurde geändert“ ab).
+    /// </summary>
+    private void OnUi(Action change)
+    {
+        void Do()
+        {
+            change();
+            Settings.Save();
+        }
+        if (System.Windows.Application.Current?.Dispatcher is { } disp && !disp.CheckAccess()) disp.Invoke(Do);
+        else Do();
     }
 
     private bool _loadingSystem;
@@ -598,7 +612,12 @@ public sealed partial class MainViewModel
     /// </summary>
     private async Task LoadSystemStateAsync()
     {
-        if (Demo || _loadingSystem) return;
+        if (_loadingSystem) return;
+        if (Demo)
+        {
+            if (_mftZone == null) MftZoneRead(1);
+            return;
+        }
         _loadingSystem = true;
         try
         {
@@ -609,14 +628,9 @@ public sealed partial class MainViewModel
             {
                 _winDefrag = w;
                 OnPropertyChanged(nameof(WindowsDefragOn));
-                foreach (var o in Others.Where(o => o.Item.IsWindows)) o.SetSilently(w);
             }
-            if (zone is { } z && _mftZone == null)
-            {
-                _mftZone = Math.Clamp(z, 1, 4);
-                OnPropertyChanged(nameof(MftZoneIndex));
-                OnPropertyChanged(nameof(MftZoneUi));
-            }
+            // ein nur angenommener Wert weicht dem echten, eine Wahl des Nutzers nicht
+            if (zone is { } z && (_mftZone == null || _mftZoneGuessed)) MftZoneRead(Math.Clamp(z, 1, 4));
         }
         catch (Exception ex)
         {
@@ -624,8 +638,22 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            // Windows lieferte keinen Wert: von der Standardreserve ausgehen, sonst ließe sich die Auswahl nie ändern
+            if (_mftZone == null)
+            {
+                MftZoneRead(1);
+                _mftZoneGuessed = true;
+            }
             _loadingSystem = false;
         }
+    }
+
+    private void MftZoneRead(int zone)
+    {
+        _mftZone = zone;
+        _mftZoneGuessed = false;
+        OnPropertyChanged(nameof(MftZoneIndex));
+        OnPropertyChanged(nameof(MftZoneUi));
     }
 
     public int MftZoneIndex
@@ -635,9 +663,17 @@ public sealed partial class MainViewModel
         set
         {
             int v = Math.Clamp(value, 1, 4);
-            if (_mftZone == v) return;
+            // noch nicht von Windows gelesen: ein Startwert der Auswahlliste darf fsutil nicht auslösen (Auswahl springt zurück)
+            if (_mftZone == null)
+            {
+                OnPropertyChanged(nameof(MftZoneUi));
+                return;
+            }
+            // nur angenommen: auch die scheinbar gleiche Wahl an Windows geben, dort kann ein anderer Wert stehen
+            if (_mftZone == v && !_mftZoneGuessed) return;
             int? old = _mftZone;
             _mftZone = v;
+            _mftZoneGuessed = false;
             OnPropertyChanged();
             OnPropertyChanged(nameof(MftZoneUi));
             _ = ApplyMftZoneAsync(v, old);
@@ -663,6 +699,7 @@ public sealed partial class MainViewModel
         Dialog.Info(err, DialogKind.Warning);
         if (_mftZone != v) return; // inzwischen anders gewählt
         _mftZone = old;
+        _mftZoneGuessed = true; // was Windows jetzt hat, ist unsicher: das nächste Lesen darf es ersetzen
         OnPropertyChanged(nameof(MftZoneIndex));
         OnPropertyChanged(nameof(MftZoneUi));
     }
@@ -671,6 +708,7 @@ public sealed partial class MainViewModel
     private readonly SemaphoreSlim _systemGate = new(1, 1);
 
     private int? _mftZone;
+    private bool _mftZoneGuessed;
 
     [ObservableProperty] private string _mftZoneNote = MftZoneExplain;
 
@@ -695,8 +733,6 @@ public sealed partial class MainViewModel
             _winDefrag = value;
             int seq = ++_winDefragChanged;
             OnPropertyChanged();
-            // die Anzeige unter „Andere Defragmentierer“ angleichen, ohne schtasks ein zweites Mal
-            foreach (var o in Others.Where(o => o.Item.IsWindows)) o.SetSilently(value);
             if (!Demo) _ = ApplyWindowsDefragAsync(value, seq);
         }
     }
@@ -714,7 +750,6 @@ public sealed partial class MainViewModel
         if (seq != _winDefragChanged) return; // inzwischen erneut umgeschaltet: dessen Stand gilt
         _winDefrag = !on;
         OnPropertyChanged(nameof(WindowsDefragOn));
-        foreach (var o in Others.Where(o => o.Item.IsWindows)) o.SetSilently(!on);
     }
 
     private bool? _winDefrag;
@@ -924,6 +959,8 @@ public sealed partial class MainViewModel
                 return (e, e == null && snap.ScheduleEnabled ? NextDate(snap) : "");
             });
             _scheduleFailed = err != null;
+            // außerhalb von „Programme“: Schalter wieder aus, sonst zeigt er „an“ ohne Aufgabe (der Grund steht gleich darunter)
+            if (snap.ScheduleEnabled && WindowsTasks.RefusedAsUnsafe(err, exe)) TurnScheduleOff();
             if (seq != _scheduleSeq) return;
             ScheduleStatus = err != null
                 ? L.T("Zeitplan konnte nicht eingetragen werden: ", "Could not register the schedule: ") + err
@@ -949,6 +986,14 @@ public sealed partial class MainViewModel
         ScheduleDays = Settings.ScheduleDays.ToList(),
     };
 
+    private void TurnScheduleOff()
+    {
+        Settings.ScheduleEnabled = false;
+        Settings.Save();
+        OnPropertyChanged(nameof(ScheduleEnabled));
+        OnPropertyChanged(nameof(NextRunText));
+    }
+
     /// <summary>
     /// Die Windows-Aufgabe mit den Einstellungen abgleichen und bei Abweichung neu eintragen (z. B. noch täglich und zur ersten
     /// Uhrzeit, obwohl „monatlich“ eingestellt ist, oder ein alter Programmpfad). Läuft im Hintergrund, beim Start und nach
@@ -961,12 +1006,21 @@ public sealed partial class MainViewModel
         await _scheduleGate.WaitAsync();
         try
         {
-            var snap = ScheduleSnapshot();
             string exe = App.ExePath;
+            var snap = ScheduleSnapshot();
             var (fixedIt, err) = await Task.Run(() => (ScheduleCheck.Repair(snap, exe, out var e), e));
-            if (err != null)
+            // ein früherer Fehler gilt nur bis zum nächsten gelungenen Abgleich
+            _scheduleFailed = err != null;
+            // außerhalb von „Programme“ (und die Aufgabe gehört keiner installierten Version): einmal mit Grund ausschalten
+            if (snap.ScheduleEnabled && WindowsTasks.RefusedAsUnsafe(err, exe))
             {
-                _scheduleFailed = true;
+                TurnScheduleOff();
+                ScheduleStatus = L.T("Zeitplan ausgeschaltet: ", "Schedule turned off: ") + err;
+                // wie beim Autostart melden: sonst hört die Pflege still auf
+                Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Zeitplan ausgeschaltet", "Schedule turned off"), err));
+            }
+            else if (err != null)
+            {
                 ScheduleStatus = L.T("Zeitplan konnte nicht eingetragen werden: ", "Could not register the schedule: ") + err;
             }
             else if (fixedIt && snap.ScheduleEnabled)
@@ -975,6 +1029,7 @@ public sealed partial class MainViewModel
                 ScheduleStatus = L.T("Die Windows-Aufgabe passte nicht mehr zum Zeitplan und wurde neu eingetragen. Nächster Lauf: ",
                                      "The Windows task no longer matched the schedule and was registered again. Next run: ") + next;
             }
+            else if (snap.ScheduleEnabled) ScheduleStatus = RegisteredText(NextDate(snap));
         }
         catch
         {
@@ -995,11 +1050,24 @@ public sealed partial class MainViewModel
             ScheduleStatus = Settings.ScheduleEnabled ? DemoScheduleText : "";
             return;
         }
-        // ohne Zeitplan oder nach einem gescheiterten Eintragen bleibt der Hinweis, wie er ist
-        if (!Settings.ScheduleEnabled || _scheduleFailed) return;
+        if (!Settings.ScheduleEnabled) return;
+        // nach einem gescheiterten Eintragen neu versuchen statt den alten Fehler stehen zu lassen
+        if (_scheduleFailed)
+        {
+            await VerifyScheduleAsync();
+            return;
+        }
         int seq = _scheduleSeq;
-        try { if (!await Task.Run(() => WindowsTasks.Exists(WindowsTasks.ScheduleName))) return; }
+        bool exists;
+        try { exists = await Task.Run(() => WindowsTasks.Exists(WindowsTasks.ScheduleName)); }
         catch (Exception ex) { Debug.WriteLine(ex); return; }
+        // gelöscht (von Hand, Aufräum-Programm), während Gimbo läuft: neu eintragen oder Bescheid geben, statt still weiter
+        // einen nächsten Lauf anzuzeigen
+        if (!exists)
+        {
+            await VerifyScheduleAsync();
+            return;
+        }
         // inzwischen neu eingetragen oder ausgeschaltet: der neuere Hinweis gilt
         if (seq != _scheduleSeq || !Settings.ScheduleEnabled) return;
         ScheduleStatus = RegisteredText(NextDate(Settings));
@@ -1053,7 +1121,9 @@ public sealed partial class MainViewModel
         bool removableOn = AutoDriveChoices.Any(c => c.IsOn && Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
         // gerade nicht angeschlossene, ausdrücklich gewählte Laufwerke (z. B. USB-Platte) behalten, sonst fielen sie still heraus
         var missing = Settings.AutoDrives.Where(l => !AutoDriveChoices.Any(c => c.Letter.TrimEnd('\\').Equals(l.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))).ToList();
-        Settings.AutoDrives = on.Count == AutoDriveChoices.Count && !removableOn && missing.Count == 0 ? new() : [.. on, .. missing];
+        // verglichen wird mit den festen Laufwerken: ein nicht angehakter USB-Stick gehört bei „alle“ ohnehin nicht dazu
+        int fixedCount = AutoDriveChoices.Count(c => !Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
+        Settings.AutoDrives = on.Count == fixedCount && !removableOn && missing.Count == 0 ? new() : [.. on, .. missing];
         Settings.Save();
     }
 
@@ -1126,12 +1196,12 @@ public sealed partial class MainViewModel
         foreach (var e in all.Where(e => e.Time >= since))
         {
             if (drive != null && !string.Equals(e.Drive, drive, StringComparison.OrdinalIgnoreCase)) continue;
-            var row = new HistoryRow(e);
+            var row = new HistoryRow(e, Settings.AutoMinFragmentation);
             if (HistoryKindIndex == 1 && !e.Automatic) continue;
             if (HistoryKindIndex == 2 && !row.IsProblem) continue;
             History.Add(row);
         }
-        LastRun = all.Count > 0 ? new HistoryRow(all[0]) : null;
+        LastRun = all.Count > 0 ? new HistoryRow(all[0], Settings.AutoMinFragmentation) : null;
         bool filtered = drive != null || HistoryKindIndex != 0;
         HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet")
             : filtered ? L.T("Keine passenden Läufe", "No matching runs")
@@ -1164,7 +1234,9 @@ public sealed partial class MainViewModel
         if (dlg.ShowDialog() != true) return;
         try
         {
-            Settings.Save();
+            // sonst sicherte das Archiv still die vorige Fassung
+            if (!Settings.Save())
+                throw new IOException(L.T("Die aktuellen Einstellungen ließen sich nicht speichern.", "The current settings could not be saved."));
             SettingsArchive.Export(dlg.FileName);
             Dialog.Info(L.T($"Einstellungen, Zeitplan, Laufwerksregeln und Verlauf sind gesichert:\n{dlg.FileName}",
                             $"Settings, schedule, drive rules and history are backed up:\n{dlg.FileName}"), DialogKind.Info);
@@ -1226,7 +1298,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private static void OpenGitHub()
     {
-        try { Process.Start(new ProcessStartInfo("https://github.com/" + AppUpdate.Repo) { UseShellExecute = true }); } catch { }
+        try { Views.ReportWindow.OpenOutside("https://github.com/" + AppUpdate.Repo); } catch { }
     }
 
     [RelayCommand]

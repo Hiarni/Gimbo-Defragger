@@ -79,8 +79,6 @@ public sealed class VolumeModel
 
     public ClusterMap? Map => _map;
 
-    public DateTime AnalyzedAt { get; init; } = DateTime.Now;
-
     public TimeSpan AnalyzeTime { get; set; }
 
     /// <summary>Wie das Laufwerk eingelesen wurde ("MFT" oder "Verzeichnisse").</summary>
@@ -173,6 +171,8 @@ public sealed class VolumeModel
     }
 
     /// <summary>Dateien, die Cluster im Bereich belegen (für die Anzeige beim Darüberfahren über ein Kästchen).</summary>
+    // shortcut: geht unter der Sperre alle Dateien durch (bei Millionen Dateien einige 10 ms je Tooltip, ein Lauf wartet so lange);
+    // ein Index nach Lage lohnt erst, wenn das spürbar ruckelt. Kästchen nur mit System auszulassen ginge nicht: dort stehen gesperrte Dateien.
     public List<FileItem> FilesIn(long lcn, long len, int max = 50)
     {
         var res = new List<FileItem>();

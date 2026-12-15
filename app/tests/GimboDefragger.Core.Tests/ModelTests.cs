@@ -56,6 +56,43 @@ public class FreeSpaceTests
         AssertSame(used, fs);
     }
 
+    [Fact]
+    public void Building_from_the_bitmap_in_one_pass_matches_inserting_each_gap()
+    {
+        var rng = new Random(11);
+        for (int round = 0; round < 300; round++)
+        {
+            int n = 1 + rng.Next(400);
+            var used = new bool[n];
+            for (int i = 0; i < n; i++) used[i] = rng.Next(3) == 0;
+            var bm = new ClusterBitmap(n);
+            for (int i = 0; i < n; i++) if (used[i]) bm.Set(i, 1, true);
+            LcnRange? reserve = rng.Next(3) == 0 ? new LcnRange(rng.Next(n), 1 + rng.Next(40)) : null;
+            if (reserve is { } z) for (long i = z.Lcn; i < Math.Min(n, z.End); i++) used[i] = true;
+
+            var fast = FreeSpace.FromBitmap(bm, reserve);
+            AssertSame(used, fast);
+            // dieselben Antworten wie der Baum aus einzeln eingefügten Lücken
+            var slow = new FreeSpace();
+            foreach (var g in fast.ToList()) slow.Release(g.Lcn, g.Length);
+            for (int need = 1; need < 20; need += 3)
+            {
+                long min = rng.Next(n);
+                Assert.Equal(slow.FirstFit(need, min), fast.FirstFit(need, min));
+                Assert.Equal(slow.LastFit(need, min), fast.LastFit(need, min));
+                Assert.Equal(slow.LastFit(need, 0, min + need), fast.LastFit(need, 0, min + need));
+            }
+            // danach weiter ändern: der Baum bleibt gültig
+            long s = rng.Next(n), len = Math.Min(1 + rng.Next(20), n - s);
+            fast.Occupy(s, len);
+            for (long i = s; i < s + len; i++) used[i] = true;
+            AssertSame(used, fast);
+        }
+        // nicht aufsteigend oder sich berührend: wie bisher einzeln, mit Zusammenfassen
+        var odd = FreeSpace.FromSorted([new LcnRange(10, 5), new LcnRange(15, 3), new LcnRange(2, 2)]);
+        Assert.Equal([new LcnRange(2, 2), new LcnRange(10, 8)], odd.ToList());
+    }
+
     private static void AssertSame(bool[] used, FreeSpace fs)
     {
         var gaps = fs.ToList();

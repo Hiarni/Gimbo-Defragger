@@ -113,9 +113,10 @@ public static partial class TrayNative
         SetWindowLongPtr(h, -20, new IntPtr(ex));
     }
 
-    public static double Scale(Window w)
+    public static double Scale(Window w) => Scale(new WindowInteropHelper(w).Handle);
+
+    public static double Scale(IntPtr h)
     {
-        var h = new WindowInteropHelper(w).Handle;
         try
         {
             var dpi = h == IntPtr.Zero ? 0u : GetDpiForWindow(h);

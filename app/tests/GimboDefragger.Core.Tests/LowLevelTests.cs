@@ -35,6 +35,37 @@ public class LowLevelTests
     }
 
     [Fact]
+    public void Used_ranges_with_skipped_words_match_bit_by_bit()
+    {
+        var rnd = new Random(7);
+        for (int round = 0; round < 300; round++)
+        {
+            var data = new byte[64];
+            // lange leere und volle Strecken, dazwischen einzelne Bits
+            for (int b = 0; b < data.Length; b++)
+                data[b] = rnd.Next(4) switch { 0 => 0, 1 => 0xFF, 2 => (byte)rnd.Next(256), _ => data[Math.Max(0, b - 1)] };
+            long start = rnd.Next(0, 3) * 64;
+            var reply = Reply(start, data.Length * 8, data);
+            long lcn = start + rnd.Next(0, 200), count = rnd.Next(1, (int)(start + data.Length * 8 - lcn) + 1);
+            foreach (bool first in new[] { false, true })
+            {
+                var expect = new List<LcnRange>();
+                long run = -1;
+                for (long c = lcn; c < lcn + count; c++)
+                {
+                    long i = c - start;
+                    bool set = (data[i >> 3] & (1 << (int)(i & 7))) != 0;
+                    if (set && run < 0) run = c;
+                    else if (!set && run >= 0) { expect.Add(new LcnRange(run, c - run)); run = -1; }
+                    if (first && run >= 0) break;
+                }
+                if (run >= 0) expect.Add(new LcnRange(run, (first ? run + 1 : lcn + count) - run));
+                Assert.Equal(expect, WindowsVolume.UsedFromReply(reply, lcn, count, first)!);
+            }
+        }
+    }
+
+    [Fact]
     public void Used_ranges_from_a_reply_include_the_last_cluster_and_unaligned_starts()
     {
         // Antwort ab Cluster 8: belegt sind 9, 10 und 23 (das letzte Bit der Antwort)

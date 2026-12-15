@@ -15,6 +15,8 @@ public sealed record ReportRow(ReportFile File)
 {
     public string Title => File.Subject;
 
+    public override string ToString() => Title; // Sprachausgabe und Tippsuche in der Liste
+
     public string KindText => File.Kind switch
     {
         ReportKind.Drive => L.T("Laufwerk", "Drive"),
@@ -183,7 +185,7 @@ public sealed partial class MainViewModel
     private void ShowReportInFolder(ReportRow? row)
     {
         if (row == null || !File.Exists(row.File.Path)) return;
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{row.File.Path}\"") { UseShellExecute = true });
+        try { Views.ReportWindow.ShowInFolder(row.File.Path); } catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
     [RelayCommand]
@@ -192,6 +194,7 @@ public sealed partial class MainViewModel
         if (row == null) return;
         try
         {
+            Core.Settings.AppSettings.ThrowIfLinked(row.File.Path);
             if (File.Exists(row.File.Path))
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(row.File.Path,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
@@ -210,7 +213,7 @@ public sealed partial class MainViewModel
         try
         {
             Directory.CreateDirectory(ReportFolder);
-            Open(ReportFolder);
+            Views.ReportWindow.OpenOutside(ReportFolder);
         }
         catch (Exception ex)
         {
@@ -252,22 +255,38 @@ public sealed partial class MainViewModel
     private void AutoSaveReports(IEnumerable<DriveViewModel> drives)
     {
         if (!Settings.ReportAutoSave) return;
+        Exception? first = null;
         try
         {
             var history = AllHistory();
-            foreach (var d in drives) ReportWriter.WriteDrive(d, history, Settings);
+            // je Laufwerk: ein gescheiterter Bericht soll die der übrigen Laufwerke nicht verhindern
+            foreach (var d in drives)
+            {
+                try { ReportWriter.WriteDrive(d, history, Settings, auto: true); }
+                catch (Exception ex) { Debug.WriteLine(ex); first ??= ex; }
+            }
+            // sonst sammeln sich je Durchgang und Laufwerk neue Dateien ohne Ende (gleiche Frist wie der Verlauf). Nur die selbst
+            // abgelegten und ohne Dialog: nachts klickt niemand, und von Hand gespeicherte bleiben
+            // ein selbst gewählter Ordner liegt außerhalb von AppData, dort prüft ThrowIfLinked nichts: Verknüpfung selbst ausschließen
+            string folder = Path.GetFullPath(ReportWriter.FolderFor(Settings));
+            bool linked = ReportFiles.IsLink(folder) || Path.GetDirectoryName(folder) is { } parent && ReportFiles.IsLink(parent);
+            foreach (var old in linked ? [] : ReportFiles.OldDriveReports(folder, Settings.HistoryKeepDays, DateTime.Now))
+            {
+                try
+                {
+                    Core.Settings.AppSettings.ThrowIfLinked(old);
+                    File.Delete(old);
+                }
+                catch (Exception ex) { Debug.WriteLine(ex); } // gerade offen: beim nächsten Durchgang
+            }
         }
-        catch (Exception ex)
-        {
-            // z. B. Berichtsordner auf einem abgezogenen Laufwerk: Bescheid geben statt still zu scheitern
-            Debug.WriteLine(ex);
+        catch (Exception ex) { Debug.WriteLine(ex); first ??= ex; }
+        // z. B. Berichtsordner auf einem abgezogenen Laufwerk: Bescheid geben statt still zu scheitern
+        if (first != null)
             Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Bericht nicht gespeichert", "Report not saved"),
-                L.T($"Der Bericht konnte nicht in {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))} gespeichert werden: {ex.Message}",
-                    $"The report could not be saved to {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))}: {ex.Message}")));
-        }
+                L.T($"Der Bericht konnte nicht in {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))} gespeichert werden: {first.Message}",
+                    $"The report could not be saved to {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))}: {first.Message}")));
         try { LoadReports(); } catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
-    private static void Open(string path) =>
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 }

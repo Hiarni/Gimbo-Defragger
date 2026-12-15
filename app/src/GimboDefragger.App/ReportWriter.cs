@@ -55,8 +55,11 @@ public static class ReportWriter
 
     // ================= Laufwerk =================
 
-    public static string WriteDrive(DriveViewModel d, IReadOnlyList<HistoryEntry> history, AppSettings settings, string? folder = null) =>
-        Save(folder ?? FolderFor(settings), $"{L.T("Laufwerk", "Drive")} {d.Letter.TrimEnd(':')} {Stamp}", DriveHtml(d, history, settings));
+    public static string WriteDrive(DriveViewModel d, IReadOnlyList<HistoryEntry> history, AppSettings settings, string? folder = null, bool auto = false)
+    {
+        string html = DriveHtml(d, history, settings);
+        return Save(folder ?? FolderFor(settings), $"{L.T("Laufwerk", "Drive")} {d.Letter.TrimEnd(':')} {Stamp}", auto ? ReportFiles.MarkAuto(html) : html);
+    }
 
     public static string DriveHtml(DriveViewModel d, IReadOnlyList<HistoryEntry> history, AppSettings settings)
     {
@@ -74,7 +77,7 @@ public static class ReportWriter
         {
             // in dieser Sitzung nicht analysiert: den letzten bekannten Stand zeigen, sonst ausdrücklich „nicht analysiert“
             if (d.Known is { } k)
-                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(k.Fragmentation), Advice(d, settings), FragClass(k.Fragmentation));
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(k.Fragmentation), Advice(d, settings), FragClass(k.ForLimit, settings));
             else
                 Kpi(sb, L.T("Fragmentierung", "Fragmentation"), "–", L.T("nicht analysiert", "not analysed"));
         }
@@ -83,7 +86,7 @@ public static class ReportWriter
             if (d.FragUnknown)
                 Kpi(sb, L.T("Fragmentierung", "Fragmentation"), L.T("unbekannt", "unknown"), Advice(d, settings));
             else
-                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings), FragClass(s.Fragmentation));
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings) + (MainViewModel.FixedShare(s.Fragmentation, s.ActionableFragmentation) is { } fixedNote ? " · " + fixedNote : ""), FragClass(s.ActionableFragmentation, settings));
             if (!d.Blocked)
             {
                 Kpi(sb, L.T("Dateien", "Files"), Fmt.Number(s.Files), L.T($"{Fmt.Number(s.Folders)} Ordner", $"{Fmt.Number(s.Folders)} folders"));
@@ -157,7 +160,7 @@ public static class ReportWriter
         if (hdds.Count > 0)
         {
             double avg = hdds.Average(d => Frag(d)!.Value);
-            Kpi(sb, L.T("Fragmentierung HDDs", "HDD fragmentation"), Fmt.Percent(avg), L.T("Durchschnitt", "average"), FragClass(avg));
+            Kpi(sb, L.T("Fragmentierung HDDs", "HDD fragmentation"), Fmt.Percent(avg), L.T("Durchschnitt", "average"), FragClass(hdds.Average(d => FragForLimit(d)!.Value), settings));
         }
         // „alles in Ordnung“ nur, wenn auch wirklich alle Festplatten bewertet sind
         string todoHint = unrated > 0 ? L.T($"{unrated} nicht analysiert", $"{unrated} not analysed")
@@ -174,7 +177,7 @@ public static class ReportWriter
         {
             var last = history.FirstOrDefault(e => e.Drive == d.Letter && !e.DryRun);
             string type = string.Join(" · ", new[] { d.Info.MediaText, d.Info.Bus }.Where(x => !string.IsNullOrEmpty(x)));
-            double? fv = Frag(d);
+            double? fv = FragForLimit(d);
             string frag = !d.Supported ? "–"
                 : d.FragUnknown ? L.T("unbekannt", "unknown")
                 : d.Stats is { } st ? Fmt.Percent(st.Fragmentation)
@@ -182,7 +185,7 @@ public static class ReportWriter
                 : L.T("nicht analysiert", "not analysed");
             string health = d.Health is { } hh ? hh.Summary + (hh.Temperature is { } t ? $" · {t} °C" : "") : "–";
             sb.Append($"<tr><td><b>{E(d.Name)}</b><div class=\"sub\">{E(d.Info.Model)}</div></td><td>{E(type)}</td><td class=\"r\">{E(Fmt.Bytes(d.Info.TotalBytes))}</td><td class=\"r\">{E(Fmt.Bytes(d.Info.FreeBytes))}</td>" +
-                      $"<td class=\"r {(fv is { } f2 ? FragClass(f2) : "")}\">{E(frag)}</td><td class=\"{HealthClass(d.Health?.State ?? HealthState.Unknown)}\">{E(health)}</td>" +
+                      $"<td class=\"r {(fv is { } f2 ? FragClass(f2, settings) : "")}\">{E(frag)}</td><td class=\"{HealthClass(d.Health?.State ?? HealthState.Unknown)}\">{E(health)}</td>" +
                       $"<td>{E(last != null ? Time(last.Time) + " · " + new HistoryRow(last).Job : "–")}</td><td>{E(Advice(d, settings))}</td></tr>");
         }
         sb.Append("</table></div>");
@@ -280,7 +283,7 @@ public static class ReportWriter
 
     private static string Time(DateTime t) => t.ToString(L.German ? "dd.MM.yyyy HH:mm" : "yyyy-MM-dd HH:mm", L.Culture);
 
-    private static string FragClass(double f) => f >= 0.10 ? "err" : f >= 0.03 ? "warn" : "ok";
+    private static string FragClass(double f, AppSettings s) => MainViewModel.FragLevel(f, s.AutoMinFragmentation) switch { 0 => "ok", 1 => "warn", _ => "err" };
 
     private static string HealthClass(HealthState s) => s switch { HealthState.Good => "ok", HealthState.Warning => "warn", HealthState.Bad => "err", _ => "" };
 
@@ -322,13 +325,17 @@ public static class ReportWriter
     private static double? Frag(DriveViewModel d) =>
         !d.Supported || d.FragUnknown ? null : d.Stats?.Fragmentation ?? d.Known?.Fragmentation;
 
+    /// <summary>Wie <see cref="Frag"/>, aber der behebbare Anteil: danach richten sich Farbe und Automatik.</summary>
+    private static double? FragForLimit(DriveViewModel d) =>
+        !d.Supported || d.FragUnknown ? null : d.Stats?.ActionableFragmentation ?? d.Known?.ForLimit;
+
     /// <summary>Braucht die Festplatte Optimieren? null = nicht bewertbar (nicht analysiert, Wert unbekannt); SSDs nie.</summary>
     private static bool? NeedsOptimize(DriveViewModel d, AppSettings settings)
     {
         if (!d.Supported || d.IsSsd) return false;
         if (d.FragUnknown) return null;
         if (d.Stats is { } s) return AutoPlan.Choose(d.Info, s, settings, d.Effective(settings)) is JobKind.Optimize or JobKind.Defragment;
-        if (d.Known is { } k) return k.Fragmentation * 100 >= settings.AutoMinFragmentation;
+        if (d.Known is { } k) return k.ForLimit * 100 >= settings.AutoMinFragmentation;
         return null;
     }
 

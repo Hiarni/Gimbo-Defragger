@@ -68,6 +68,7 @@ public class EngineTests
             Assert.True(live.SequenceEqual(fresh), $"Karte weicht nach Schritt {n} ({f.Name}, {f.Kind}) ab: live [{string.Join(",", live)}] neu [{string.Join(",", fresh)}]");
         };
         engine.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.True(n > 0, "nichts verschoben, die Karte wurde nie geprüft");
     }
 
     [Fact]
@@ -144,6 +145,7 @@ public class EngineTests
             v.Relocate(victim.Id, [new Extent(0, run.Lcn, victim.Clusters)]);
         };
         engine.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.True(calls >= 3, "die fremde Verlegung fand nie statt");
         // Auf dem Laufwerk überschneidet sich nichts, und alle Dateien außer der fremd verlegten kennt das Modell richtig
         Assert.Null(vol.Verify());
         foreach (var f in model.Files.Where(f => f.Id != victim.Id))
@@ -222,7 +224,7 @@ public class EngineTests
     }
 
     /// <summary>Kleines Laufwerk von Hand: eine Datei in 8 Stücken, keine Lücke groß genug für das Ganze.</summary>
-    private static (SimVolume Vol, FileItem Big) NoGapForWholeFile()
+    internal static (SimVolume Vol, FileItem Big) NoGapForWholeFile()
     {
         var vol = new SimVolume(new VolumeInfo
         {

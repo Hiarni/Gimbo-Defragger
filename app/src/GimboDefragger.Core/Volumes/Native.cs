@@ -15,7 +15,6 @@ internal static unsafe class Native
     public const uint OPEN_EXISTING = 3;
     public const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
     public const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
-    public const uint FILE_FLAG_NO_BUFFERING = 0x20000000;
 
     public const uint FSCTL_GET_NTFS_VOLUME_DATA = 0x00090064;
     public const uint FSCTL_GET_VOLUME_BITMAP = 0x0009006F;
@@ -30,8 +29,6 @@ internal static unsafe class Native
     public const int ERROR_ACCESS_DENIED = 5;
     public const int ERROR_FILE_NOT_FOUND = 2;
     public const int ERROR_INVALID_PARAMETER = 87;
-    public const int ERROR_SHARING_VIOLATION = 32;
-    public const int ERROR_INVALID_HANDLE = 6;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sa, uint disposition, uint flags, IntPtr template);
@@ -141,12 +138,6 @@ internal static unsafe class Native
             }
         }
         finally { CloseHandle(token); }
-    }
-
-    public static bool IsAdministrator()
-    {
-        using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
-        return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
     }
 
     public static Win32Exception LastError(string what) => new(Marshal.GetLastWin32Error(), what);

@@ -19,8 +19,8 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
     private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifShowTip = 0x80;
     private const int NotifyIconVersion4 = 4;
 
-    public const int WmMouseMove = 0x0200, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmRButtonUp = 0x0205, WmContextMenu = 0x007B;
-    public const int NinSelect = 0x400, NinKeySelect = 0x401, NinPopupOpen = 0x406, NinPopupClose = 0x407;
+    public const int WmMouseMove = 0x0200, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmContextMenu = 0x007B;
+    public const int NinKeySelect = 0x401;
     private const int WmSettingChange = 0x001A, WmDisplayChange = 0x007E, WmDpiChanged = 0x02E0;
 
     private readonly HwndSource _window;
@@ -140,8 +140,8 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
     }
 
     /// <summary>Macht das Fenster (z. B. das Popup des Menüs) zum Vordergrundfenster, damit es Tastatur bekommt und beim Klick
-    /// daneben schließt. Ohne Fenster: das unsichtbare Fenster des Symbols.</summary>
-    public void TakeForeground(IntPtr window = default) => SetForegroundWindow(window == IntPtr.Zero ? _window.Handle : window);
+    /// daneben schließt.</summary>
+    public static void TakeForeground(IntPtr window) => SetForegroundWindow(window);
 
     /// <summary>Nach dem Schließen des Menüs: WM_NULL an das eigene Fenster, damit der Wechsel des Vordergrunds sauber abgeschlossen
     /// wird (sonst öffnet das Menü beim nächsten Mal teils nicht oder schließt sofort).</summary>

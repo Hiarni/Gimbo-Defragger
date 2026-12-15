@@ -100,7 +100,7 @@ internal static class TrayMenu
         row.Children.Add(status);
         if (s.Active)
         {
-            var pct = TrayUi.Text(Math.Floor(Math.Clamp(s.ListPercent, 0, 100)).ToString("0", L.Culture) + " %", 12, "TextFillColorSecondaryBrush");
+            var pct = TrayUi.Text(s.PercentText + " %", 12, "TextFillColorSecondaryBrush");
             pct.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(pct, 1);
             row.Children.Add(pct);

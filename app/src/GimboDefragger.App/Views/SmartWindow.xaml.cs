@@ -17,7 +17,7 @@ public partial class SmartWindow
         // Esc schließt wie bei anderen Dialogen
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };
         var h = drive.Health ?? new DriveHealth();
-        Title = L.T($"SMART · {drive.Name}", $"SMART · {drive.Name}");
+        Title = $"SMART · {drive.Name}";
         Bar.Title = Title;
         Head.Title = L.T("Alle SMART-Werte", "All SMART values");
         Head.Subtitle = $"{drive.Name} · {drive.Info.Model} · {h.Summary}";

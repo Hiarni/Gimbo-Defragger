@@ -33,10 +33,6 @@ public static class UiConverters
         _ => ThemeBrushes.TextPrimary,
     });
 
-    /// <summary>Symbol nach Ja/Nein, Parameter „SymbolWahr|SymbolFalsch“ (Namen aus SymbolRegular).</summary>
-    public static readonly IValueConverter BoolSymbol = new Fn((v, p) =>
-        p is string s && s.Split('|') is [var t, var f] && Enum.TryParse<SymbolRegular>(v is true ? t : f, out var sym) ? sym : SymbolRegular.Empty);
-
     /// <summary>Sichtbar bei 0 (z. B. Hinweis „noch nichts da“ über einer leeren Liste), sonst ausgeblendet.</summary>
     public static readonly IValueConverter ZeroVisible = new Fn((v, _) => v is 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
 

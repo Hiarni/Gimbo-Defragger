@@ -156,7 +156,8 @@ internal static class ToastImages
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(rtb));
         var tmp = file + ".tmp";
-        using (var fs = File.Create(tmp)) enc.Save(fs);
+        File.Delete(tmp); // eine vorab gelegte Verknüpfung nur entfernen, nie durch sie schreiben
+        using (var fs = new FileStream(tmp, FileMode.CreateNew)) enc.Save(fs);
         File.Move(tmp, file, true);
     }
 
@@ -186,24 +187,11 @@ internal static class ToastImages
         var secondary = new SolidColorBrush(light ? Color.FromArgb(0xC0, 0, 0, 0) : Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF));
         var info = light ? Color.FromRgb(0x09, 0x69, 0xDA) : Color.FromRgb(0x4C, 0xA2, 0xFF);
         var root = new StackPanel { Margin = new Thickness(2, 4, 2, 4) };
-        var bar = new Grid { Height = 10 };
-        var parts = TrayUi.Segments(c, light).ToList();
-        if (parts.Count == 0)
-            bar.Children.Add(new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(light ? Color.FromArgb(0x30, 0, 0, 0) : Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)) });
-        for (var i = 0; i < parts.Count; i++)
-        {
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(parts[i].Count, GridUnitType.Star), MinWidth = 6 });
-            var l = i == 0 ? 5 : 0;
-            var r = i == parts.Count - 1 ? 5 : 0;
-            var seg = new Border { Background = parts[i].Brush, CornerRadius = new CornerRadius(l, r, r, l), Margin = new Thickness(0, 0, i == parts.Count - 1 ? 0 : 3, 0) };
-            Grid.SetColumn(seg, i);
-            bar.Children.Add(seg);
-        }
-        root.Children.Add(bar);
+        root.Children.Add(TrayUi.StackBar(c, 10, 3, 6, light));
 
         // Zahlen unter dem Balken (umbrechend), darunter der Gewinn: ein Toast ist nur etwa 360 Pixel breit.
         var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var (count, brush, label) in parts)
+        foreach (var (count, brush, label) in TrayUi.Segments(c, light))
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 14, 2) };
             item.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = brush, Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center });

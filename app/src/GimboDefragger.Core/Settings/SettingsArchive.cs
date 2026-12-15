@@ -21,18 +21,44 @@ public static class SettingsArchive
     {
         folder ??= AppSettings.Folder;
         string tmp = zipPath + ".tmp";
-        using (var zip = ZipFile.Open(tmp, ZipArchiveMode.Create))
+        // ein Rest eines abgebrochenen Sicherns blockierte sonst jedes weitere (ZipArchiveMode.Create legt nur neu an)
+        File.Delete(tmp);
+        try
         {
-            foreach (var name in Files)
+            using (var zip = ZipFile.Open(tmp, ZipArchiveMode.Create))
             {
-                string src = Path.Combine(folder, name);
-                if (!File.Exists(src)) continue;
-                using var from = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var to = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
-                from.CopyTo(to);
+                foreach (var name in Files)
+                {
+                    string src = Path.Combine(folder, name);
+                    // eine Verknüpfung könnte auf eine Datei nur für Admins zeigen: deren Inhalt nicht in die ZIP holen
+                    if (!File.Exists(src) || AppSettings.LinkOnPath(src) != null) continue;
+                    using var from = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var to = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                    from.CopyTo(to);
+                }
             }
+            File.Move(tmp, zipPath, overwrite: true);
         }
-        File.Move(tmp, zipPath, overwrite: true);
+        catch
+        {
+            try { File.Delete(tmp); } catch { }
+            throw;
+        }
+    }
+
+    /// <summary>Verlauf so prüfen, wie Gimbo ihn liest: richtige Form und keine leeren Einträge (sonst Absturz oder stiller Verlust).</summary>
+    private static bool ReadsAsHistory(string name, byte[] bytes)
+    {
+        try
+        {
+            return name switch
+            {
+                "history.json" => JsonSerializer.Deserialize<List<JsonElement>>(bytes) is not null,
+                "frag-history.json" => JsonSerializer.Deserialize<Dictionary<string, List<Automation.FragPoint>>>(bytes) is { } f && f.Values.All(l => l != null && l.All(p => p != null)),
+                _ => JsonSerializer.Deserialize<Dictionary<string, List<Health.HealthSample>>>(bytes) is { } h && h.Values.All(l => l != null && l.All(p => p != null)),
+            };
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException) { return false; }
     }
 
     /// <summary>
@@ -52,7 +78,14 @@ public static class SettingsArchive
                 if (name == null) continue; // fremde Einträge (auch mit Pfad) nie auspacken
                 if (e.Length > MaxEntry) throw new InvalidDataException(name);
                 using var ms = new MemoryStream();
-                using (var s = e.Open()) s.CopyTo(ms);
+                // die Größe im Verzeichnis der ZIP kann lügen: beim Auspacken selbst begrenzen
+                var buf = new byte[81920];
+                using (var s = e.Open())
+                    for (int r; (r = s.Read(buf)) > 0;)
+                    {
+                        ms.Write(buf, 0, r);
+                        if (ms.Length > MaxEntry) throw new InvalidDataException(name);
+                    }
                 var bytes = ms.ToArray();
                 if (name == "settings.json")
                 {
@@ -63,23 +96,26 @@ public static class SettingsArchive
                     }
                     catch (Exception ex) when (ex is JsonException or NotSupportedException) { throw new InvalidDataException(name); }
                 }
-                else
-                {
-                    try
-                    {
-                        using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-                    }
-                    catch (JsonException) { continue; } // kaputter Verlauf in der Sicherung: nicht die ganze Sicherung verwerfen
-                }
+                else if (!ReadsAsHistory(name, bytes)) continue; // kaputter Verlauf in der Sicherung: nicht die ganze Sicherung verwerfen
                 found[name] = bytes;
             }
         }
         if (!found.ContainsKey("settings.json")) throw new InvalidDataException("settings.json");
 
         string pending = PendingIn(folder);
+        AppSettings.ThrowIfLinked(pending);
         if (Directory.Exists(pending)) Directory.Delete(pending, recursive: true);
-        Directory.CreateDirectory(pending);
-        foreach (var (name, bytes) in found) File.WriteAllBytes(Path.Combine(pending, name), bytes);
+        AppSettings.RealDir(pending);
+        try
+        {
+            foreach (var (name, bytes) in found) File.WriteAllBytes(Path.Combine(pending, name), bytes);
+        }
+        catch
+        {
+            // halb bereitgelegt (z. B. Platte voll): nie liegen lassen, sonst spielte ein späterer Start sie ein
+            DiscardPending(folder);
+            throw;
+        }
     }
 
     /// <summary>
@@ -92,6 +128,7 @@ public static class SettingsArchive
         failed = [];
         string pending = PendingIn(folder);
         if (!Directory.Exists(pending)) return false;
+        AppSettings.ThrowIfLinked(pending); // auch der Ordner darüber: nie durch eine Verknüpfung woanders hin kopieren
         bool any = false;
         try
         {
@@ -99,12 +136,15 @@ public static class SettingsArchive
             {
                 string src = Path.Combine(pending, name);
                 if (!File.Exists(src)) continue; // fehlt in der Sicherung: vorhandenen Verlauf behalten
+                string dest = Path.Combine(folder, name);
+                // nie durch eine Verknüpfung kopieren (Systemdatei überschreiben oder eine geschützte Datei auslesen)
+                if (AppSettings.LinkOnPath(src) != null || AppSettings.LinkOnPath(dest) != null) { failed.Add(name); continue; }
                 // eine kurz gesperrte Datei (Virenscanner) noch einmal versuchen, eine dauerhaft gesperrte melden, die übrigen trotzdem einspielen
                 for (int attempt = 1; ; attempt++)
                 {
                     try
                     {
-                        File.Copy(src, Path.Combine(folder, name), overwrite: true);
+                        AppSettings.CopyFresh(src, dest);
                         any = true;
                         break;
                     }
@@ -128,6 +168,12 @@ public static class SettingsArchive
     public static void DiscardPending(string? folder = null)
     {
         string pending = PendingIn(folder ?? AppSettings.Folder);
-        try { if (Directory.Exists(pending)) Directory.Delete(pending, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (AppSettings.LinkOnPath(pending) != null) return;
+        // kurz gesperrt (Virenscanner): noch einmal versuchen, sonst spielte ein späterer Start die Sicherung erneut ein
+        for (int attempt = 1; attempt <= 4 && Directory.Exists(pending); attempt++)
+        {
+            try { Directory.Delete(pending, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (attempt < 4) Thread.Sleep(200); }
+        }
     }
 }

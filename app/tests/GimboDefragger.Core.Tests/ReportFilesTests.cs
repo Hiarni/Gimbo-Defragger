@@ -37,12 +37,11 @@ public class ReportFilesTests
             File.SetLastWriteTime(b, DateTime.Now);
 
             var list = ReportFiles.List(dir);
-            Assert.Equal(2, list.Count);
-            Assert.Equal("b.html", list[0].FileName);
-            Assert.Equal(ReportKind.Unknown, list[0].Kind);
-            Assert.Equal("b", list[0].Subject);
-            Assert.Equal(ReportKind.Drive, list[1].Kind);
-            Assert.Equal("C: System", list[1].Subject);
+            // b.html ist neuer, aber ohne Meta-Angabe eine fremde Datei: nicht in der Liste (sonst ein Klick bis zum Papierkorb)
+            Assert.Single(list);
+            Assert.Equal("a.html", list[0].FileName);
+            Assert.Equal(ReportKind.Drive, list[0].Kind);
+            Assert.Equal("C: System", list[0].Subject);
         }
         finally
         {

@@ -206,8 +206,7 @@ public partial class DrivesView : UserControl
     {
         try
         {
-            // explorer.exe gibt den Auftrag an den laufenden Explorer des Nutzers weiter (nicht mit Administratorrechten)
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            ReportWindow.ShowInFolder(path);
         }
         catch
         {

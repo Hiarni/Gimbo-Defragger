@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -25,11 +26,9 @@ public partial class App
 
     public static string? ScreenshotFolder { get; private set; }
 
-    /// <summary>Echter Pfad der laufenden EXE (auch beim Start über die winget-Verknüpfung „gimbo-defragger“).</summary>
-    public static string ExePath { get; } = Environment.ProcessPath is { } p ? WingetPackage.RealPath(p) : "";
+    /// <summary>Pfad der laufenden EXE.</summary>
+    public static string ExePath { get; } = Environment.ProcessPath ?? "";
 
-    /// <summary>Über winget installiert: Updates laufen dann über winget statt über den eigenen Austausch der EXE.</summary>
-    public static bool InstalledByWinget { get; } = WingetPackage.IsWingetInstall(ExePath);
 
     static App() => FocusFrames.Install();
 
@@ -48,34 +47,44 @@ public partial class App
     private bool _startedAuto;
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
     private bool _autoPending;
+    private Task _autoTask = Task.CompletedTask;
+    private bool _closeAfterAuto;
     private bool _windowShown;
     private bool _exiting;
     // Während des Beendens oder Neustarts kam ein Start einer zweiten Instanz (anzeigen, Zeitplan, Auftrag): nicht verlieren
     private bool _lateShow;
     private bool _lateAuto;
-    private string[]? _lateCommand;
+    // geprüft und neu gebildet (CommandLine.ForwardArgs), nie die rohen Angaben eines anderen Prozesses
+    private readonly List<string[]> _lateCommands = new();
 
-    private bool HasLateRequest => _lateShow || _lateAuto || _lateCommand != null;
+    private bool HasLateRequest => _lateShow || _lateAuto || _lateCommands.Count > 0;
 
     private void ClearLateRequests()
     {
         _lateShow = _lateAuto = false;
-        _lateCommand = null;
+        _lateCommands.Clear();
     }
 
-    /// <summary>Argumente für den neuen Prozess: Auftrag und Zeitplan (beides, wenn beides kam), sonst nur das Fenster zeigen.</summary>
+    /// <summary>Argumente für den neuen Prozess: erster Auftrag und Zeitplan (beides, wenn beides kam), sonst nur das Fenster zeigen.</summary>
     private string LateArgs() =>
-        string.Join(" ", (_lateCommand ?? []).Select(x => x.Length == 0 || x.Contains(' ') ? "\"" + x.TrimEnd('\\') + "\"" : x)
-            .Concat(_lateAuto && _lateCommand?.Contains("--auto", StringComparer.OrdinalIgnoreCase) != true ? ["--auto"] : []));
+        string.Join(" ", _lateCommands.FirstOrDefault([]).Select(x => x.Length == 0 || x.Contains(' ') ? "\"" + x.TrimEnd('\\') + "\"" : x)
+            .Concat(_lateAuto ? ["--auto"] : []));
+
+    /// <summary>Die übrigen Aufträge an den neuen Prozess (der erste ging über die Befehlszeile); wartet auf dessen Pipe.</summary>
+    private void SendLateRest()
+    {
+        foreach (var a in _lateCommands.Skip(1)) SingleInstance.SendCommand(a);
+    }
 
     /// <summary>Neustart gescheitert, dieses Programm läuft weiter: die gemerkten Wünsche jetzt erfüllen.</summary>
     private void ReplayLateRequests()
     {
-        bool show = _lateShow, auto = _lateAuto;
-        var cmd = _lateCommand;
+        bool show = _lateShow, auto = _lateAuto || _autoPending;
+        var cmds = _lateCommands.ToList();
         ClearLateRequests();
-        if (cmd != null) _ = RunCommandAsync(CommandLine.Parse(cmd), startedByIt: false);
-        if (auto && _vm != null) _ = _vm.RunAutomaticAsync("schedule");
+        _single?.Listen();
+        foreach (var c in cmds) _ = RunCommandAsync(CommandLine.Parse(c), startedByIt: false);
+        if (auto && _vm != null && _autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
         if (show) ShowMainWindow();
     }
     private AppRelease? _release;
@@ -116,6 +125,10 @@ public partial class App
             RunHistory.OverridePath = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-shots-{Environment.ProcessId}-history.json");
         }
 
+        // eine Verknüpfung als Datenordner: lesen ja (sonst gälten Standardwerte und Autostart/Zeitplan würden entfernt), schreiben
+        // nicht (das verhindert jede Schreibstelle selbst); einmal darauf hinweisen
+        try { _dataLink = ScreenshotFolder == null ? AppSettings.LinkOnPath(AppSettings.Folder) : null; }
+        catch (Exception ex) { Debug.WriteLine(ex); } // nie am Start scheitern; jede Schreibstelle prüft selbst
         // Sprache vor dem Lesen der Befehlszeile festlegen, sonst kämen Fehler und Meldungen der Befehlszeile in der Sprache von Windows
         LoadSettings(lang);
 
@@ -126,23 +139,33 @@ public partial class App
         if (ScreenshotFolder == null && !helpOnly)
         {
             _single = new SingleInstance(restart ? TimeSpan.FromSeconds(15) : TimeSpan.Zero);
-            if (!_single.IsFirst)
+            if (!_single.IsFirst && cmd.Action != CliAction.None)
             {
-                if (cmd.Action != CliAction.None)
+                // Auftrag an das offene Gimbo übergeben (Befehlszeile, Explorer); bei --files mit absoluten Pfaden,
+                // sonst löste das laufende Gimbo relative Angaben gegen seinen eigenen Ordner auf
+                bool sent = SingleInstance.SendCommand(CommandLine.ForwardArgs(cmd));
+                // nicht angenommen: vielleicht beendet sich das laufende Gimbo gerade, dann den Auftrag selbst ausführen
+                if (!sent)
                 {
-                    // Auftrag an das offene Gimbo übergeben (Befehlszeile, Explorer); bei --files mit absoluten Pfaden,
-                    // sonst löste das laufende Gimbo relative Angaben gegen seinen eigenen Ordner auf
-                    bool sent = _single.SendCommand(CommandLine.ForwardArgs(cmd, args));
+                    _single.Dispose();
+                    _single = new SingleInstance(TimeSpan.FromSeconds(5));
+                }
+                if (sent || !_single.IsFirst)
+                {
                     ConsoleOut.Write(sent ? L.T("Auftrag an das laufende Gimbo Defragger übergeben.", "Task handed to the running Gimbo Defragger.")
                                           : L.T("Auftrag konnte nicht übergeben werden.", "The task could not be handed over."));
                     Shutdown(sent ? 0 : 1);
                     return;
                 }
-                if (!resume) _single.SignalFirst(auto);
+            }
+            if (!_single.IsFirst)
+            {
+                // Autostart (--tray) oder Fortsetzen: das schon laufende Gimbo nicht nach vorn holen
+                // ein Zeitplan-Start meldet sich auch im Infobereich (das Signal holt kein Fenster nach vorn), sonst fiele der Termin aus
+                if (!resume && (!tray || auto)) _single.SignalFirst(auto);
                 Shutdown();
                 return;
             }
-            SingleInstance.DropStaleCommands();
             // Wiederherstellung aus einer Sicherung: jetzt einspielen, das alte Programm ist beendet
             try { _restored = SettingsArchive.ApplyPending(null, out _restoreFailed); }
             catch (Exception ex) { Debug.WriteLine(ex); _restoreFailed = ["?"]; }
@@ -234,7 +257,8 @@ public partial class App
             }), () => Dispatcher.BeginInvoke(() =>
             {
                 if (_exiting) _lateAuto = true;
-                else _ = _vm.RunAutomaticAsync("schedule");
+                // wie ein Start mit --auto: Analyse und laufende Arbeit abwarten; wartet schon eine, holt sie alles Fällige nach
+                else if (_autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
             }),
             a => Dispatcher.BeginInvoke(() =>
             {
@@ -242,25 +266,30 @@ public partial class App
                 if (a.Contains(QuitArg))
                 {
                     _stopConfirmed = true;
+                    _uninstalling = true;
                     ClearLateRequests();
                     ExitApp();
                     return;
                 }
-                if (_exiting) _lateCommand = a;
-                else _ = RunCommandAsync(CommandLine.Parse(a), startedByIt: false);
+                // nur gültige Aufträge; weitergegeben wird der daraus neu gebildete, nie die rohen Schalter
+                var cmd = CommandLine.Parse(a);
+                if (cmd.Error != null || cmd.Action is CliAction.None or CliAction.Help) return;
+                if (_exiting) _lateCommands.Add(CommandLine.ForwardArgs(cmd));
+                else _ = RunCommandAsync(cmd, startedByIt: false);
             }));
         _win.FilesDropped = paths => _ = _vm.DefragFilesAsync(paths);
 
         // nach einem Neustart sind --auto und Aufträge nur weitergereicht: Gimbo lief schon und beendet sich danach nicht
         _startedAuto = auto && !restart;
         bool cli = cmd.Action != CliAction.None;
-        bool hidden = (auto || tray || resume || (cli && cmd.Exit && !restart)) && _tray.Available;
+        // beim Neustart entscheidet nur --tray: ein weitergereichtes --auto oder --exit soll das offene Fenster nicht verstecken
+        bool hidden = (((auto || (cli && cmd.Exit)) && !restart) || tray || resume) && _tray.Available;
         if (!hidden) ShowMainWindow();
-        if (auto) _ = AutoAfterAnalysisAsync();
+        if (auto && _autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
         if (cli) _ = RunCommandAsync(cmd, startedByIt: !restart);
         _ = ResumeAfterStartAsync(resume);
 
-        if (!InstalledByWinget) AppUpdate.CleanupOld(ExePath);
+        AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
         // eingetragene Zeitplan-Aufgabe mit den Einstellungen abgleichen (veraltete Häufigkeit, Uhrzeit oder Programmpfad)
         if (!demo) _ = _vm.VerifyScheduleAsync();
@@ -278,8 +307,8 @@ public partial class App
         }
         if (_restoreFailed.Count > 0 && !demo)
             ShowNotice(new Notice(NoticeKind.Warning, L.T("Wiederherstellung unvollständig", "Restore incomplete"),
-                L.T($"Nicht eingespielt (Datei gesperrt): {string.Join(", ", _restoreFailed)}. Bitte die Sicherung erneut wiederherstellen.",
-                    $"Not restored (file locked): {string.Join(", ", _restoreFailed)}. Please restore the backup again.")));
+                L.T($"Nicht eingespielt (Datei gesperrt oder eine Verknüpfung): {string.Join(", ", _restoreFailed)}. Bitte die Sicherung erneut wiederherstellen.",
+                    $"Not restored (file locked or a link): {string.Join(", ", _restoreFailed)}. Please restore the backup again.")));
         if (!demo && _settings.ExplorerMenu)
         {
             // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten).
@@ -300,37 +329,11 @@ public partial class App
                 }, DispatcherPriority.Background);
             }, TaskScheduler.Default);
         }
-        AfterWingetStart(args);
         // installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen
         if (!_vm.Demo) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, MainViewModel.AppVersion));
         // neues Icon nach einem Update: Startmenü und angeheftete Symbole sollen es gleich zeigen
         if (!_vm.Demo) IconCache.RefreshOnce(_settings, MainViewModel.AppVersion);
         _ = UpdateLoopAsync();
-    }
-
-    /// <summary>winget: einmal einen Startmenü-Eintrag anlegen (portable Pakete haben keinen) und nach einem Update über winget
-    /// das Ergebnis melden.</summary>
-    private void AfterWingetStart(string[] args)
-    {
-        if (InstalledByWinget && !_settings.WingetShortcutCreated && ExePath.Length > 0)
-        {
-            StartMenuShortcut.Create(Title, ExePath, L.T("Defragmentiert und ordnet Festplatten", "Defragments and organizes drives"));
-            _settings.WingetShortcutCreated = true;
-            _settings.Save();
-        }
-        int wi = Array.FindIndex(args, a => a.Equals("--nach-winget-update", StringComparison.OrdinalIgnoreCase));
-        if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int code) && _vm != null)
-        {
-            string text = WingetPackage.ResultText(code, MainViewModel.AppVersion);
-            _vm.UpdateStatus = text;
-            var kind = WingetPackage.Interpret(code) switch
-            {
-                WingetUpgradeResult.Updated => NoticeKind.Done,
-                WingetUpgradeResult.NotYetAvailable => NoticeKind.Info,
-                _ => NoticeKind.Warning,
-            };
-            ShowNotice(new Notice(kind, L.T("Update über winget", "Update via winget"), text));
-        }
     }
 
     private static bool Has(string[] args, string a) => args.Any(x => x.Equals(a, StringComparison.OrdinalIgnoreCase));
@@ -349,8 +352,14 @@ public partial class App
     }
 
     /// <summary>Die Einstellungsdatei war unlesbar: einmal sagen, dass sie zurückgesetzt oder aus der Sicherung geholt wurde.</summary>
+    private string? _dataLink;
+
     private void WarnBrokenSettings()
     {
+        if (_dataLink != null)
+            ShowNotice(new Notice(NoticeKind.Warning, L.T("Datenordner ist eine Verknüpfung", "Data folder is a link"),
+                L.T("Gimbo speichert aus Sicherheitsgründen nichts durch eine Verknüpfung (Einstellungen, Verlauf, Berichte). Bitte wieder als normalen Ordner anlegen: ",
+                    "For safety Gimbo saves nothing through a link (settings, history, reports). Please make it a normal folder again: ") + _dataLink));
         string? text = null;
         if (_settings.RestoredFromBackup)
             text = L.T("Die Einstellungen waren unlesbar und wurden aus der Sicherung geholt.", "The settings were unreadable and were restored from the backup.");
@@ -419,16 +428,32 @@ public partial class App
         _drives?.Dispose();
         if (_win != null) _win.ReallyClose = true;
         _win?.Close();
+        await StopListeningAsync();
         _single?.Dispose();
-        if (HasLateRequest && ExePath.Length > 0)
+        // beim Deinstallieren nie neu starten: die EXE wäre für den Deinstallierer belegt
+        if (HasLateRequest && !_uninstalling && ExePath.Length > 0)
         {
-            try { Process.Start(new ProcessStartInfo(ExePath, LateArgs()) { UseShellExecute = false }); }
+            try
+            {
+                Process.Start(new ProcessStartInfo(ExePath, LateArgs()) { UseShellExecute = false });
+                SendLateRest();
+            }
             catch { }
         }
         Shutdown();
     }
 
     /// <summary>Gemeinsam für Beenden und Neustart: Läufe anhalten, Lage und Einstellungen sichern, auf die Aufgabenplanung warten.</summary>
+    /// <summary>
+    /// Ab jetzt warten neue Aufträge auf den neuen Prozess (sonst gingen sie zwischen hier und dem Beenden verloren). Einen
+    /// gerade gelesenen noch annehmen und die übergebenen (BeginInvoke) abarbeiten, bevor die Liste für den neuen Prozess entsteht.
+    /// </summary>
+    private async Task StopListeningAsync()
+    {
+        if (_single != null) await _single.StopListening();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+    }
+
     private async Task StopForExitAsync()
     {
         _exiting = true;
@@ -440,6 +465,7 @@ public partial class App
         _win?.Hide();
         await StopRunsAsync();
         _vm?.ForgetUnstartedAutoRun();
+        if (_uninstalling) _settings.Pending.Clear(); // deinstalliert: nichts nach einer Neuinstallation ungefragt fortsetzen
         _settings.Save();
         await WaitForWindowsTasksAsync();
     }
@@ -484,9 +510,13 @@ public partial class App
             await StopForExitAsync();
             // erst jetzt, nach allem Warten: wollte inzwischen jemand das Fenster sehen, nicht versteckt neu starten,
             // und was kam (Zeitplan, Auftrag aus dem Explorer), an den neuen Prozess weitergeben
+            await StopListeningAsync();
             if (_lateShow) extra = extra.Where(a => a != "--tray").ToArray();
+            if (_autoPending) _lateAuto = true; // wartende Zeitplan-Pflege an den neuen Prozess
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []).Append(LateArgs()).Where(a => a.Length > 0));
-            Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
+            // während des Wartens kam das Deinstallieren: nur beenden, sonst wäre die EXE für den Deinstallierer belegt
+            if (!_uninstalling)
+                Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
         }
         catch (Exception ex)
         {
@@ -515,6 +545,8 @@ public partial class App
         {
             // nichts darf das Beenden aufhalten
         }
+        // erst ohne Sperre: sonst hielte sich der neue Prozess (wartet 15 s auf sie) für eine zweite Instanz
+        if (!_uninstalling) SendLateRest();
         Shutdown();
         return true;
     }
@@ -557,7 +589,7 @@ public partial class App
             if (window != null) SystemThemeWatcher.UnWatch(window);
             ApplicationThemeManager.Apply(_settings.Theme == ThemeChoice.Light ? ApplicationTheme.Light : ApplicationTheme.Dark);
         }
-        ThemeBrushes.Refresh(); // meldet Changed, darüber wird auch die Legende neu eingehängt
+        // kein eigenes ThemeBrushes.Refresh: Apply meldet Changed, darüber frischt ThemeBrushes auf und hängt die Legende neu ein
     }
 
     // ================= Start mit Windows, Infobereich =================
@@ -580,7 +612,19 @@ public partial class App
             string? err;
             try { err = WindowsTasks.SetAutostart(on, minimized, exe); }
             catch (Exception ex) { err = ex.Message; }
-            if (err != null) Dispatcher.BeginInvoke(() => ShowNotice(new Notice(NoticeKind.Warning, L.T("Autostart", "Autostart"), err)));
+            if (err == null) return;
+            // außerhalb von „Programme“: einmal mit Grund ausschalten statt bei jedem Start zu warnen
+            bool turnOff = on && WindowsTasks.RefusedAsUnsafe(err, exe);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (turnOff && _settings.StartWithWindows)
+                {
+                    _settings.StartWithWindows = false;
+                    _settings.Save();
+                    _vm?.RefreshSettings();
+                }
+                ShowNotice(new Notice(NoticeKind.Warning, turnOff ? L.T("Autostart ausgeschaltet", "Autostart turned off") : L.T("Autostart", "Autostart"), err));
+            });
         }, TaskScheduler.Default);
     }
 
@@ -621,11 +665,13 @@ public partial class App
             return;
         }
         // erst die automatische Analyse beim Start abwarten, sonst wäre das Laufwerk „beschäftigt“
-        for (int i = 0; i < 600 && _vm.Drives.Any(d => d.State == DriveState.Analyzing); i++) await Task.Delay(250);
+        while (_vm.Drives.Any(d => d.State == DriveState.Analyzing)) await Task.Delay(250); // ohne Grenze, wie die Automatik
         if (!cmd.Exit || !startedByIt) ShowMainWindow();
         if (cmd.Job != Core.Engine.JobKind.Files) ConsoleOut.Write(L.T("Gimbo Defragger arbeitet …", "Gimbo Defragger is working …"));
         string result = await _vm.ExecuteAsync(cmd);
         ConsoleOut.Write(result);
+        // eine wartende Zeitplan-Pflege erst erledigen lassen (dann beendet OnBatchFinished)
+        await _autoTask;
         if (startedByIt && cmd.Exit && !_vm.AnyRunning) ExitApp();
     }
 
@@ -639,9 +685,19 @@ public partial class App
         // die Analyse beim Start abwarten: ein Laufwerk, das noch eingelesen wird, gilt als beschäftigt, und mit --resume
         // würde sich das Programm sonst beenden, bevor der Lauf weitergehen konnte
         // ebenso eine geplante Pflege, die gerade darauf wartet: sonst schnappte das Fortsetzen ihr das Laufwerk weg
-        for (int i = 0; i < 600 && !_exiting && (_autoPending || _vm.Drives.Any(d => d.State == DriveState.Analyzing)); i++) await Task.Delay(500);
+        while (!_exiting && (_autoPending || _vm.Drives.Any(d => d.State == DriveState.Analyzing))) await Task.Delay(500); // ohne Grenze, wie die Automatik
         if (_exiting) return;
         await _vm.ResumePendingAsync();
+        // lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
+        // sonst beendete sich Gimbo in der Lücke), erst dann leise beenden
+        while (resumeStart && !_exiting)
+        {
+            while (!_exiting && _vm.AnyRunning) await Task.Delay(2000);
+            if (_exiting || !_vm.HasLeftovers) break;
+            _vm.ResumeLeftovers();
+            await Task.Delay(2000);
+            if (!_vm.AnyRunning) break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
+        }
         // nur für das Fortsetzen gestartet und nie geöffnet: nach getaner Arbeit leise beenden
         if (resumeStart && !_windowShown && !_settings.StartWithWindows && !_vm.AnyRunning && !_exiting) ExitApp();
     }
@@ -649,6 +705,7 @@ public partial class App
 
     /// <summary>Das Anhalten laufender Optimierungen ist schon bestätigt (Update): Beenden/Neustart fragen nicht noch einmal.</summary>
     private bool _stopConfirmed;
+    private bool _uninstalling;
 
     private async Task AutoAfterAnalysisAsync()
     {
@@ -657,21 +714,33 @@ public partial class App
         _autoPending = true;
         try
         {
-            // ohne Obergrenze: eine große Platte, deren Analyse länger dauert, fiele sonst aus der Pflege
-            while (_vm.Drives.Any(d => d.State == DriveState.Analyzing))
+            // ohne Obergrenze: eine große Platte, deren Analyse länger dauert, fiele sonst aus der Pflege; läuft schon etwas
+            // (fortgesetzte Läufe nach dem Anmelden, ein Lauf von Hand), danach: sonst bräche die Pflege still ab
+            while (!_exiting && (_vm.AnyRunning || _vm.Drives.Any(d => d.State == DriveState.Analyzing)))
                 await Task.Delay(500);
         }
         finally
         {
-            _autoPending = false;
+            // beim Beenden bleibt sie als wartend stehen: ein Neustart gibt sie weiter (oder holt sie nach, wenn er scheitert)
+            if (!_exiting) _autoPending = false;
         }
+        if (_exiting) return;
         await _vm.RunAutomaticAsync("schedule");
+        // „Danach: Programm schließen“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
+        // (an dieser Pflege hängen, nicht an irgendeinem späteren Durchgang, sonst schlösse Tage später die Leerlauf-Pflege)
+        if (!_closeAfterAuto) return;
+        while (!_exiting && _closeAfterAuto && _vm.AnyRunning) await Task.Delay(500);
+        bool close = _closeAfterAuto && !_exiting;
+        _closeAfterAuto = false;
+        if (close) ExitApp();
     }
 
     private void OnBatchFinished(BatchOutcome outcome)
     {
         if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
+        // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
+        if (outcome.Stopped) _closeAfterAuto = false;
         // für diesen Durchgang gewählt (Leiste, Infobereich), sonst die gespeicherte Einstellung (die Leiste zeigt sie ohne
         // eigene Wahl an, also muss sie auch gelten); die Leerlauf-Automatik nie
         var action = outcome.AfterThisRun ?? (outcome.IdleOnly ? AfterRunAction.Nothing : _settings.After);
@@ -693,7 +762,9 @@ public partial class App
         switch (action)
         {
             case AfterRunAction.CloseApp:
-                ExitApp();
+                // eine wartende Zeitplan-Pflege erst noch erledigen und danach schließen (sonst fiele sie still aus)
+                if (_autoPending) _closeAfterAuto = true;
+                else ExitApp();
                 return;
             case AfterRunAction.Sleep:
                 if (!Power.Sleep()) WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false);
@@ -706,7 +777,7 @@ public partial class App
                 break;
         }
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
-        if (automatic && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
+        if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
     }
 
     /// <summary>Wird der PC gerade benutzt? Dann nicht ausschalten. Verlangt keine Eingabe seit Beginn des Durchgangs, höchstens aber
@@ -757,40 +828,22 @@ public partial class App
             // Vorabversionen (Alpha/Beta) nur anbieten, solange selbst eine Vorabversion läuft
             int stage = AppUpdate.ParseStage(MainViewModel.AppVersion);
             var found = await AppUpdate.CheckGitHubAsync(http, includePrerelease: stage < AppUpdate.Final);
+            // inzwischen läuft eine Installation (Suche begann kurz vor dem Klick): nichts überschreiben, keine zweite Meldung
+            if (_installingUpdate && _release != null) return;
             _settings.LastUpdateCheck = DateTime.Now;
             _settings.Save();
             var current = AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0));
             _release = AppUpdate.NewerThan(current, stage, found);
-            if (InstalledByWinget && _release != null)
-            {
-                // winget-Installation: angeboten wird nur, was winget schon kennt. Ein neueres Release, das Microsoft noch prüft, wird nur genannt.
-                Version? inWinget = null;
-                bool wingetOk = false;
-                try { inWinget = await WingetPackage.CheckAsync(http); wingetOk = true; } catch { }
-                if (wingetOk && (inWinget == null || inWinget <= current))
-                {
-                    _vm.UpdateAvailable = false;
-                    _vm.UpdateStatus = L.T($"Version {_release.VersionText} ist erschienen und kommt in den nächsten Tagen über winget (Microsoft prüft neue Versionen vor der Freigabe).",
-                                           $"Version {_release.VersionText} has been released and arrives via winget in the next days (Microsoft reviews new versions first).");
-                    _release = null;
-                    return;
-                }
-                if (inWinget != null) _release = new AppRelease(inWinget, "winget");
-            }
             if (_release == null)
             {
                 _vm.UpdateAvailable = false;
-                _vm.UpdateStatus = InstalledByWinget
-                    ? L.T("Du hast die neueste Version (installiert über winget).", "You have the latest version (installed via winget).")
-                    : L.T("Du hast die neueste Version.", "You have the latest version.");
+                _vm.UpdateStatus = L.T("Du hast die neueste Version.", "You have the latest version.");
                 return;
             }
             _vm.UpdateAvailable = true;
-            _vm.UpdateStatus = InstalledByWinget
-                ? L.T($"Neue Version {_release.VersionText} verfügbar (winget).", $"New version {_release.VersionText} available (winget).")
-                : L.T($"Neue Version {_release.VersionText} verfügbar.", $"New version {_release.VersionText} available.");
-            bool canWrite = InstalledByWinget || AppUpdate.CanWrite(ExePath);
-            if (_settings.AutoUpdate && canWrite && !InstalledByWinget && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
+            _vm.UpdateStatus = L.T($"Neue Version {_release.VersionText} verfügbar.", $"New version {_release.VersionText} available.");
+            bool canWrite = AppUpdate.CanWrite(ExePath);
+            if (_settings.AutoUpdate && canWrite && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
                 && !_autoPending && !_vm.Drives.Any(d => d.IsWorking))
             {
                 await InstallUpdateAsync(auto: true);
@@ -836,11 +889,6 @@ public partial class App
         var release = _release;
         if (release == null) return;
         if (!ConfirmStopForUpdate(release)) return;
-        if (InstalledByWinget)
-        {
-            UpdateWithWinget(release);
-            return;
-        }
         var exe = ExePath;
         try
         {
@@ -899,31 +947,6 @@ public partial class App
         _stopConfirmed = false;
         vm.UpdateAvailable = true;
         vm.UpdateStatus = L.T($"Neue Version {release.VersionText} verfügbar.", $"New version {release.VersionText} available.");
-    }
-
-    /// <summary>winget tauscht die EXE nur, wenn Gimbo beendet ist: Ein Hilfsskript wartet darauf, ruft „winget upgrade“ auf
-    /// und startet Gimbo mit dem Ergebnis neu.</summary>
-    private void UpdateWithWinget(AppRelease offer)
-    {
-        if (!Dialog.OkCancel(L.T($"Gimbo Defragger wird jetzt beendet und mit winget auf Version {offer.VersionText} aktualisiert. Ein Konsolenfenster zeigt den Fortschritt, danach startet Gimbo neu.",
-                                 $"Gimbo Defragger now closes and is updated to version {offer.VersionText} with winget. A console window shows the progress, then Gimbo restarts.")))
-        {
-            _stopConfirmed = false;
-            return;
-        }
-        try
-        {
-            var psi = new ProcessStartInfo("powershell.exe", WingetPackage.UpgradeArguments()) { UseShellExecute = false };
-            psi.Environment["GIMBO_EXE"] = ExePath;
-            psi.Environment["GIMBO_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-            Process.Start(psi);
-            ExitApp();
-        }
-        catch (Exception ex)
-        {
-            _stopConfirmed = false;
-            _vm!.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + AppUpdate.Describe(ex);
-        }
     }
 
     // ================= Screenshots =================

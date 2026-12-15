@@ -1,5 +1,8 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using Wpf.Ui.Controls;
 
 namespace GimboDefragger.App.Controls;
@@ -21,6 +24,24 @@ public sealed class SettingCard : ContentControl
 
     public static readonly DependencyProperty WideProperty =
         DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(SettingCard), new PropertyMetadata(false));
+
+    /// <summary>
+    /// Sprachausgabe: das Eingabefeld heißt wie die Karte, sonst hört man nur „Umschalter, Aus“ oder „Bearbeiten“. Erst hier,
+    /// wenn der Inhalt fertig aufgebaut ist (auch das Feld in einem Panel); Knöpfe mit Text (auch Wochentage) behalten ihn.
+    /// </summary>
+    protected override void OnInitialized(EventArgs e)
+    {
+        base.OnInitialized(e);
+        var field = Content switch
+        {
+            Panel p => p.Children.OfType<Control>().FirstOrDefault(c => c is System.Windows.Controls.TextBox or System.Windows.Controls.ComboBox or ToggleButton),
+            Control c => c,
+            _ => null,
+        };
+        if (field is null or ButtonBase { Content: not null }) return;
+        if (field.ReadLocalValue(AutomationProperties.NameProperty) == DependencyProperty.UnsetValue)
+            field.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(Header)) { Source = this });
+    }
 
     public string Header
     {

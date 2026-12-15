@@ -79,6 +79,8 @@ public sealed record RunReport
     public long FragmentedAfter { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
+    /// <summary>Anteil, den ein Lauf beheben kann (ohne ausgeschlossene und gesperrte Dateien); danach richten sich Automatik und Grenze. Null: ältere Einträge.</summary>
+    public double? ActionableAfter { get; init; }
     /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
     public bool FragMeasured { get; init; } = true;
     public long GapsBefore { get; init; }

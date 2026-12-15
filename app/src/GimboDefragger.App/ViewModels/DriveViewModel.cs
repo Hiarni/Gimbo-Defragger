@@ -105,6 +105,8 @@ public sealed partial class DriveViewModel : ObservableObject
 
     public string Name => $"{Letter} {Title}";
 
+    public override string ToString() => Name; // Sprachausgabe und Tippsuche in der Liste
+
     public bool IsHdd => Info.Media == MediaKind.Hdd;
 
     public bool IsSsd => Info.Media == MediaKind.Ssd;
@@ -280,11 +282,24 @@ public sealed partial class DriveViewModel : ObservableObject
     // Hinweis einer abgebrochenen oder gescheiterten Analyse; verschwindet mit der nächsten gelungenen
     private string? _analysisNote;
 
+    /// <summary>Letzte Analyse abgebrochen oder gescheitert: die Kennzahlen sind nicht frisch.</summary>
+    public bool LastAnalysisFailed => _analysisNote != null;
+
+    /// <summary>Die letzte Analyse hat der Nutzer gestoppt (gilt als gewollt, nicht als Fehler).</summary>
+    public bool AnalysisStopped { get; private set; }
+
+    /// <summary>Grund, warum auf einem gesperrten Laufwerk nur „Optimieren“ und „Defragmentieren“ gehen.</summary>
+    public static string OnlyWindowsText => L.T("Windows sperrt hier den Zugriff auf einzelne Dateien; nur die Windows-Optimierung des ganzen Laufwerks ist möglich.",
+        "Windows blocks access to single files here; only the Windows optimization of the whole drive is possible.");
+
     public async Task AnalyzeAsync(AppSettings settings, CancellationToken outer = default)
     {
         if (!Supported || IsWorking) return;
         await AnalyzeCoreAsync(settings, outer, keepBusy: false);
     }
+
+    /// <summary>Zeitpunkt (UTC) der letzten eigenen Analyse (die Nachtpflege liest ältere neu ein).</summary>
+    public DateTime AnalyzedAt { get; private set; }
 
     /// <summary>
     /// Laufwerk einlesen. keepBusy: Teil eines Laufs, der Zustand fällt danach nicht auf „untätig“, sondern bleibt
@@ -314,7 +329,11 @@ public sealed partial class DriveViewModel : ObservableObject
                 finally { Release(vol); }
             });
             fresh = true;
+            // lesbar geworden (Sperre war falsch erkannt oder ist weg): wieder selbst pflegen statt über Windows
+            Blocked = false;
+            BlockedText = "";
             var statsBefore = Stats;
+            AnalyzedAt = DateTime.UtcNow;
             Model = model;
             _shadowTask = LoadShadowsAsync();
             // ist das Laufwerk gewählt, hat die Hauptansicht beim Wechsel des Modells die Kennzahlen schon berechnet: nicht doppelt
@@ -365,6 +384,7 @@ public sealed partial class DriveViewModel : ObservableObject
             ResultTone = GimboDefragger.App.Controls.UiTone.Error;
             ResultText = L.T($"Analyse fehlgeschlagen: {ex.Message}", $"Analysis failed: {ex.Message}");
             _analysisNote = ResultText;
+            AnalysisStopped = false;
         }
         finally
         {
@@ -383,6 +403,7 @@ public sealed partial class DriveViewModel : ObservableObject
                 ResultTone = GimboDefragger.App.Controls.UiTone.Ok;
             }
             _analysisNote = null;
+            AnalysisStopped = false;
             State = DriveState.Idle;
             // Teil eines Laufs: gleich wieder „wartet“. Beides geschieht ohne await dazwischen, also sieht niemand den
             // Zwischenstand; der kurze Wechsel auf Idle lässt den Stand der Analyse wie bisher in Verlauf und „Stand“ eingehen.
@@ -395,6 +416,7 @@ public sealed partial class DriveViewModel : ObservableObject
             ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
             ResultText = L.T("Analyse abgebrochen", "Analysis cancelled");
             _analysisNote = ResultText;
+            AnalysisStopped = true;
         }
     }
 
@@ -561,7 +583,7 @@ public sealed partial class DriveViewModel : ObservableObject
         {
             if (job == JobKind.Check) return await CheckAsync(settings, automatic, ct);
             // TRIM braucht keine Analyse: nicht erst das ganze Laufwerk einlesen
-            if (job == JobKind.Retrim) return await TrimAsync(settings, automatic, ct);
+            if (job == JobKind.Retrim) return await TrimAsync(automatic, ct);
             if (Model == null && !Blocked)
             {
                 // eingebaute Analyse: der Zustand bleibt die ganze Zeit „arbeitet“
@@ -572,13 +594,13 @@ public sealed partial class DriveViewModel : ObservableObject
                     return null;
                 }
             }
-            if (Blocked && job == JobKind.Files)
+            // gesperrt: Windows kann nur das ganze Laufwerk optimieren, ein kleiner Auftrag darf nicht zu diesem langen werden
+            if (Blocked && job is not (JobKind.Optimize or JobKind.Defragment))
             {
                 LastRunNotPossible = true;
                 State = DriveState.Idle;
                 ResultTone = GimboDefragger.App.Controls.UiTone.Warn;
-                ResultText = L.T("Windows sperrt hier den Zugriff auf einzelne Dateien; nur die Windows-Optimierung des ganzen Laufwerks ist möglich.",
-                                 "Windows blocks access to single files here; only the Windows optimization of the whole drive is possible.");
+                ResultText = OnlyWindowsText;
                 return null;
             }
             // Probelauf nur von Hand: ein vergessener Haken soll die nächtliche Pflege nicht dauerhaft leerlaufen lassen
@@ -620,7 +642,6 @@ public sealed partial class DriveViewModel : ObservableObject
             // Stand der Wiederherstellungspunkte vor dem Lauf, um danach das Wachstum zu zeigen
             ShadowInfo? shadowsBefore = Shadows is { Any: true } && !Demo ? await Task.Run(() => ShadowCopies.Query(Info.Root)) ?? Shadows : Shadows;
             RemainingText = "";
-            var sw = Stopwatch.StartNew();
             RunReport report;
             // Laufwerk erst jetzt öffnen und in jedem Fall wieder freigeben, auch wenn der Aufbau des Laufs scheitert
             var vol = Volume();
@@ -686,6 +707,7 @@ public sealed partial class DriveViewModel : ObservableObject
                 DryRun = report.DryRun,
                 FragmentationBefore = report.FragmentationBefore,
                 FragmentationAfter = report.FragmentationAfter,
+                ActionableAfter = report.ActionableAfter,
                 FilesMoved = report.FilesMoved,
                 BytesMoved = report.BytesMoved,
                 Duration = report.Duration,
@@ -723,7 +745,7 @@ public sealed partial class DriveViewModel : ObservableObject
         }
     }
 
-    private async Task<RunReport?> TrimAsync(AppSettings settings, bool automatic, CancellationToken ct)
+    private async Task<RunReport?> TrimAsync(bool automatic, CancellationToken ct)
     {
         State = DriveState.Running;
         Phase = L.T("TRIM wird ausgeführt …", "Running TRIM …");
@@ -752,7 +774,7 @@ public sealed partial class DriveViewModel : ObservableObject
                 output = L.T("abgebrochen", "cancelled");
             }
         }
-        var report = new RunReport { Job = JobKind.Retrim, Cancelled = ct.IsCancellationRequested, Duration = sw.Elapsed };
+        var report = new RunReport { Job = JobKind.Retrim, Cancelled = !ok && ct.IsCancellationRequested, Duration = sw.Elapsed };
         ResultText = ok
             ? L.T($"TRIM fertig in {Fmt.Duration(sw.Elapsed)}: die SSD kennt jetzt alle freien Bereiche", $"TRIM done in {Fmt.Duration(sw.Elapsed)}: the SSD now knows all free areas")
             : report.Cancelled ? L.T("TRIM abgebrochen", "TRIM cancelled")
@@ -841,7 +863,8 @@ public sealed partial class DriveViewModel : ObservableObject
             }
         }
         LastCheck = result;
-        bool cancelled = ct.IsCancellationRequested;
+        // wie bei der Windows-Optimierung: ein Stopp nach getaner Arbeit macht das Ergebnis nicht zu „abgebrochen“
+        bool cancelled = !result.Ok && ct.IsCancellationRequested;
         if (result.Ok && !Demo) { settings.CheckedDrives[Letter] = DateTime.Now; settings.Save(); }
         ResultText = cancelled ? L.T("Prüfung abgebrochen", "Check cancelled")
             : result.Problems ? result.Summary + ". " + DiskCheck.RepairHint(Letter, Info.IsSystem)

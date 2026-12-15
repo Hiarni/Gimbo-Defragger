@@ -37,8 +37,8 @@ public static class Classifier
         var boot = bootFiles is { Count: > 0 } ? new HashSet<string>(bootFiles, StringComparer.OrdinalIgnoreCase) : null;
         // Muster laufen gegen jede Datei (Millionen): kompiliert
         var patterns = settings.Exclusions.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => ToRegex(s, compiled: true)).ToList();
-        string letter = model.Info.Letter;
-        var fast = settings.FastFolders.Where(s => IsOnDrive(s, letter)).Select(s => ToRegex(s, compiled: true)).ToList();
+        // auch ohne Laufwerksbuchstaben („*\SteamLibrary“) wie bei den Ausnahmen; ein Muster für ein anderes Laufwerk trifft hier nichts
+        var fast = settings.FastFolders.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => ToRegex(s, compiled: true)).ToList();
         // Ordnerpfade nur einmal je Ordner bilden, nicht für jede Datei die ganze Elternkette (gilt nur für diesen Aufruf)
         var dirs = new Dictionary<ulong, string>();
 
@@ -78,10 +78,6 @@ public static class Classifier
         if (want) model.SetFlags(f, FileFlags.Large);
         else model.SetFlags(f, FileFlags.None, FileFlags.Large);
     }
-
-    /// <summary>Ordner wie "D:\Spiele" gehört zu Laufwerk "D:".</summary>
-    public static bool IsOnDrive(string path, string letter) =>
-        !string.IsNullOrWhiteSpace(path) && path.Trim().StartsWith(letter.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Datei oder Ordner aus <paramref name="paths"/> (ein Ordner zählt mit allem darunter).</summary>
     public static Func<FileItem, bool> Matcher(VolumeModel model, IEnumerable<string> paths)
@@ -150,15 +146,18 @@ public static class Classifier
     {
         var opt = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | (compiled ? RegexOptions.Compiled : RegexOptions.None);
         string p = pattern.Trim().Trim('"').Replace('/', '\\');
-        bool hasWildcard = p.Contains('*') || p.Contains('?');
-        // "D:\VMs\" meint den Ordner VMs: ohne den abschließenden Backslash, sonst passt keine Datei darunter
-        if (!hasWildcard) p = p.TrimEnd('\\');
+        // "D:\VMs\" und "D:\Spiele\*\" meinen Ordner: ohne den abschließenden Backslash, sonst passt keine Datei darunter
+        p = p.TrimEnd('\\');
         if (p.Length == 0) return new Regex("(?!)", opt); // leeres Muster trifft nichts
         // Laufwerkswurzel ("D:" oder "D:\"): alles auf dem Laufwerk
         if (p.Length == 2 && p[1] == ':') return new Regex("^" + Regex.Escape(p) + @"\\.*$", opt);
         string rx = Regex.Escape(p).Replace(@"\*", ".*").Replace(@"\?", ".");
-        if (!hasWildcard) rx += @"(\\.*)?";
-        if (!p.Contains('\\')) rx = @"(.*\\)?" + rx; // nur Dateiname oder Muster: überall
+        // endet es auf einen Ordner („C:\Users\*\AppData\Local\Temp“): alles darunter. Ein Namensmuster („*.bak“) nicht,
+        // sonst fiele jeder Ordner „x.bak“ samt Inhalt mit heraus
+        string last = p[(p.LastIndexOf('\\') + 1)..];
+        if (!(last.Contains('*') || last.Contains('?'))) rx += @"(\\.*)?";
+        // ohne Laufwerksbuchstaben gilt es auf jedem Laufwerk: "Steam\steamapps" in jedem Ordner, "\Temp" ab der Wurzel
+        if (!(p.Length > 1 && p[1] == ':')) rx = (p[0] == '\\' ? "[a-z]:" : @"(.*\\)?") + rx;
         return new Regex("^" + rx + "$", opt);
     }
 

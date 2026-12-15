@@ -96,7 +96,7 @@ internal sealed class NoticeWindow : FlyoutWindow
         card.Cursor = System.Windows.Input.Cursors.Hand;
         card.MouseLeftButtonUp += (_, e) =>
         {
-            if (e.OriginalSource is DependencyObject d && IsInButton(d)) return;
+            if (TrayUi.InButton(e.OriginalSource as DependencyObject)) return;
             act(Notifier.ActionOpen);
         };
         SetCard(card);
@@ -104,13 +104,6 @@ internal sealed class NoticeWindow : FlyoutWindow
         MouseEnter += (_, _) => _timer.Stop();
         MouseLeave += (_, _) => { _timer.Interval = TimeSpan.FromSeconds(4); _timer.Start(); };
         Closed += (_, _) => _timer.Stop();
-    }
-
-    private static bool IsInButton(DependencyObject d)
-    {
-        for (var x = d; x is not null; x = x is Visual ? VisualTreeHelper.GetParent(x) : LogicalTreeHelper.GetParent(x))
-            if (x is System.Windows.Controls.Primitives.ButtonBase) return true;
-        return false;
     }
 
     public void ShowNear(TrayNative.Rect? anchor)

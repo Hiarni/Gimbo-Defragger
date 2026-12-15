@@ -96,6 +96,13 @@ public class SettingsArchiveTests
             Assert.Equal("{\"ReportRunDays\": 7}", File.ReadAllText(Path.Combine(dir, "settings.json")));
             Assert.Equal("[1]", File.ReadAllText(Path.Combine(dir, "history.json"))); // kaputter Verlauf übersprungen
 
+            // gültiges JSON, aber nicht in der Form, in der Gimbo liest: ebenso übersprungen
+            Zip(zip, ("settings.json", "{}"), ("history.json", "{}"), ("frag-history.json", "{\"C:|1\": null}"));
+            SettingsArchive.Stage(zip, dir);
+            Assert.True(SettingsArchive.ApplyPending(dir, out _));
+            Assert.Equal("[1]", File.ReadAllText(Path.Combine(dir, "history.json")));
+            Assert.False(File.Exists(Path.Combine(dir, "frag-history.json")));
+
             SettingsArchive.Stage(zip, dir);
             SettingsArchive.DiscardPending(dir); // Neustart gescheitert: nichts bleibt für später liegen
             Assert.False(SettingsArchive.ApplyPending(dir, out _));

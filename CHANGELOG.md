@@ -12,6 +12,55 @@
 
 </div>
 
+## 3.0.0
+
+- **Gründlich überprüft:** Der ganze Code wurde in vielen Runden Zeile für Zeile geprüft, über 100 Fehler sind behoben, die Tests sind von 215 auf 250 gewachsen
+- **Sicherer mit Administratorrechten:** Aufträge laufen über eine Verbindung, die nur Programme mit Adminrechten erreichen; Gimbo schreibt und löscht in seinen Ordnern nie über Verknüpfungen, und Zeitplan, Autostart und Fortsetzen starten nur noch eine Gimbo-Datei unter „Programme“
+- **Portable Version ohne Zeitplan:** Zeitplan, Start mit Windows und Fortsetzen nach einem Neustart gibt es nur noch mit dem Setup, weil andere Programme die portable EXE austauschen könnten. Wer die portable Version so genutzt hat, sieht nach dem Update einen Hinweis und installiert am besten das Setup
+- **Große, alte Dateien bleiben hinten:** Lücken schließen, Defragmentieren und Boot-Optimierung holen sie nicht mehr nach vorn, damit das nächste Optimieren sie nicht wieder zurückschieben muss
+- **Ein Maß für die Fragmentierung:** Automatik, Empfehlung, Verlauf, Prognose und Berichte messen nur noch, was sich beheben lässt; ausgeschlossene, gesperrte und komprimierte Dateien lösen keine Pflege mehr aus
+- **Befehlszeile mit `--exit` für eigene Aufgaben:** keine Rückfragen mehr, im Zweifel bleibt das Laufwerk unangetastet und Gimbo meldet es per Benachrichtigung
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Alle stoppen“ und Beenden hielten wartende Pflege und spätere Aufträge nicht zuverlässig an |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Nach einem Neustart oder Update gingen Zeitplan-Starts und Aufträge verloren, die in der Zwischenzeit kamen |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein abgebrochenes Herunterfahren ließ Gimbo ohne Symbol und Fenster zurück |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Die Nachtpflege arbeitete mit einer Analyse von vor Tagen, wenn das Fenster offen geblieben war |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Scheiterte die Analyse eines Laufwerks, wurde es still übergangen oder nach altem Stand gepflegt |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein Laufwerk, das nicht eingelesen werden konnte, wurde nicht gemeldet, wenn andere Laufwerke liefen |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Alle Laufwerke“ wurde zur festen Liste, sobald ein USB-Stick nicht angehakt war |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Fehlte die Windows-Aufgabe des Zeitplans, merkte Gimbo es nicht |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Fortsetzen nach einem Neustart konnte auf einem anderen Laufwerk mit demselben Buchstaben weitermachen oder ewig stehen bleiben |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Lücken schließen holte große, alte Dateien vom Ende nach vorn, das nächste Optimieren schob sie wieder zurück |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Ausnahmen und schnelle Ordner ohne Laufwerksbuchstaben oder mit „\“ am Ende griffen nicht |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Muster wie *.bak trafen auch Ordner und schlossen damit deren ganzen Inhalt aus |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Optimieren zerlegte manche Dateien zweimal, Nacharbeit zählte sie doppelt |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Eine gelöschte oder geänderte Datei galt für den Rest des Laufs als gesperrt |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Auf einem schreibgeschützten Datenträger wartete der Lauf bei jeder Datei erneut |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Boot-Optimierung brachte die Ladereihenfolge durcheinander, wenn eine Datei schon vorn lag |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Eine stark zerstreute MFT ließ sich nicht vollständig einlesen |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Die Windows-Analyse gesperrter Laufwerke wurde nur auf Deutsch und Englisch verstanden |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Ein Programm ohne Adminrechte konnte über Verknüpfungen in Gimbos Ordnern Dateien anderswo überschreiben oder löschen lassen |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Ein Programm ohne Adminrechte konnte sich als laufendes Gimbo ausgeben und Aufträge annehmen |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Ohne Rückfrage (Befehlszeile mit --exit) startete Lücken schließen trotz Wiederherstellungspunkten |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Wiederherstellen spielte kaputte oder fremde Verlaufsdateien ein, das Programm stürzte danach ab |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Sichern speicherte still einen alten Stand, wenn die aktuellen Einstellungen nicht gespeichert werden konnten |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Deinstallieren ließ angehaltene Läufe und Reste eines Updates zurück |
+| <picture><img src="https://img.shields.io/badge/Gesundheit-14B8A6?style=flat-square" alt="Gesundheit"></picture> | Temperatur und Verschleiß wurden auf der Laufwerksseite nach anderen Grenzen gefärbt als im SMART-Fenster |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Der Berichtsordner wuchs ohne Ende; jetzt räumt Gimbo alte, automatisch gespeicherte Laufwerksberichte auf |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Fremde HTML-Dateien im Berichtsordner erschienen in der Berichtsliste |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | „Bestens in Ordnung“ erschien auch über der Grenze der Automatik |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Eine gestoppte Analyse beim Pflegen meldete „Alles in Ordnung“ |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Schalter und Felder der Einstellungen hatten keinen Namen für die Sprachausgabe |
+
+</details>
+
 ## 2.3.4
 
 - **Update und Zeitplan ohne Dateien im Temp-Ordner:** Das Update über winget und das Eintragen von Zeitplan, Autostart und Fortsetzen laufen nicht mehr über Dateien, die andere Programme ohne Adminrechte ändern könnten

@@ -209,7 +209,7 @@ public class FeatureTests
         finally
         {
             HealthHistory.OverridePath = null;
-            File.Delete(file);
+            SafeFile.Delete(file);
         }
     }
 
@@ -259,7 +259,8 @@ public class FeatureTests
             var stages = new List<int>();
             double last = 0;
             var run = DiskCheck.RunToolAsync("cmd.exe", $"/c \"{bat}\"", new SyncProgress<double>(p => last = p), CancellationToken.None, new SyncProgress<int>(stages.Add));
-            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30))));
+            // großzügig: ein Hänger bliebe ewig stehen, unter Last (parallele Tests, voller PC) dauert cmd aber auch mal über 30 s
+            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(120))));
             var r = await run;
             Assert.True(r.Ok, r.Summary);
             Assert.Equal(1.0, last);
@@ -294,8 +295,9 @@ public class FeatureTests
         var run = Task.Run(() => engine.Run(JobKind.Optimize, CancellationToken.None));
         for (int i = 0; i < 500 && Volatile.Read(ref moves) < 3; i++) await Task.Delay(5);
         engine.Pause();
-        await Task.Delay(150); // laufender Schritt endet noch
-        int atPause = Volatile.Read(ref moves);
+        // laufender Schritt endet noch: warten, bis der Zähler steht (feste Zeit reicht nicht, wenn schwere Tests parallel laufen)
+        int atPause;
+        do { atPause = Volatile.Read(ref moves); await Task.Delay(150); } while (Volatile.Read(ref moves) != atPause);
         var clock = engine.Status.Elapsed;
         await Task.Delay(400);
         Assert.Equal(atPause, Volatile.Read(ref moves));

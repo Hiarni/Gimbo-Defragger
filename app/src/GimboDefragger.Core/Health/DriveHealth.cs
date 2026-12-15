@@ -17,13 +17,10 @@ public sealed record DriveHealth
 {
     public HealthState State { get; init; }
     public int? Temperature { get; init; }
-    public int? TemperatureMax { get; init; }
     public long? PowerOnHours { get; init; }
     /// <summary>Verschleiß in Prozent (SSD, 0 = neu).</summary>
     public int? Wear { get; init; }
-    public long? ReadErrors { get; init; }
     public long? ReadErrorsUncorrected { get; init; }
-    public long? WriteErrorsUncorrected { get; init; }
     public long? StartStopCycles { get; init; }
     public int? SpindleRpm { get; init; }
     /// <summary>Laufwerk meldet selbst einen bevorstehenden Ausfall (SMART).</summary>
@@ -95,8 +92,8 @@ public static class HealthProbe
         if (diskNumber < 0) return new DriveHealth();
         var notes = new List<string>();
         var state = HealthState.Unknown;
-        int? temp = null, tempMax = null, wear = null, rpm = null;
-        long? hours = null, readErr = null, readUnc = null, writeUnc = null, cycles = null;
+        int? temp = null, wear = null, rpm = null;
+        long? hours = null, readUnc = null, writeUnc = null, cycles = null;
         bool predict = false;
         string serial = "", model = "";
         long size = 0;
@@ -129,10 +126,8 @@ public static class HealthProbe
                             using (rc)
                             {
                                 temp = Int(rc["Temperature"]);
-                                tempMax = Int(rc["TemperatureMax"]);
                                 wear = Int(rc["Wear"]);
                                 hours = Long(rc["PowerOnHours"]);
-                                readErr = Long(rc["ReadErrorsTotal"]);
                                 readUnc = Long(rc["ReadErrorsUncorrected"]);
                                 writeUnc = Long(rc["WriteErrorsUncorrected"]);
                                 cycles = Long(rc["StartStopCycleCount"]);
@@ -153,7 +148,6 @@ public static class HealthProbe
         // Viele Treiber liefern für nicht unterstützte Zähler 0 statt nichts: 0 °C und 0 % Verschleiß gelten als unbekannt,
         // damit die genaueren Werte direkt von der Platte (unten) zum Zug kommen
         if (temp is <= 0 or >= 150) temp = null;
-        if (tempMax is <= 0 or >= 150) tempMax = null;
         if (wear is 0) wear = null;
 
         try
@@ -195,7 +189,6 @@ public static class HealthProbe
                 if (nu != null) wear = nu;
                 hours ??= nh;
                 state = Worse(state, ns);
-                if (state == HealthState.Unknown) state = ns;
                 // Bit 1 der kritischen Warnung: Temperatur außerhalb der Grenze der SSD, vorübergehend (wie Hitze bewertet)
                 nvmeTempWarn = (log[0] & 0x02) != 0;
                 written = SmartReader.NvmeWritten(log);
@@ -282,14 +275,11 @@ public static class HealthProbe
         {
             State = state,
             Temperature = temp is > 0 and < 150 ? temp : null,
-            TemperatureMax = tempMax is > 0 and < 150 ? tempMax : null,
             Hot = hot,
             HeatOnly = heatOnly,
             PowerOnHours = hours,
             Wear = wear,
-            ReadErrors = readErr,
             ReadErrorsUncorrected = readUnc,
-            WriteErrorsUncorrected = writeUnc,
             StartStopCycles = cycles,
             SpindleRpm = rpm,
             PredictFailure = predict,
@@ -297,7 +287,7 @@ public static class HealthProbe
             Attributes = attrs,
             NvmeValues = nvme,
             BytesWritten = written,
-            PowerCycles = cyclesPower ?? cycles,
+            PowerCycles = cyclesPower, // nicht die Start-Stopp-Zahl des Motors, die hat ihre eigene Zeile
             Reallocated = realloc,
             Pending = pending,
             UnsafeShutdowns = unsafeShut,

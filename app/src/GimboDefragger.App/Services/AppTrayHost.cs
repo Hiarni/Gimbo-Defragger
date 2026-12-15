@@ -31,8 +31,8 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             Total = total,
             // Wartende Laufwerke haben noch nicht begonnen: keine Werte aus ihrem vorigen Lauf zeigen
             Slots = running.Select(d => d.State == DriveState.Queued
-                ? new TraySlot($"{d.Name} · {L.T("wartet", "queued")}", 0, true, 0, "", 0)
-                : new TraySlot($"{d.Name} · {d.Phase.Split("  (")[0]}", d.Progress * 100, false, 0, d.SpeedText, d.RemainingSeconds)).ToList(),
+                ? new TraySlot($"{d.Name} · {L.T("wartet", "queued")}", 0, true, "", 0)
+                : new TraySlot($"{d.Name} · {d.Phase.Split("  (")[0]}", d.Progress * 100, false, d.SpeedText, d.RemainingSeconds)).ToList(),
             RemainingSeconds = running.Count == 0 ? null : running.Max(d => d.State == DriveState.Queued ? 0 : d.RemainingSeconds),
             Status = vm.StatusLine,
             LastRun = last == null ? "" : $"{last.Time} · {last.Drive} · {last.Job}",
@@ -41,7 +41,6 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             // dieselbe Entscheidung wie „Alle pausieren“ im Fenster (TRIM und Windows-Optimierung lassen sich nicht anhalten)
             CanPause = vm.CanPauseAll,
             PauseIsResume = vm.PauseAllSymbol == Wpf.Ui.Controls.SymbolRegular.Play24,
-            CanStop = running.Count > 0,
             CanCancel = running.Count > 0,
             PauseOnUse = vm.Settings.PauseWhenUserActive,
             AfterRun = vm.AfterThisRun ?? vm.Settings.After,
@@ -53,8 +52,6 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     public void Start() => _ = vm.RunAutomaticAsync("tray");
 
     public void PauseResume() => vm.PauseAll();
-
-    public void StopAfterCurrent() => vm.StopAll();
 
     public void Cancel() => vm.StopAll();
 
@@ -68,10 +65,6 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     /// <summary>Gilt nur für den laufenden Durchgang (die gespeicherte Einstellung bleibt für Zeitplan-Läufe).</summary>
     public void SetAfterRun(AfterRunAction action) => vm.AfterThisRun = action;
 
-    public void SelectProfile(string name)
-    {
-    }
-
     public void OpenTargetFolder()
     {
         app.ShowMainWindow();
@@ -82,10 +75,6 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     {
         app.ShowMainWindow();
         vm.NavigateCommand.Execute("history");
-    }
-
-    public void OpenConvert()
-    {
     }
 
     public void Exit() => app.ExitApp();

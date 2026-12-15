@@ -1,4 +1,5 @@
 using System.Text;
+using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
 
@@ -41,9 +42,12 @@ internal static class SafeFile
     public static void KeepDamaged(string path)
     {
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        if (AppSettings.LinkOnPath(path) != null) return;
         foreach (var f in new[] { path, BackupOf(path) })
         {
-            try { if (File.Exists(f)) File.Copy(f, f + ".defekt-" + stamp, true); } catch { }
+            string to = f + ".defekt-" + stamp;
+            if (AppSettings.LinkOnPath(f) != null || AppSettings.LinkOnPath(to) != null) continue; // nie durch eine Datei-Verknüpfung
+            try { if (File.Exists(f)) AppSettings.CopyFresh(f, to); } catch { }
         }
     }
 
@@ -57,15 +61,17 @@ internal static class SafeFile
         WriteCore(path, text);
         if (dropOld)
         {
-            try { File.Copy(path, BackupOf(path), true); } catch { }
+            try { AppSettings.ThrowIfLinked(BackupOf(path)); AppSettings.CopyFresh(path, BackupOf(path)); } catch { }
         }
     }
 
     private static void WriteCore(string path, string text)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        AppSettings.RealDir(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string tmp = path + ".tmp";
-        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        AppSettings.ThrowIfLinked(tmp);
+        AppSettings.ThrowIfLinked(path);
+        using (var fs = AppSettings.CreateFresh(tmp))
         {
             var bytes = new UTF8Encoding(false).GetBytes(text);
             fs.Write(bytes, 0, bytes.Length);
@@ -89,6 +95,7 @@ internal static class SafeFile
     /// <summary>Datei samt Sicherung und beiseitegelegten unlesbaren Fassungen („.defekt-…“) löschen.</summary>
     public static void Delete(string path)
     {
+        if (AppSettings.LinkOnPath(path) != null) return; // nie durch eine Verknüpfung woanders löschen
         try { File.Delete(path); } catch { }
         try { File.Delete(BackupOf(path)); } catch { }
         try

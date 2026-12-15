@@ -48,7 +48,7 @@
                                 <ComboBoxItem Content="{l:T 'Monatlich', 'Monthly'}" />
                             </ComboBox>
                             <TextBlock Margin="12,0,8,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'um', 'at'}" />
-                            <TextBox Width="80" Text="{Binding ScheduleTime, UpdateSourceTrigger=LostFocus}" TextAlignment="Center" ToolTip="{l:T 'Uhrzeit, z. B. 03:00', 'Time, e.g. 03:00'}" />
+                            <TextBox Width="80" Text="{Binding ScheduleTime, UpdateSourceTrigger=LostFocus}" TextAlignment="Center" ToolTip="{l:T 'Uhrzeit, z. B. 03:00', 'Time, e.g. 03:00'}" AutomationProperties.Name="{l:T 'Uhrzeit', 'Time'}" />
                         </StackPanel>
                     </c:SettingCard>
                     <c:SettingCard Header="{l:T 'An diesen Tagen', 'On these days'}" IsEnabled="{Binding ScheduleEnabled}" Sub="True" Visibility="{Binding IsWeekly, Converter={StaticResource Vis}}">

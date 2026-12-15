@@ -146,7 +146,7 @@ public sealed class TrayIcon : IDisposable
             case ShellIcon.WmContextMenu:
                 _click.Stop();
                 HideCard();
-                ShowMenu();
+                ShowMenu(x, y);
                 break;
         }
     }
@@ -235,11 +235,21 @@ public sealed class TrayIcon : IDisposable
 
     // ---------------- Menü ----------------
 
-    private void ShowMenu()
+    /// <summary>x, y: Lage aus WM_CONTEXTMENU (Bildschirmpixel), bei Tastatur (Win+B, Menütaste) die des Symbols.</summary>
+    private void ShowMenu(int x, int y)
     {
         if (_menu?.IsOpen == true) _menu.IsOpen = false;
         var menu = TrayMenu.Build(_host.State(), _host);
         menu.Placement = PlacementMode.MousePoint;
+        if (!OverIcon(4))
+        {
+            // per Tastatur geöffnet: am Symbol statt an der Maus (die kann auf einem anderen Bildschirm stehen)
+            // shortcut: Skalierung des unsichtbaren Infobereich-Fensters, bei anders skaliertem Bildschirm der Taskleiste leicht versetzt; reicht für die Tastaturbedienung
+            double k = TrayNative.Scale(_shell.Handle);
+            menu.Placement = PlacementMode.AbsolutePoint;
+            menu.HorizontalOffset = x / k;
+            menu.VerticalOffset = y / k;
+        }
         menu.Closed += (_, _) =>
         {
             if (_menu == menu) _menu = null;
@@ -250,7 +260,7 @@ public sealed class TrayIcon : IDisposable
         // Ohne Vordergrundfenster schließt das Menü nicht, wenn man daneben klickt, und Tastatur (Pfeile, Esc) geht nicht.
         // Vordergrund bekommt das Popup des Menüs selbst (erst nach IsOpen vorhanden), wie bei Hardcodet.NotifyIcon.
         var popup = PresentationSource.FromVisual(menu) is HwndSource source ? source.Handle : IntPtr.Zero;
-        _shell.TakeForeground(popup);
+        ShellIcon.TakeForeground(popup);
     }
 
     // ---------------- Tooltip-Text (für Sprachausgabe) und Hinweise ----------------
@@ -264,8 +274,7 @@ public sealed class TrayIcon : IDisposable
             // Fortschritt auch ohne Karte (Sprachausgabe, Darüberfahren), bei mehreren Laufwerken mit ihrer Zahl
             if (s.Phase is TrayPhase.Running or TrayPhase.Paused)
             {
-                var p = double.IsNaN(s.ListPercent) ? 0 : Math.Clamp(s.ListPercent, 0, 100);
-                tip += " · " + Math.Floor(p).ToString("0", L.Culture) + " %";
+                tip += " · " + s.PercentText + " %";
                 if (s.Slots.Count > 1) tip += " · " + L.T($"{s.Slots.Count} Laufwerke", $"{s.Slots.Count} drives");
             }
             _shell.Tip = tip;

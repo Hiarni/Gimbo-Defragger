@@ -236,6 +236,46 @@ public class Audit_model_volumesTests
     }
 
     [Fact]
+    public void Stale_extension_records_do_not_join_another_file()
+    {
+        // Platz 100 gehört jetzt einer Datei ohne Attributliste (Folge 5); ein alter Erweiterungsdatensatz verweist auf Folge 4
+        var baseRec = new MftRecord { Index = 100, Sequence = 5, Name = "neu.bin", NameSpace = 1, ParentRef = 5 };
+        baseRec.Streams.Add(Data(0, 4096, new Extent(0, 300, 1)));
+        var stale = new MftRecord { Index = 101, IsExtension = true, BaseIndex = 100, BaseSeq = 4 };
+        stale.Streams.Add(Data(1, -1, new Extent(1, 900, 7)));
+        var f = Assert.Single(Assemble(stale, baseRec).Files, x => !x.IsDirectory);
+        Assert.Equal([new Extent(0, 300, 1)], f.Extents);
+
+        // mit Attributliste, aber andere Folgenummer: ebenso nicht
+        baseRec.HasAttributeList = true;
+        f = Assert.Single(Assemble(stale, baseRec).Files, x => !x.IsDirectory);
+        Assert.Equal([new Extent(0, 300, 1)], f.Extents);
+
+        // der veraltete steht vor dem gültigen (Folge 5): der gültige zählt trotzdem
+        var valid = new MftRecord { Index = 102, IsExtension = true, BaseIndex = 100, BaseSeq = 5 };
+        valid.Streams.Add(Data(1, -1, new Extent(1, 500, 4)));
+        f = Assert.Single(Assemble(stale, valid, baseRec).Files, x => !x.IsDirectory);
+        Assert.Equal([new Extent(0, 300, 1), new Extent(1, 500, 4)], f.Extents);
+        // und umgekehrt
+        f = Assert.Single(Assemble(valid, stale, baseRec).Files, x => !x.IsDirectory);
+        Assert.Equal([new Extent(0, 300, 1), new Extent(1, 500, 4)], f.Extents);
+
+        // passende Folgenummer, aber der Basisdatensatz hat keine Attributliste: gehört nicht dazu
+        baseRec.HasAttributeList = false;
+        f = Assert.Single(Assemble(valid, baseRec).Files, x => !x.IsDirectory);
+        Assert.Equal([new Extent(0, 300, 1)], f.Extents);
+    }
+
+    [Fact]
+    public void Damaged_run_lists_are_neither_holes_nor_moved()
+    {
+        // Offset -5 vom Start: negative Clusternummer ist kaputt, keine sparse-Lücke
+        Assert.Empty(MftParser.DecodeRuns([0x11, 0x05, 0xFB, 0x00], 0));
+        var rec = Rec(100, 5, "kaputt.bin", Data(0, 4096 * 20, new Extent(0, Info().TotalClusters - 5, 20)));
+        Assert.True(Assert.Single(Assemble(rec).Files).Flags.HasFlag(FileFlags.Unmovable));
+    }
+
+    [Fact]
     public void Named_streams_go_to_other_extents()
     {
         var zone = new MftStream { Type = MftParser.AttrData, Name = "Zone.Identifier", StartVcn = 0, Runs = [new Extent(0, 2000, 1)] };

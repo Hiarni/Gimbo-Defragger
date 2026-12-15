@@ -76,11 +76,12 @@ public static class UserPresence
         }
     }
 
-    public static string? BusyReason(bool fullscreen, bool userActive, int idleMinutes)
+    /// <summary>Warum ein Lauf jetzt nicht starten soll (Vollbild oder PC in den letzten zwei Minuten benutzt), sonst null.</summary>
+    public static string? BusyReason(bool fullscreen)
     {
         if (fullscreen && FullscreenApp() is { } app)
             return app.Length > 0 ? L.T($"Vollbild-Anwendung läuft ({app})", $"full-screen application running ({app})") : L.T("Vollbild-Anwendung läuft", "full-screen application running");
-        if (userActive && IdleTime() < TimeSpan.FromMinutes(Math.Max(1, idleMinutes))) return L.T("PC wird benutzt", "PC is in use");
+        if (IdleTime() < TimeSpan.FromMinutes(2)) return L.T("PC wird benutzt", "PC is in use");
         return null;
     }
 }

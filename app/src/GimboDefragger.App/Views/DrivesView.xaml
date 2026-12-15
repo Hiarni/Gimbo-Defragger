@@ -79,13 +79,13 @@
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource H2}" Text="{Binding DrivesCountText}" />
                     <Border Grid.Column="1" Padding="2" VerticalAlignment="Center" Style="{StaticResource Inset}">
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=0}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Kompakt: nur Name', 'Compact: name only'}">
+                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=0}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Kompakt: nur Name', 'Compact: name only'}" AutomationProperties.Name="{l:T 'Kompakt: nur Name', 'Compact: name only'}">
                                 <ui:SymbolIcon FontSize="14" Symbol="List24" />
                             </RadioButton>
-                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=1}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}">
+                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=1}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}" AutomationProperties.Name="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}">
                                 <ui:SymbolIcon FontSize="14" Symbol="AppsListDetail24" />
                             </RadioButton>
-                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=2}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}">
+                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=2}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}" AutomationProperties.Name="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}">
                                 <ui:SymbolIcon FontSize="14" Symbol="TextDescription24" />
                             </RadioButton>
                         </StackPanel>
@@ -97,6 +97,7 @@
                         Padding="0"
                         VerticalAlignment="Center"
                         IsChecked="{Binding AllChecked}"
+                        AutomationProperties.Name="{l:T 'Alle auswählen', 'Select all'}"
                         IsThreeState="False"
                         ToolTip="{l:T 'Alle auswählen', 'Select all'}" />
                 </Grid>
@@ -228,6 +229,7 @@
                                     Padding="0"
                                     VerticalAlignment="Top"
                                     IsChecked="{Binding IsChecked}"
+                                    AutomationProperties.Name="{Binding Name}"
                                     IsEnabled="{Binding Supported}"
                                     ToolTip="{l:T 'Für Mehrfach-Pflege auswählen', 'Select for maintaining several'}" />
                                 <TextBlock x:Name="DetailText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,1,0,0" Style="{StaticResource Faint}" Text="{Binding Detail}" />

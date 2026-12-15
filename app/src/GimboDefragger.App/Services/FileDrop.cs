@@ -36,6 +36,7 @@ public static partial class FileDrop
             try
             {
                 ChangeWindowMessageFilterEx(hwnd, WM_DROPFILES, MSGFLT_ALLOW, IntPtr.Zero);
+                // übliche Freigaben fürs Ziehen aus dem Explorer (ohne Adminrechte); WM_COPYDATA verarbeitet Gimbo sonst nirgends
                 ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, IntPtr.Zero);
                 ChangeWindowMessageFilterEx(hwnd, WM_COPYGLOBALDATA, MSGFLT_ALLOW, IntPtr.Zero);
                 DragAcceptFiles(hwnd, true);

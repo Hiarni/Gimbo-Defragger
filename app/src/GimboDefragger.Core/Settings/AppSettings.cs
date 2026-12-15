@@ -36,7 +36,12 @@ public enum ScheduleFrequency
 }
 
 /// <summary>Ergebnis der letzten Analyse eines Laufwerks. <see cref="TotalBytes"/> erkennt, ob unter dem Buchstaben noch dasselbe Laufwerk steckt.</summary>
-public sealed record KnownDrive(double Fragmentation, DateTime Time, long TotalBytes);
+/// <param name="Actionable">Behebbarer Anteil (wie <see cref="Model.VolumeStats.ActionableFragmentation"/>), null bei älteren Einträgen.</param>
+public sealed record KnownDrive(double Fragmentation, DateTime Time, long TotalBytes, double? Actionable = null)
+{
+    /// <summary>Wert für den Vergleich mit der Grenze der Automatik.</summary>
+    public double ForLimit => Actionable ?? Fragmentation;
+}
 
 /// <summary>Eigene Regeln eines Laufwerks; null heißt „wie in den allgemeinen Einstellungen“.</summary>
 public sealed class DriveRule
@@ -64,8 +69,26 @@ public sealed record PendingRun
     /// <summary>Größe des Laufwerks beim Start (0 = unbekannt, ältere Einträge): erkennt ein anderes Laufwerk mit demselben Buchstaben.</summary>
     public long TotalBytes { get; init; }
 
-    /// <summary>Gehört der Eintrag zu einem Laufwerk dieser Größe? Ohne bekannte Größe (alter Eintrag) zählt nur der Buchstabe.</summary>
-    public bool SameDisk(long totalBytes) => TotalBytes == 0 || TotalBytes == totalBytes;
+    /// <summary>Kennung des Laufwerks beim Start (leer = unbekannt, ältere Einträge).</summary>
+    public string VolumeId { get; init; } = "";
+
+    /// <summary>
+    /// Gehört der Eintrag zu diesem Laufwerk? Größe und, wo beide bekannt, die Kennung müssen passen (zwei baugleiche Platten
+    /// unter demselben Buchstaben); ohne bekannte Angaben (alter Eintrag) zählt nur der Buchstabe.
+    /// </summary>
+    public bool SameDisk(Model.VolumeInfo info) =>
+        (TotalBytes == 0 || TotalBytes == info.TotalBytes)
+        && (VolumeId.Length == 0 || info.VolumeId.Length == 0 || VolumeId.Equals(info.VolumeId, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Abgelaufen: älter als drei Tage seit dem ersten Start, oder die Uhr wurde seither zurückgestellt. In Weltzeit, sonst sähe
+    /// ein Lauf aus der Stunde vor dem Zurückstellen auf Winterzeit wie aus der Zukunft aus.
+    /// </summary>
+    public bool Expired(DateTime now)
+    {
+        DateTime s = Started.ToUniversalTime(), n = now.ToUniversalTime();
+        return n - s >= TimeSpan.FromDays(3) || s > n.AddMinutes(5);
+    }
 }
 
 public sealed class AppSettings
@@ -189,8 +212,6 @@ public sealed class AppSettings
 
     public DateTime LastUpdateCheck { get; set; }
 
-    /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
-    public bool WingetShortcutCreated { get; set; }
 
     /// <summary>Version, für die Windows schon gebeten wurde, die Symbole neu zu laden (nach einem Update mit neuem Icon).</summary>
     public string? IconsRefreshedFor { get; set; }
@@ -336,6 +357,77 @@ public sealed class AppSettings
 
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboDefragger");
 
+    /// <summary>
+    /// Erste Verknüpfung (Junction, Symlink) auf dem Weg zu path, sonst null. In Gimbos Ordnern unter %APPDATA% und
+    /// %LOCALAPPDATA% darf jedes Programm des Benutzers ändern, auch ohne Adminrechte: über eine Verknüpfung schriebe und löschte
+    /// Gimbo mit Adminrechten woanders. Geprüft wird nur unterhalb dieser beiden Ordner: sie selbst (oft per Junction auf eine
+    /// andere Platte gelegt) tauscht niemand aus, solange andere Programme darin Dateien offen haben; anderswo (ein selbst
+    /// gewählter Berichtsordner) legt Gimbo nur neue Dateien an und überschreibt nichts.
+    /// shortcut: prüft vor dem Zugriff, nicht im selben Handle; ein Austausch genau dazwischen bleibt möglich, dann Handles ohne Folgen von Verknüpfungen öffnen.
+    /// </summary>
+    public static string? LinkOnPath(string path)
+    {
+        string full = Path.GetFullPath(path).TrimEnd('\\');
+        string? stop = new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData }
+            .Select(f => Environment.GetFolderPath(f).TrimEnd('\\'))
+            .FirstOrDefault(b => b.Length > 0 && full.StartsWith(b + "\\", StringComparison.OrdinalIgnoreCase));
+        if (stop == null) return null;
+        for (string? p = full; p != null && p.Length > stop.Length; p = Path.GetDirectoryName(p))
+        {
+            FileSystemInfo info = File.Exists(p) ? new FileInfo(p) : new DirectoryInfo(p);
+            // erst das Kennzeichen (liefert jedes Dateisystem): die Frage nach dem Ziel kann auf FAT oder manchen NAS mit einem
+            // Fehler statt „keine Verknüpfung“ antworten
+            if (!info.Exists || !info.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            try
+            {
+                if (info.LinkTarget != null) return p; // nur echte Verknüpfungen, keine OneDrive-Platzhalter
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return p; // Analysepunkt unbekannter Art: lieber nicht hindurch schreiben
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Kopieren, ohne in eine vorhandene Zieldatei zu schreiben: erst daneben neu anlegen, dann umbenennen. Ein harter Link (kein
+    /// Analysepunkt, LinkOnPath sieht ihn nicht) auf eine fremde Datei wird so ersetzt statt mit Adminrechten überschrieben.
+    /// </summary>
+    public static void CopyFresh(string src, string dest)
+    {
+        string tmp = dest + ".neu";
+        File.Delete(tmp);
+        File.Copy(src, tmp);
+        // die Kopie erbt den Schreibschutz der Quelle: so bliebe sie nach einem gescheiterten Umbenennen unlöschbar liegen
+        File.SetAttributes(tmp, FileAttributes.Normal);
+        try { File.Move(tmp, dest, true); }
+        catch { File.Delete(tmp); throw; }
+    }
+
+    /// <summary>Neue Zwischendatei: eine vorhandene (vielleicht ein harter Link auf eine fremde Datei) nur entfernen, nie hineinschreiben.</summary>
+    public static FileStream CreateFresh(string path)
+    {
+        File.Delete(path);
+        return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+    }
+
+    /// <summary>Vor dem Schreiben oder Löschen: IOException, wenn eine Verknüpfung auf dem Weg liegt.</summary>
+    public static void ThrowIfLinked(string path)
+    {
+        if (LinkOnPath(path) is { } link)
+            throw new IOException(L.T("Gimbo schreibt aus Sicherheitsgründen nicht durch eine Verknüpfung: ", "For safety Gimbo does not write through a link: ") + link);
+    }
+
+    /// <summary>Ordner anlegen, aber nie durch eine Verknüpfung hindurch (sonst IOException).</summary>
+    public static string RealDir(string dir)
+    {
+        ThrowIfLinked(dir);
+        Directory.CreateDirectory(dir);
+        ThrowIfLinked(dir);
+        return dir;
+    }
+
     public static string FilePath => Path.Combine(Folder, "settings.json");
 
     /// <summary>Für Tests und Screenshots: anderer Speicherort.</summary>
@@ -431,6 +523,8 @@ public sealed class AppSettings
     /// <summary>Kopiert eine unlesbare Datei nach "&lt;Datei&gt;.defekt-&lt;Zeitstempel&gt;", außer es gibt schon eine Kopie mit gleichem Inhalt.</summary>
     private static string? SaveBrokenCopy(string file)
     {
+        // eine Verknüpfung könnte auf eine nur für Admins lesbare Datei zeigen: deren Inhalt nie lesbar daneben legen
+        if (LinkOnPath(file) != null) return null;
         try
         {
             var bytes = File.ReadAllBytes(file);
@@ -447,6 +541,7 @@ public sealed class AppSettings
                 }
             }
             var copy = Path.Combine(dir, $"{name}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}");
+            ThrowIfLinked(copy);
             File.WriteAllBytes(copy, bytes);
             return copy;
         }
@@ -472,6 +567,9 @@ public sealed class AppSettings
         BlockSize = Math.Clamp(BlockSize, 4, 32);
         if (double.IsNaN(AutoMinFragmentation) || AutoMinFragmentation < 0) AutoMinFragmentation = 0;
         if (AutoMinFragmentation > 100) AutoMinFragmentation = 100;
+        // "Infinity" ist in der Datei erlaubt (benannte Zahlen), WPF wirft dann beim Öffnen des Fensters
+        if (!double.IsFinite(WindowWidth) || !double.IsFinite(WindowHeight)) (WindowWidth, WindowHeight) = (DefaultWindowWidth, DefaultWindowHeight);
+        if (!double.IsFinite(WindowLeft) || !double.IsFinite(WindowTop)) (WindowLeft, WindowTop) = (double.NaN, double.NaN);
 
         // Unbekannte Enum-Werte (neuere Version, Handeingabe) auf den Standard
         if (!Enum.IsDefined(Language)) Language = UiLanguage.Auto;
@@ -499,6 +597,9 @@ public sealed class AppSettings
         RemoveNullValues(Known);
         RemoveNullValues(DriveRules);
         RemoveNullValues(ForeignServiceStart);
+        Known = UpperKeys(Known);
+        DriveRules = UpperKeys(DriveRules);
+        CheckedDrives = UpperKeys(CheckedDrives);
         foreach (var r in DriveRules.Values)
         {
             r.Exclusions ??= new();
@@ -521,23 +622,36 @@ public sealed class AppSettings
         if (list.Any(x => x is null)) list.RemoveAll(x => x is null);
     }
 
+    /// <summary>Laufwerksschlüssel groß ("d:" von Hand wird "D:", sonst übersähe ForDrive die Regel); bei Doppelten gilt der richtig geschriebene.</summary>
+    internal static Dictionary<string, T> UpperKeys<T>(Dictionary<string, T> dict)
+    {
+        if (dict.Keys.All(k => k == k.ToUpperInvariant())) return dict; // Save läuft auch während eines Laufs: nur bei Bedarf ersetzen
+        var res = new Dictionary<string, T>();
+        foreach (var (k, v) in dict.OrderBy(kv => kv.Key != kv.Key.ToUpperInvariant())) res.TryAdd(k.ToUpperInvariant(), v);
+        return res;
+    }
+
     private static void RemoveNullValues<T>(Dictionary<string, T> dict) where T : class
     {
         foreach (var k in dict.Where(kv => kv.Value is null).Select(kv => kv.Key).ToList()) dict.Remove(k);
     }
 
-    public void Save()
+    /// <summary>Speichern; false, wenn es nicht ging (Einstellungen sind nicht kritisch, nur wer darauf aufbaut, fragt nach).</summary>
+    public bool Save()
     {
         lock (SaveLock)
         {
             Normalize();
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Target))!);
+                RealDir(Path.GetDirectoryName(Path.GetFullPath(Target))!);
                 string tmp = Target + ".tmp";
+                ThrowIfLinked(tmp);
+                ThrowIfLinked(Target);
                 string bak = Target + ".bak";
+                ThrowIfLinked(bak);
                 // Durchschreiben: nach einem Stromausfall kurz nach dem Speichern stünde sonst eine Datei voller Nullbytes da
-                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var fs = CreateFresh(tmp))
                 {
                     JsonSerializer.Serialize(fs, this, Json);
                     fs.Flush(true);
@@ -554,7 +668,7 @@ public sealed class AppSettings
                         // z. B. gesperrte oder schreibgeschützte Sicherung: wie früher kopieren und ersetzen
                         if (File.Exists(Target))
                         {
-                            try { File.Copy(Target, bak, true); }
+                            try { CopyFresh(Target, bak); }
                             catch (Exception cx) when (cx is IOException or UnauthorizedAccessException) { }
                         }
                         File.Move(tmp, Target, true);
@@ -570,10 +684,12 @@ public sealed class AppSettings
                 }
                 LoadFailed = false;
                 _targetUnreadable = false;
+                return true;
             }
             catch
             {
                 // Einstellungen sind nicht kritisch
+                return false;
             }
         }
     }
