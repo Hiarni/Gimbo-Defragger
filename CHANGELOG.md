@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.1
+
+- **Signierte Updates:** Jedes Release ist mit dem Gimbo-Schlüssel signiert, der nur auf dem PC des Entwicklers liegt. Gimbo installiert ein Update nur, wenn die Signatur zu Paket und Prüfsumme passt; ein übernommenes GitHub-Konto allein kann so kein falsches Update verteilen. Das Update auf 3.0.1 selbst läuft noch ohne diese Prüfung
+
 ## 3.0.0
 
 - **Gründlich überprüft:** Der ganze Code wurde in vielen Runden Zeile für Zeile geprüft, über 100 Fehler sind behoben, die Tests sind von 215 auf 250 gewachsen

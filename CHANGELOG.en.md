@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.1
+
+- **Signed updates:** every release is signed with the Gimbo key, which only exists on the developer's PC. Gimbo installs an update only if the signature matches package and checksum, so a hijacked GitHub account alone cannot ship a fake update. The update to 3.0.1 itself still runs without this check
+
 ## 3.0.0
 
 - **Thoroughly reviewed:** the whole code was checked line by line in many rounds, over 100 bugs are fixed, and the tests grew from 215 to 250

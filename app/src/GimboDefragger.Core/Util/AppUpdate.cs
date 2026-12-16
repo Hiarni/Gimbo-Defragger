@@ -8,8 +8,10 @@ using System.Text.RegularExpressions;
 namespace GimboDefragger.Core.Util;
 
 /// <summary>Ein gefundenes Update. Stage: Vorabstufe (alpha &lt; beta &lt; rc &lt; fertige Version), wichtig bei gleicher Nummer.
-/// LocalFile: Update aus einer lokalen Datei statt eines Downloads (für die Tests von <see cref="AppUpdate.PrepareAsync"/>).</summary>
-public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final)
+/// LocalFile: Update aus einer lokalen Datei statt eines Downloads (für die Tests von <see cref="AppUpdate.PrepareAsync"/>).
+/// Signed: die Prüfsumme des Pakets trägt die Gimbo-Signatur (ohne sie wird ein Download nicht installiert).</summary>
+public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final,
+    bool Signed = false)
 {
     public string VersionText => Version.ToString(3) + AppUpdate.StageSuffix(Stage);
 }
@@ -145,7 +147,36 @@ public static partial class AppUpdate
         };
     }
 
-    public static AppRelease? ParseGitHub(string json, bool allowPrerelease = false)
+    /// <summary>
+    /// Öffentliche Hälfte des Gimbo-Release-Schlüssels (ECDSA P-256, für alle Gimbo-Apps). Die private bleibt auf dem PC des
+    /// Maintainers: Ein übernommenes GitHub-Konto allein kann so kein Update verteilen, seiner Prüfsumme fehlte die Signatur.
+    /// </summary>
+    internal const string ReleasePublicKey =
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY17IkfehibhVpfmGC4h0kt1b6QXaCzVynZzdr0Ibz7iSvvnkT+8VSGMuR5zUBccxXTsyIMCxtP+lw90BXVDVWg==";
+
+    /// <summary>
+    /// Die Release-Notizen enden mit einem unsichtbaren Block, je Paket eine Zeile „&lt;Name&gt; &lt;Signatur base64&gt;“,
+    /// signiert über „&lt;Name&gt;\n&lt;sha256 klein&gt;“ (Werkzeug GitHub-Tools\release-signing, wie Gimbo Wall).
+    /// </summary>
+    internal static bool IsSigned(string? notes, string assetName, string sha256, string publicKey)
+    {
+        if (string.IsNullOrEmpty(notes)) return false;
+        var match = Regex.Match(notes, $@"^{Regex.Escape(assetName)} ([A-Za-z0-9+/]+={{0,2}})\s*$", RegexOptions.Multiline);
+        if (!match.Success) return false;
+        try
+        {
+            using var key = ECDsa.Create();
+            key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
+            return key.VerifyData(System.Text.Encoding.UTF8.GetBytes($"{assetName}\n{sha256.ToLowerInvariant()}"),
+                Convert.FromBase64String(match.Groups[1].Value), HashAlgorithmName.SHA256);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    public static AppRelease? ParseGitHub(string json, bool allowPrerelease = false, string publicKey = ReleasePublicKey)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -162,7 +193,11 @@ public static partial class AppUpdate
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
-            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName));
+            // nur ein Paket genau dieser Version: eine alte, gültig signierte ZIP unter neuem Tag zählt nicht
+            var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
+            bool signed = sha is { Length: 64 } && name.Contains("-" + tagName, StringComparison.OrdinalIgnoreCase)
+                          && IsSigned(notes, name, sha, publicKey);
+            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed);
         }
         return null;
     }
@@ -186,6 +221,9 @@ public static partial class AppUpdate
 
     public static async Task<string> PrepareAsync(HttpClient? http, AppRelease release, string exePath, IProgress<double>? progress = null, CancellationToken ct = default, IProgress<string>? detail = null)
     {
+        if (release.LocalFile is null && !release.Signed)
+            throw new InvalidOperationException(L.T($"Das Update {release.VersionText} hat keine gültige Gimbo-Signatur und wird darum nicht installiert. Es wurde nichts geändert. Bitte später erneut versuchen oder das Setup von der GitHub-Seite laden.",
+                                                    $"Update {release.VersionText} has no valid Gimbo signature and is therefore not installed. Nothing was changed. Please try again later or download the setup from the GitHub page."));
         var dir = Path.GetDirectoryName(exePath)!;
         var newExe = exePath + ".new";
         var ext = release.ZipUrl is { } z && !z.AbsolutePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? ".exe" : ".zip";

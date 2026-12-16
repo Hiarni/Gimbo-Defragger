@@ -96,6 +96,7 @@ public class Audit_review4Tests
         Assert.Equal("2.3.5", r.Version.ToString(3));
         Assert.EndsWith("/p.zip", r.ZipUrl!.AbsolutePath);
         Assert.Equal("abcdef", r.Sha256); // ohne Prüfsumme entfiele die Prüfung des Downloads still
+        Assert.False(r.Signed); // keine Signatur in den Notizen
         Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"draft\":false", "\"draft\":true")));
         string pre = json.Replace("\"prerelease\":false", "\"prerelease\":true");
         Assert.Null(AppUpdate.ParseGitHub(pre));
@@ -357,5 +358,41 @@ public class Audit_review4Tests
             Assert.Equal([oldOwn], ReportFiles.OldDriveReports(dir, 30, now));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Update_counts_only_with_a_signature_over_this_package()
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        string pub = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        using var other = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        string sha = new string('a', 64);
+        string Sign(System.Security.Cryptography.ECDsa k, string name, string h) =>
+            Convert.ToBase64String(k.SignData(System.Text.Encoding.UTF8.GetBytes($"{name}\n{h}"), System.Security.Cryptography.HashAlgorithmName.SHA256));
+        string Json(string tag, string name, string notes) => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            tag_name = tag, draft = false, prerelease = false, body = notes,
+            assets = new[] { new { name, browser_download_url = $"https://github.com/x/y/releases/download/{tag}/{name}", digest = "sha256:" + sha } },
+        });
+        const string zip = "Gimbo-Defragger-v3.0.1.zip";
+        string Block(string line) => $"Text\n\n<!-- gimbo-signature\n{line}\n-->\n";
+
+        Assert.True(AppUpdate.ParseGitHub(Json("v3.0.1", zip, Block($"{zip} {Sign(key, zip, sha)}")), publicKey: pub)!.Signed);
+        Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", zip, "Text ohne Block"), publicKey: pub)!.Signed);
+        Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", zip, Block($"{zip} {Sign(key, zip, new string('b', 64))}")), publicKey: pub)!.Signed);
+        Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", zip, Block($"{zip} {Sign(other, zip, sha)}")), publicKey: pub)!.Signed);
+        // altes, echt signiertes Paket unter neuem Tag
+        const string old = "Gimbo-Defragger-v3.0.0.zip";
+        Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", old, Block($"{old} {Sign(key, old, sha)}")), publicKey: pub)!.Signed);
+        // der echte Schlüssel ist eingebaut und lesbar
+        Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", zip, Block($"{zip} {Sign(key, zip, sha)}")))!.Signed);
+    }
+
+    [Fact]
+    public async Task Unsigned_update_is_refused_before_download()
+    {
+        var r = new AppRelease(new Version(3, 0, 1), "GitHub", ZipUrl: new Uri("https://github.com/x/y/p.zip"), Sha256: new string('a', 64));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, r, Path.Combine(Path.GetTempPath(), "nie.exe")));
+        Assert.True(ex.Message.Contains("Signatur") || ex.Message.Contains("signature"), ex.Message);
     }
 }
