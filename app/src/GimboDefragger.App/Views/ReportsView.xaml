@@ -129,7 +129,7 @@
                             <c:UiIconBadge DockPanel.Dock="Left" Size="32" Symbol="Open24" Tone="Accent" VerticalAlignment="Top" />
                             <StackPanel Margin="12,0,0,0">
                                 <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{l:T 'Nach dem Erstellen öffnen', 'Open after creating'}" TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource Muted}" Text="{l:T 'Zeigt einen neuen Bericht gleich an.', 'Shows a new report right away.'}" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource Muted}" Text="{l:T 'Zeigt einen neuen Bericht gleich an, auch nach einem selbst gestarteten Lauf (nicht nach Zeitplan und Leerlauf).', 'Shows a new report right away, also after a run you started (not after schedule and idle runs).'}" TextWrapping="Wrap" />
                             </StackPanel>
                         </DockPanel>
                     </Border>

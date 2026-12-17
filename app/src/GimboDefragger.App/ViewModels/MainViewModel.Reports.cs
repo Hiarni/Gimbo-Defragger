@@ -251,18 +251,19 @@ public sealed partial class MainViewModel
         LoadReports();
     }
 
-    /// <summary>Nach einem Durchgang: je fertigem Laufwerk einen Bericht ablegen (nicht öffnen).</summary>
-    private void AutoSaveReports(IEnumerable<DriveViewModel> drives)
+    /// <summary>Nach einem Durchgang: je fertigem Laufwerk einen Bericht ablegen; open: danach zeigen, wenn „Nach dem Erstellen öffnen“ an ist.</summary>
+    private void AutoSaveReports(IEnumerable<DriveViewModel> drives, bool open)
     {
         if (!Settings.ReportAutoSave) return;
         Exception? first = null;
+        var written = new List<string>();
         try
         {
             var history = AllHistory();
             // je Laufwerk: ein gescheiterter Bericht soll die der übrigen Laufwerke nicht verhindern
             foreach (var d in drives)
             {
-                try { ReportWriter.WriteDrive(d, history, Settings, auto: true); }
+                try { written.Add(ReportWriter.WriteDrive(d, history, Settings, auto: true)); }
                 catch (Exception ex) { Debug.WriteLine(ex); first ??= ex; }
             }
             // sonst sammeln sich je Durchgang und Laufwerk neue Dateien ohne Ende (gleiche Frist wie der Verlauf). Nur die selbst
@@ -287,6 +288,8 @@ public sealed partial class MainViewModel
                 L.T($"Der Bericht konnte nicht in {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))} gespeichert werden: {first.Message}",
                     $"The report could not be saved to {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))}: {first.Message}")));
         try { LoadReports(); } catch (Exception ex) { Debug.WriteLine(ex); }
+        if (open && Settings.ReportOpenAfter && App.ScreenshotFolder == null)
+            foreach (var file in written) Views.ReportWindow.Show(file, Settings.ReportInApp);
     }
 
 }

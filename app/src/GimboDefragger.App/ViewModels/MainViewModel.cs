@@ -73,6 +73,8 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _batchIdleOnly, _batchLightOnly, _userStopped;
     // nur fortgesetzte Läufe (nach Neustart oder später, z. B. beim Wiedereinstecken): keine Danach-Aktion zu beliebiger Zeit
     private bool _batchResumedOnly;
+    // ein Auftrag mit --exit war dabei: Gimbo beendet sich danach, Berichtsfenster gingen gleich wieder zu
+    private bool _batchQuiet;
     private DateTime _batchStarted;
     private readonly List<(DriveViewModel Drive, JobKind Job, RunReport? Report)> _batchResults = new();
     /// <summary>Vorbereitungen (Analyse vor der Pflege, Start-Layout, Rückfragen), die „Stoppen“ abbrechen kann; Drive = null gilt für alle.</summary>
@@ -1644,6 +1646,7 @@ public sealed partial class MainViewModel : ObservableObject
             _batchAutomatic = automatic;
             _batchIdleOnly = idle;
             _batchResumedOnly = resumed;
+            _batchQuiet = quiet;
             _batchLightOnly = true;
             _batchStarted = DateTime.Now;
             _userStopped = false;
@@ -1655,6 +1658,7 @@ public sealed partial class MainViewModel : ObservableObject
             _batchAutomatic &= automatic;
             _batchIdleOnly &= idle;
             _batchResumedOnly &= resumed;
+            _batchQuiet |= quiet;
         }
         _batchLightOnly &= jobs.All(j => j.Job is JobKind.Files or JobKind.Check or JobKind.Retrim);
         // die Leiste „Danach:“ zeigt für diesen Durchgang, was wirklich passiert
@@ -2086,7 +2090,8 @@ public sealed partial class MainViewModel : ObservableObject
         });
         StatusLine = title;
         LoadHistory();
-        AutoSaveReports(done.Select(r => r.Drive).Distinct());
+        // öffnen nur nach einem selbst gestarteten Durchgang: nach Zeitplan, Leerlauf oder Fortsetzen sitzt meist niemand davor
+        AutoSaveReports(done.Select(r => r.Drive).Distinct(), open: !automatic && !_batchIdleOnly && !_batchResumedOnly && !_batchQuiet);
         // keine Danach-Aktion (Herunterfahren usw.), wenn der Nutzer gestoppt hat oder etwas abgebrochen wurde, wenn nur die
         // Leerlauf-Automatik lief (der Nutzer sitzt evtl. noch davor), nur einzelne Dateien (Explorer, Ziehen) dran waren
         // oder nur fortgesetzte Läufe (sie können zu beliebiger Zeit weitergehen, etwa beim Wiedereinstecken einer Platte).
