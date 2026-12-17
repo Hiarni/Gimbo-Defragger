@@ -50,7 +50,8 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Other defragmenters** | Windows' scheduled drive optimization can be turned off under Schedule, where Gimbo tells you who is maintaining your drives and warns you if nobody does any more. Tasks or services of other defragmenters can be turned off under *Settings → Advanced* so several programs do not work against each other |
 | **Reports** | A page of its own in the sidebar: overall report for all drives, drive report (map, figures, all SMART values, the most fragmented files, history) and run report for a period. As HTML in a window of their own with search, zoom, print and PDF (or in the browser), saved automatically after every run if you like. Open saved reports, show them in the folder or move them to the recycle bin |
 | **Notification area** | Start with Windows (optionally in the notification area only), close to the notification area, progress card on click, double-click opens the window, menu with pause, stop and "afterwards". Window size and position are remembered, "Original size" in the settings resets them |
-| **More** | Windows notifications with the result, history of all runs with columns for fragmentation, moved data, duration and note, filters by kind and drive (choosable time range, optionally deleted automatically after X days), updates from GitHub (optionally automatic, with checksum and signed with the Gimbo key: an update without a valid signature is not installed; its changes show right away under *Settings → About*, along with the full changelog to fold out), process priority, MFT reserve, exclusions by path or pattern, pause on battery, back up and restore settings and history in one file |
+| **More** | Windows notifications with the result, history of all runs with columns for fragmentation, moved data, duration and note, filters by kind and drive (choosable time range, optionally deleted automatically after X days), process priority, MFT reserve, exclusions by path or pattern, pause on battery, back up and restore settings and history in one file |
+| **Updates** | Checks GitHub once a day and installs by itself if you like, as soon as no run is active (running optimizations carry on after the restart). *Settings → About* shows the changes of the new version right away, along with the full changelog to fold out, even offline |
 | **Analysis** | NTFS is read directly from the MFT: hundreds of thousands of files in a few seconds. FAT32 and exFAT through the folders. Detects HDD, SSD, connection (NVMe, SATA, USB) and TRIM by itself. Drives on which Windows blocks third-party tools (e.g. Xbox game drives) are maintained through the Windows drive optimizer |
 
 ## What you can rely on
@@ -60,6 +61,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **System files stay where they are.** Page file, hibernation file, NTFS metadata, shadow copies and locked files are never touched. The MFT is only joined when you explicitly ask for it.
 - **Restore points stay.** If a drive has restore points, Gimbo only joins fragmented files there and rearranges nothing: every move fills their storage, and Windows then deletes old points. Before the run Gimbo shows about how much they will grow, afterwards how much they actually grew.
 - **No needless writing.** Automation optimizes an HDD only from an adjustable fragmentation (only what can be fixed counts: excluded, locked and compressed files do not) or when its free space is heavily scattered (the history then names the reason), data drives consisting almost only of large files are not reshuffled, SSDs get TRIM instead of constant defragmentation, and automation never writes to drives with critical SMART values, and to drives with warnings only if you allow it under Schedule.
+- **Only genuine updates.** Every release is signed with the Gimbo key, which only exists on the developer's PC. Gimbo installs an update only if signature and checksum match the package, otherwise it downloads nothing.
 - **Light in the background.** While Gimbo waits in the tray it ticks only rarely and hands its memory back to Windows.
 
 ## Map colours
@@ -109,6 +111,10 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 <tr>
 <td width="50%"><img src="docs/screenshots/en/bericht-fenster.png" alt="Report window"><br><sub><b>Report in a window of its own · search, zoom, PDF</b></sub></td>
 <td width="50%"><img src="docs/screenshots/en/einstellungen-erweitert.png" alt="Advanced settings"><br><sub><b>Advanced · back up and restore</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/ueber-changelog.png" alt="Changelog in the app"><br><sub><b>Changelog in the app · every version to fold out</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/ssd.png" alt="SSD"><br><sub><b>SSD · TRIM instead of moving</b></sub></td>
 </tr>
 </table>
 

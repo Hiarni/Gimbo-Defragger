@@ -315,7 +315,7 @@
                             <c:SettingCard Description="{l:T 'Einmal am Tag auf GitHub.', 'Once a day on GitHub.'}" Header="{l:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Icon="ArrowSync24">
                                 <ui:ToggleSwitch IsChecked="{Binding Settings.UpdateCheck}" />
                             </c:SettingCard>
-                            <c:SettingCard Description="{l:T 'Sobald kein Lauf aktiv ist, mit geprüfter Prüfsumme.', 'As soon as no run is active, with a verified checksum.'}" Header="{l:T 'Updates selbst installieren', 'Install updates by itself'}" Help="{l:T 'Gimbo lädt eine neue Version selbst und installiert sie, sobald kein Lauf aktiv ist. Vorher wird die Prüfsumme kontrolliert, damit nur die echte Datei installiert wird.', 'Gimbo downloads a new version by itself and installs it as soon as no run is active. The checksum is verified first so only the genuine file gets installed.'}" IsEnabled="{Binding Settings.UpdateCheck}" Sub="True">
+                            <c:SettingCard Description="{l:T 'Sobald kein Lauf aktiv ist, nur mit gültiger Gimbo-Signatur.', 'As soon as no run is active, only with a valid Gimbo signature.'}" Header="{l:T 'Updates selbst installieren', 'Install updates by itself'}" Help="{l:T 'Gimbo lädt eine neue Version selbst und installiert sie, sobald kein Lauf aktiv ist. Vorher prüft Gimbo Prüfsumme und Gimbo-Signatur, damit nur ein echtes Update installiert wird.', 'Gimbo downloads a new version by itself and installs it as soon as no run is active. Checksum and Gimbo signature are verified first so only a genuine update gets installed.'}" IsEnabled="{Binding Settings.UpdateCheck}" Sub="True">
                                 <ui:ToggleSwitch IsChecked="{Binding Settings.AutoUpdate}" />
                             </c:SettingCard>
                         </c:SettingGroup>
@@ -348,7 +348,7 @@
                                 <ContentControl Content="{Binding CurrentChangelog}" ContentTemplate="{StaticResource ChangelogBody}" Focusable="False" />
                             </ui:CardExpander>
                             <ui:CardExpander x:Name="EarlierChangelogCard" Header="{Binding EarlierChangelogTitle}" Icon="{ui:SymbolIcon History24}">
-                                <ItemsControl x:Name="EarlierChangelogList" ItemsSource="{Binding EarlierChangelog}">
+                                <ItemsControl ItemsSource="{Binding EarlierChangelog}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Expander Margin="0,0,0,4">

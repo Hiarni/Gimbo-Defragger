@@ -952,16 +952,6 @@ public partial class App
 
     // ================= Screenshots =================
 
-    private static T? FirstChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
-            if ((child as T ?? FirstChild<T>(child)) is { } found) return found;
-        }
-        return null;
-    }
-
     private void StartScreenshots()
     {
         var win = _win!;
@@ -1183,18 +1173,20 @@ public partial class App
                 await Task.Delay(450);
                 Save(win, Path.Combine(folder, tabShots[i]));
             }
-            // Kontrollbilder (nicht für die README): Update mit Neuerungen, Changelog aufgeklappt
+            // Changelog in der App (README): aktuelle Version und frühere Versionen aufgeklappt
+            win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = true;
+            await Task.Delay(400);
+            win.SettingsPage.CurrentChangelogCard.BringIntoView();
+            await Task.Delay(500);
+            Save(win, Path.Combine(folder, "ueber-changelog.png"));
+            // Kontrollbild (nicht für die README): verfügbares Update mit Neuerungen (Version nur zum Zeigen)
             var points = string.Join("\n", (vm.CurrentChangelog?.Points ?? []).Select(p => "* " + p));
             vm.SetUpdateNotes(new AppRelease(new Version(9, 9, 9), "GitHub", Notes: $"### Deutsch\n{points}\n### English\n{points}"));
             vm.UpdateAvailable = true;
-            win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = true;
+            win.SettingsPage.ShowTab(0);
+            win.SettingsPage.ShowTab(4);
             await Task.Delay(600);
             Save(win, Path.Combine(folder, "ueber-update.png"));
-            win.SettingsPage.EarlierChangelogCard.BringIntoView();
-            await Task.Delay(300);
-            if (FirstChild<System.Windows.Controls.Expander>(win.SettingsPage.EarlierChangelogList) is { } first) first.IsExpanded = true;
-            await Task.Delay(500);
-            Save(win, Path.Combine(folder, "ueber-changelog.png"));
             vm.UpdateAvailable = false;
             win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = false;
             // Schmales Fenster

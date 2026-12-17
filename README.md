@@ -51,7 +51,8 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Andere Defragmentierer** | Die geplante Laufwerksoptimierung von Windows lässt sich unter Zeitplan abschalten, Gimbo sagt dort, wer gerade pflegt, und warnt, wenn danach niemand mehr automatisch pflegt. Gefundene Aufgaben oder Dienste anderer Defragmentierer lassen sich unter *Einstellungen → Erweitert* abschalten, damit nicht mehrere Programme gegeneinander arbeiten |
 | **Berichte** | Eigene Seite in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht (Karte, Kennzahlen, alle SMART-Werte, die am stärksten zersplitterten Dateien, Verlauf) und Laufbericht für einen Zeitraum. Als HTML in einem eigenen Fenster mit Suche, Zoom, Drucken und PDF (oder im Browser), auf Wunsch nach jedem Lauf automatisch gespeichert. Gespeicherte Berichte öffnen, im Ordner zeigen oder in den Papierkorb legen |
 | **Infobereich** | Start mit Windows (auf Wunsch nur im Infobereich), Schließen in den Infobereich, Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp und „Danach“. Größe und Lage des Fensters bleiben gespeichert, „Ursprüngliche Größe“ in den Einstellungen setzt sie zurück |
-| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe mit Spalten für Fragmentierung, Verschobenes, Dauer und Hinweis, Filter nach Art und Laufwerk (Zeitraum wählbar, auf Wunsch nach X Tagen automatisch gelöscht), Update von GitHub (auf Wunsch automatisch, mit Prüfsumme und signiert mit dem Gimbo-Schlüssel: ein Update ohne gültige Signatur wird nicht installiert; seine Neuerungen stehen gleich unter *Einstellungen → Über*, dazu der ganze Changelog zum Aufklappen), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb, Einstellungen samt Verlauf in einer Datei sichern und wiederherstellen |
+| **Mehr** | Windows-Benachrichtigungen mit Ergebnis, Verlauf aller Läufe mit Spalten für Fragmentierung, Verschobenes, Dauer und Hinweis, Filter nach Art und Laufwerk (Zeitraum wählbar, auf Wunsch nach X Tagen automatisch gelöscht), Prozesspriorität, MFT-Reserve, Ausschlüsse nach Pfad oder Muster, Pause im Akkubetrieb, Einstellungen samt Verlauf in einer Datei sichern und wiederherstellen |
+| **Updates** | Sucht einmal am Tag auf GitHub und installiert auf Wunsch selbst, sobald kein Lauf aktiv ist (laufende Optimierungen gehen nach dem Neustart weiter). Unter *Einstellungen → Über* stehen gleich die Neuerungen der neuen Version, dazu der ganze Changelog zum Aufklappen, auch ohne Internet |
 | **Analyse** | NTFS wird direkt aus der MFT gelesen: Hunderttausende Dateien in wenigen Sekunden. FAT32 und exFAT über die Ordner. Erkennt HDD, SSD, Anschluss (NVMe, SATA, USB) und TRIM selbst. Laufwerke, auf denen Windows Fremdprogramme sperrt (z. B. Xbox-Spielelaufwerke), pflegt Gimbo über die Windows-Laufwerksoptimierung |
 
 ## Darauf ist Verlass
@@ -61,6 +62,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Systemdateien bleiben, wo sie sind.** Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien werden nicht angefasst. Die MFT wird nur auf ausdrücklichen Wunsch zusammengefügt.
 - **Wiederherstellungspunkte bleiben.** Hat ein Laufwerk Wiederherstellungspunkte, fügt Gimbo dort nur zersplitterte Dateien zusammen und sortiert nichts um: Jedes Verschieben füllt den Speicher dafür, und Windows löscht dann alte Punkte. Vor dem Lauf zeigt Gimbo, um wie viel sie etwa wachsen, danach, um wie viel sie tatsächlich gewachsen sind.
 - **Kein unnötiges Schreiben.** Die Automatik optimiert eine HDD erst ab einer einstellbaren Fragmentierung (gezählt wird nur, was sich beheben lässt: ausgeschlossene, gesperrte und komprimierte Dateien nicht) oder bei stark zersplittertem freiem Platz (der Verlauf nennt dann den Grund), Datenlaufwerke aus fast nur großen Dateien werden nicht umgeschichtet, SSDs bekommen TRIM statt Dauerdefragmentierung, Laufwerke mit kritischen SMART-Werten fasst die Automatik nie schreibend an, auffällige nur, wenn du es unter Zeitplan erlaubst.
+- **Nur echte Updates.** Jedes Release ist mit dem Gimbo-Schlüssel signiert, der nur auf dem PC des Entwicklers liegt. Gimbo installiert ein Update nur, wenn Signatur und Prüfsumme zum Paket passen, sonst lädt es nichts.
 - **Sparsam im Hintergrund.** Wartet Gimbo im Infobereich, tickt es nur noch selten und gibt seinen Arbeitsspeicher an Windows zurück.
 
 ## Die Farben der Karte
@@ -110,6 +112,10 @@ Unter *Einstellungen → Allgemein → Kartenfarben* gibt es eine farbenblind-fr
 <tr>
 <td width="50%"><img src="docs/screenshots/bericht-fenster.png" alt="Berichtsfenster"><br><sub><b>Bericht im eigenen Fenster · Suche, Zoom, PDF</b></sub></td>
 <td width="50%"><img src="docs/screenshots/einstellungen-erweitert.png" alt="Erweiterte Einstellungen"><br><sub><b>Erweitert · Sichern und wiederherstellen</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/ueber-changelog.png" alt="Changelog in der App"><br><sub><b>Changelog in der App · alle Versionen zum Aufklappen</b></sub></td>
+<td width="50%"><img src="docs/screenshots/ssd.png" alt="SSD"><br><sub><b>SSD · TRIM statt Verschieben</b></sub></td>
 </tr>
 </table>
 
