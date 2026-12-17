@@ -12,6 +12,12 @@
 
 </div>
 
+## 3.0.2
+
+- **Neuerungen beim Update:** Findet Gimbo eine neue Version, zeigt *Einstellungen → Über* gleich ihre wichtigsten Neuerungen und wie viele Fehler sie behebt
+- **Changelog in der App:** *Einstellungen → Über → Changelog* listet alle Versionen zum Aufklappen, mit allen Neuerungen und Fehlerbehebungen, auch ohne Internet
+- **Icon ohne G:** App-Icon, Berichte und README zeigen das Gimbo-Symbol jetzt ohne das kleine G, ruhiger und auf einen Blick zu erkennen
+
 ## 3.0.1
 
 - **Signierte Updates:** Jedes Release ist mit dem Gimbo-Schlüssel signiert, der nur auf dem PC des Entwicklers liegt. Gimbo installiert ein Update nur, wenn die Signatur zu Paket und Prüfsumme passt; ein übernommenes GitHub-Konto allein kann so kein falsches Update verteilen. Das Update auf 3.0.1 selbst läuft noch ohne diese Prüfung

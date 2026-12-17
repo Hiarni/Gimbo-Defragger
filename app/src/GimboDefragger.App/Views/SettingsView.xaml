@@ -309,6 +309,9 @@
                                     <ui:Button Command="{Binding CheckUpdateNowCommand}" Content="{l:T 'Nach Updates suchen', 'Check for updates'}" Icon="{ui:SymbolIcon ArrowSync24}" />
                                 </StackPanel>
                             </c:SettingCard>
+                            <c:SettingCard Header="{Binding UpdateNotesTitle}" Icon="Sparkle24" Sub="True" Visibility="{Binding UpdateAvailable, Converter={StaticResource Vis}}" Wide="True">
+                                <TextBlock FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" LineHeight="20" Text="{Binding UpdateNotes}" TextWrapping="Wrap" />
+                            </c:SettingCard>
                             <c:SettingCard Description="{l:T 'Einmal am Tag auf GitHub.', 'Once a day on GitHub.'}" Header="{l:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Icon="ArrowSync24">
                                 <ui:ToggleSwitch IsChecked="{Binding Settings.UpdateCheck}" />
                             </c:SettingCard>
@@ -316,6 +319,49 @@
                                 <ui:ToggleSwitch IsChecked="{Binding Settings.AutoUpdate}" />
                             </c:SettingCard>
                         </c:SettingGroup>
+
+                        <!-- eingebauter Changelog (wie Gimbo Wall): installierte Version und alle früheren, je zum Aufklappen -->
+                        <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Changelog', 'Changelog'}" />
+                        <StackPanel>
+                            <StackPanel.Resources>
+                                <DataTemplate x:Key="ChangelogBody">
+                                    <StackPanel Margin="4,0,0,0">
+                                        <ItemsControl ItemsSource="{Binding Points}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Margin="0,2" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding StringFormat='✓  {0}'}" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Margin="0,10,0,2" FontWeight="SemiBold" Style="{StaticResource Muted}" Text="{Binding FixTitle}" Visibility="{Binding FixTitle, Converter={StaticResource UiTextVis}}" />
+                                        <ItemsControl ItemsSource="{Binding Fixes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Margin="0,1" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding StringFormat='•  {0}'}" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </StackPanel.Resources>
+                            <ui:CardExpander x:Name="CurrentChangelogCard" Margin="0,0,0,4" Header="{Binding CurrentChangelogTitle}" Icon="{ui:SymbolIcon DocumentBulletList24}">
+                                <ContentControl Content="{Binding CurrentChangelog}" ContentTemplate="{StaticResource ChangelogBody}" Focusable="False" />
+                            </ui:CardExpander>
+                            <ui:CardExpander x:Name="EarlierChangelogCard" Header="{Binding EarlierChangelogTitle}" Icon="{ui:SymbolIcon History24}">
+                                <ItemsControl x:Name="EarlierChangelogList" ItemsSource="{Binding EarlierChangelog}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Expander Margin="0,0,0,4">
+                                                <Expander.Header>
+                                                    <TextBlock FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis"><Run FontWeight="SemiBold" Text="{Binding Version, Mode=OneWay}" /><Run Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Teaser, Mode=OneWay, StringFormat='  ·  {0}'}" /></TextBlock>
+                                                </Expander.Header>
+                                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ChangelogBody}" Focusable="False" />
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ui:CardExpander>
+                        </StackPanel>
 
                         <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Projekt', 'Project'}" />
                         <c:SettingGroup>

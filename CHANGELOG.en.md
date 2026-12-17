@@ -12,6 +12,12 @@
 
 </div>
 
+## 3.0.2
+
+- **What's new on update:** when Gimbo finds a new version, *Settings → About* shows its main changes right away and how many bugs it fixes
+- **Changelog in the app:** *Settings → About → Changelog* lists every version to fold out, with all changes and fixes, even offline
+- **Icon without the G:** the app icon, reports and README now show the Gimbo symbol without the small G, calmer and easy to recognize at a glance
+
 ## 3.0.1
 
 - **Signed updates:** every release is signed with the Gimbo key, which only exists on the developer's PC. Gimbo installs an update only if the signature matches package and checksum, so a hijacked GitHub account alone cannot ship a fake update. The update to 3.0.1 itself still runs without this check

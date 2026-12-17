@@ -14,7 +14,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>GimboDefragger</AssemblyName>
     <RootNamespace>GimboDefragger.App</RootNamespace>
-    <Version>3.0.1</Version>
+    <Version>3.0.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Gimbo Defragger</Product>
     <AssemblyTitle>Gimbo Defragger</AssemblyTitle>
@@ -61,6 +61,8 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\LICENSE" LogicalName="LICENSE.txt" />
     <EmbeddedResource Include="..\..\..\THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="..\..\..\CHANGELOG.md" LogicalName="Changelog.de.md" />
+    <EmbeddedResource Include="..\..\..\CHANGELOG.en.md" LogicalName="Changelog.en.md" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>

@@ -9,9 +9,9 @@ namespace GimboDefragger.Core.Util;
 
 /// <summary>Ein gefundenes Update. Stage: Vorabstufe (alpha &lt; beta &lt; rc &lt; fertige Version), wichtig bei gleicher Nummer.
 /// LocalFile: Update aus einer lokalen Datei statt eines Downloads (für die Tests von <see cref="AppUpdate.PrepareAsync"/>).
-/// Signed: die Prüfsumme des Pakets trägt die Gimbo-Signatur (ohne sie wird ein Download nicht installiert).</summary>
+/// Signed: die Prüfsumme des Pakets trägt die Gimbo-Signatur (ohne sie wird ein Download nicht installiert). Notes: Release-Notizen.</summary>
 public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final,
-    bool Signed = false)
+    bool Signed = false, string? Notes = null)
 {
     public string VersionText => Version.ToString(3) + AppUpdate.StageSuffix(Stage);
 }
@@ -197,7 +197,7 @@ public static partial class AppUpdate
             var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
             bool signed = sha is { Length: 64 } && name.Contains("-" + tagName, StringComparison.OrdinalIgnoreCase)
                           && IsSigned(notes, name, sha, publicKey);
-            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed);
+            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed, Notes: notes);
         }
         return null;
     }

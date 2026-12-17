@@ -211,6 +211,35 @@ public sealed partial class MainViewModel
 
     [ObservableProperty] private string _updateStatus = "";
     [ObservableProperty] private bool _updateAvailable;
+    [ObservableProperty] private string _updateNotesTitle = "";
+    [ObservableProperty] private string _updateNotes = "";
+
+    /// <summary>Neuerungen des gefundenen Updates aus seinen Release-Notizen (wie Gimbo Wall).</summary>
+    public void SetUpdateNotes(AppRelease release)
+    {
+        UpdateNotesTitle = L.T($"Neuerungen in {release.VersionText}", $"What's new in {release.VersionText}");
+        var points = ReleaseNotes.Peek(release.Notes, L.German);
+        int fixes = points.Length == 0 ? 0 : ReleaseNotes.FixCount(release.Notes, L.German);
+        var lines = points.Select(p => "✓  " + p).ToList();
+        if (fixes > 0) lines.Add(fixes == 1 ? L.T("+ 1 Fehlerbehebung", "+ 1 fix") : L.T($"+ {fixes} Fehlerbehebungen", $"+ {fixes} fixes"));
+        UpdateNotes = lines.Count > 0 ? string.Join("\n", lines) : L.T("Keine Versionshinweise verfügbar.", "Release notes are unavailable.");
+    }
+
+    private IReadOnlyList<ChangelogEntry>? _changelog;
+
+    /// <summary>Der eingebaute Changelog (GitHub behält nur das neueste Release), neueste Version zuerst.</summary>
+    public IReadOnlyList<ChangelogEntry> Changelog => _changelog ??= LoadChangelog();
+
+    public ChangelogEntry? CurrentChangelog => Changelog.Count > 0 ? Changelog[0] : null;
+    public IEnumerable<ChangelogEntry> EarlierChangelog => Changelog.Skip(1);
+    public string CurrentChangelogTitle => L.T($"Neuerungen in {CurrentChangelog?.Version}", $"What's new in {CurrentChangelog?.Version}");
+    public string EarlierChangelogTitle => L.T($"Frühere Versionen · {Math.Max(0, Changelog.Count - 1)}", $"Earlier versions · {Math.Max(0, Changelog.Count - 1)}");
+
+    private static IReadOnlyList<ChangelogEntry> LoadChangelog()
+    {
+        using var stream = typeof(MainViewModel).Assembly.GetManifestResourceStream(L.German ? "Changelog.de.md" : "Changelog.en.md");
+        return stream is null ? [] : ReleaseNotes.ParseChangelog(new StreamReader(stream).ReadToEnd());
+    }
     [ObservableProperty] private string _scheduleStatus = "";
     [ObservableProperty] private bool _languageChanged;
 
