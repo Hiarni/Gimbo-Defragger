@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.0.3
+
+- **Report after the run:** with “Save after every run” and “Open after creating” on, Gimbo opens the report of every finished drive right after a run you started; after schedule, idle, resume and `--exit` it stays closed, so nothing pops up at night
+- **Install updates by itself** now mentions the Gimbo signature that is checked before every update
+
 ## 3.0.2
 
 - **What's new on update:** when Gimbo finds a new version, *Settings → About* shows its main changes right away and how many bugs it fixes

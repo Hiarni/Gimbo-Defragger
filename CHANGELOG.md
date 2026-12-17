@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.0.3
+
+- **Bericht nach dem Lauf:** Sind „Nach jedem Lauf speichern“ und „Nach dem Erstellen öffnen“ an, öffnet Gimbo nach einem selbst gestarteten Lauf gleich den Bericht jedes fertigen Laufwerks; nach Zeitplan, Leerlauf, Fortsetzen und `--exit` bleibt er zu, damit nachts nichts aufspringt
+- **Updates selbst installieren** nennt jetzt die Gimbo-Signatur, die vor jedem Update geprüft wird
+
 ## 3.0.2
 
 - **Neuerungen beim Update:** Findet Gimbo eine neue Version, zeigt *Einstellungen → Über* gleich ihre wichtigsten Neuerungen und wie viele Fehler sie behebt
