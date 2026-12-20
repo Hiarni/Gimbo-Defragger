@@ -12,6 +12,35 @@
 
 </div>
 
+## 3.0.4
+
+- **Report window sealed off:** its browser data now lives in an admin-only folder, and it loads only the report itself, nothing from the internet
+- **Reports and the after-run action fit together:** if the PC is meant to sleep or shut down after the run, reports stay closed; if that does not happen, for example because someone is using the PC, they open after all. An update during a run no longer forgets the chosen after-run action
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-14.svg" alt="14 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | When setting aside a broken settings file or restoring a backup, Gimbo could write into other files through a file link |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Programs without admin rights could change the browser data of the report window, which runs with admin rights; it now lives in an admin-only folder under ProgramData |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Discarding a staged restore could be redirected to delete other folders with admin rights |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | The report window no longer loads embedded pages or anything from the internet, only the report itself |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Reports opened when closing, during an update or before shutting down |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Reports opened after file tasks and before “Close the app”; with several drives Gimbo now shows the Reports page instead of many windows, and if sleep is skipped because someone is using the PC, the reports open after all |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The “Afterwards:” bar and the tray showed the wrong action for TRIM, checks, idle runs and resumed runs |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | An update during a run forgot what should happen afterwards (hibernate, shut down …) |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | An update also accepted a package whose name only contained the version, such as a beta under the final tag |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | What’s new for an update with only fixes showed “No release notes” |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Uninstalling left leftovers of interrupted updates in the program folder |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | When closing gaps, a file stayed put for the whole pass if Windows had not yet released just-freed clusters; Gimbo now waits as long as when merging the MFT and tries again later |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | With an incompletely read allocation table, used areas would have counted as free; Gimbo now reads the drive through its folders instead |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If a history file was damaged and the backup was used, the next save could push out the newer damaged version without a trace; it is now set aside |
+
+</details>
+
 ## 3.0.3
 
 - **Report after the run:** with “Save after every run” and “Open after creating” on, Gimbo opens the report of every finished drive right after a run you started; after schedule, idle, resume and `--exit` it stays closed, so nothing pops up at night

@@ -12,6 +12,35 @@
 
 </div>
 
+## 3.0.4
+
+- **Berichtsfenster abgeschottet:** Seine Browserdaten liegen jetzt in einem Ordner nur für Administratoren, und es lädt nur noch den Bericht selbst, nichts aus dem Internet
+- **Bericht und Danach-Aktion passen zusammen:** Soll der PC nach dem Lauf schlafen oder ausgehen, bleiben die Berichte zu; kommt es nicht dazu, etwa weil jemand am PC arbeitet, gehen sie doch auf. Ein Update mitten im Lauf vergisst die gewählte Danach-Aktion nicht mehr
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-14.svg" alt="14 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Beim Beiseitelegen einer kaputten Einstellungsdatei und beim Wiederherstellen einer Sicherung konnte Gimbo über eine Datei-Verknüpfung in fremde Dateien schreiben |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Programme ohne Adminrechte konnten die Browserdaten des Berichtsfensters verändern, das mit Adminrechten läuft; sie liegen jetzt in einem Ordner nur für Administratoren unter ProgramData |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Beim Verwerfen einer bereitgelegten Wiederherstellung ließ sich das Löschen mit Adminrechten in fremde Ordner umlenken |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Das Berichtsfenster lädt keine eingebetteten Seiten und nichts aus dem Internet mehr, nur den Bericht selbst |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Berichte gingen beim Beenden, bei einem Update oder vor dem Herunterfahren auf |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Nach Datei-Aufträgen und vor „Programm schließen“ gingen Berichte auf; bei mehreren Laufwerken zeigt Gimbo jetzt die Seite Berichte statt vieler Fenster, und fällt der Ruhezustand aus, weil jemand am PC arbeitet, gehen die Berichte doch auf |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Leiste „Danach:“ und Tray zeigten bei TRIM, Prüfen, Leerlauf und Fortsetzen eine falsche Aktion |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein Update mitten im Lauf vergaß, was danach geschehen soll (Ruhezustand, Herunterfahren …) |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein Update nahm auch ein Paket an, dessen Name die Version nur enthielt, etwa eine Beta unter dem fertigen Tag |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Neuerungen eines Updates, das nur Fehler behebt, zeigten „Keine Versionshinweise“ |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Deinstallieren ließ Reste abgebrochener Updates im Programmordner liegen |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Beim Lückenschließen blieb eine Datei für den ganzen Durchgang liegen, wenn Windows gerade frei gewordene Cluster noch nicht hergab; Gimbo wartet jetzt so lange wie beim Zusammenfügen der MFT und versucht es später erneut |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Bei einer unvollständig gelesenen Belegungstabelle hätten belegte Bereiche als frei gegolten; Gimbo liest das Laufwerk dann über die Ordner ein |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | War ein Verlauf beschädigt und die Sicherung half aus, konnte das nächste Speichern die neuere, beschädigte Fassung ohne Spur verdrängen; sie wird jetzt beiseitegelegt |
+
+</details>
+
 ## 3.0.3
 
 - **Bericht nach dem Lauf:** Sind „Nach jedem Lauf speichern“ und „Nach dem Erstellen öffnen“ an, öffnet Gimbo nach einem selbst gestarteten Lauf gleich den Bericht jedes fertigen Laufwerks; nach Zeitplan, Leerlauf, Fortsetzen und `--exit` bleibt er zu, damit nachts nichts aufspringt
