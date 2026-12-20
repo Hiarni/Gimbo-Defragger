@@ -15,7 +15,6 @@ public enum JobKind
     BootOptimize,
     /// <summary>Nur Lücken schließen: freien Platz am Stück.</summary>
     Consolidate,
-    /// <summary>Master File Table zusammenfügen.</summary>
     MftOptimize,
     /// <summary>Nur bestimmte Dateien und Ordner zusammenfügen (Kontextmenü, Drag-and-drop, Karte, Befehlszeile).</summary>
     Files,
@@ -66,7 +65,6 @@ public sealed record EngineStatus
     public double Speed => Elapsed.TotalSeconds > 0.5 ? BytesMoved / Elapsed.TotalSeconds : 0;
 }
 
-/// <summary>Ergebnis eines Laufs.</summary>
 public sealed record RunReport
 {
     public JobKind Job { get; init; }
@@ -79,7 +77,7 @@ public sealed record RunReport
     public long FragmentedAfter { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
-    /// <summary>Anteil, den ein Lauf beheben kann (ohne ausgeschlossene und gesperrte Dateien); danach richten sich Automatik und Grenze. Null: ältere Einträge.</summary>
+    /// <summary>Behebbarer Anteil (ohne ausgeschlossene und gesperrte Dateien), Maß für Automatik und Grenze; null bei älteren Einträgen.</summary>
     public double? ActionableAfter { get; init; }
     /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
     public bool FragMeasured { get; init; } = true;
@@ -88,10 +86,10 @@ public sealed record RunReport
     public TimeSpan Duration { get; init; }
     public List<string> Notes { get; init; } = new();
 
-    /// <summary>Ergebnis in einem Wort für das Banner: „Fertig“, „Abgebrochen“ oder „Probelauf“.</summary>
+    /// <summary>Ein Wort für das Banner.</summary>
     public string SummaryTitle => Cancelled ? L.T("Abgebrochen", "Stopped") : DryRun ? L.T("Probelauf", "Dry run") : L.T("Fertig", "Done");
 
-    /// <summary>Die Zahlen hinter <see cref="SummaryTitle"/>, je ein Chip: Fragmentierung vorher → nachher, Dateien und Größe, Dauer, übersprungen.</summary>
+    /// <summary>Die Zahlen hinter <see cref="SummaryTitle"/>, je ein Chip.</summary>
     public List<string> SummaryParts
     {
         get

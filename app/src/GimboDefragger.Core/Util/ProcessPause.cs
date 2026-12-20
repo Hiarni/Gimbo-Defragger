@@ -3,10 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace GimboDefragger.Core.Util;
 
-/// <summary>
-/// Ein Hilfsprogramm (z. B. chkdsk) anhalten und fortsetzen: Windows friert alle seine Threads ein, laufende Lese- und
-/// Schreibvorgänge enden vorher noch. Beenden geht auch im angehaltenen Zustand.
-/// </summary>
+/// <summary>Friert alle Threads ein (z. B. chkdsk), laufende Lese- und Schreibvorgänge enden vorher; Beenden geht auch angehalten.</summary>
 public static class ProcessPause
 {
     [DllImport("ntdll.dll")]

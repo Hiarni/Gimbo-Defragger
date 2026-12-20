@@ -1,8 +1,5 @@
-; Gimbo Defragger - Setup (Inno Setup 6)
-; Gebaut im GitHub-Workflow nach "dotnet publish":
-;   iscc /DAppVersion=2.2.0 /DSourceDir=..\publish installer\GimboDefragger.iss
-; Ergebnis: setup-out\Gimbo-Defragger-Setup.exe (der Workflow benennt sie mit Version um).
-; Die AppId ist fest: sie steht auch in app\src\GimboDefragger.App\Services\InstallInfo.cs.
+; Inno Setup 6, gebaut im Workflow: iscc /DAppVersion=<Version> /DSourceDir=..\publish
+; AppId steht auch in Services\InstallInfo.cs.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -26,12 +23,10 @@ AppUpdatesURL={#RepoUrl}/releases
 AppCopyright=Copyright (c) 2026 Hiarni
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
-; Gimbo braucht ohnehin Administratorrechte: fuer alle Benutzer nach "Programme"
 PrivilegesRequired=admin
 DefaultDirName={autopf}\{#AppName}
-; fest unter Programme: Zeitplan und Autostart starten Gimbo mit Adminrechten nur aus einem Ordner, den nur Admins aendern koennen
+; fest unter Programme: Zeitplan und Autostart starten Gimbo mit Adminrechten nur aus einem Admin-Ordner
 DisableDirPage=yes
-; auch bei Updates: einen frueher gewaehlten eigenen Ordner nicht weiter benutzen
 UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
@@ -45,8 +40,7 @@ OutputDir=..\setup-out
 OutputBaseFilename=Gimbo-Defragger-Setup
 Compression=lzma2/max
 SolidCompression=yes
-; Laeuft Gimbo noch (z. B. im Infobereich), schliesst Setup es ueber den Restart Manager:
-; Gimbo haelt dabei laufende Laeufe sicher an (wie beim Abmelden)
+; Restart Manager: Gimbo haelt laufende Laeufe dabei sicher an
 CloseApplications=force
 RestartApplications=no
 ShowLanguageDialog=auto
@@ -73,20 +67,18 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-d
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-defragger.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 
 [Run]
-; Gimbo verlangt Administratorrechte: mit den Rechten des Setups starten. Als urspruenglicher Benutzer (Vorgabe bei
-; postinstall) scheiterte der Start mit Fehler 740 ("Der angeforderte Vorgang erfordert erhoehte Rechte").
+; mit den Rechten des Setups starten, als normaler Benutzer kaeme Fehler 740
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
-; laufendes Gimbo sicher beenden, Aufgaben (Zeitplan, Autostart, Fortsetzen) und Explorer-Menue entfernen,
-; Laufwerksoptimierung von Windows wieder einschalten. Einstellungen und Verlauf bleiben.
+; Aufgaben und Explorer-Menue entfernen, Windows-Optimierung wieder an; Einstellungen bleiben
 Filename: "{app}\{#AppExe}"; Parameters: "--deinstallieren"; Flags: runhidden waituntilterminated; RunOnceId: "GimboAufraeumen"
 
 [UninstallDelete]
 ; Reste eines Updates aus dem Programm heraus
 Type: files; Name: "{app}\{#AppExe}.old"
 Type: files; Name: "{app}\{#AppExe}.new"
-; umbenannte gesperrte alte Version und abgebrochener Download (raeumt sonst erst der naechste Start weg)
+; gesperrte alte Version und abgebrochener Download
 Type: files; Name: "{app}\{#AppExe}.old.*"
 Type: files; Name: "{app}\.gimbo-update-*"
 Type: files; Name: "{app}\.gimbo-schreibtest-*"

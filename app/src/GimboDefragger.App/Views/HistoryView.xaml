@@ -13,7 +13,6 @@
     <DockPanel MaxWidth="{StaticResource PageWidth.Normal}" Margin="0,0,24,20">
         <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{l:T 'Alle Läufe, neueste oben: was gemacht wurde und was es gebracht hat.', 'All runs, latest first: what was done and what it achieved.'}" Symbol="History24" Title="{l:T 'Verlauf', 'History'}" Tone="Purple">
             <StackPanel Orientation="Horizontal">
-                <!-- Schnellfilter: alle, nur automatische, nur Probleme -->
                 <Border Margin="0,0,10,0" Padding="2" VerticalAlignment="Center" Style="{StaticResource Inset}">
                     <StackPanel Orientation="Horizontal">
                         <RadioButton Content="{l:T 'Alle', 'All'}" GroupName="hk" IsChecked="{Binding HistoryKindIndex, Converter={StaticResource Eq}, ConverterParameter=0}" Style="{StaticResource Segment}" />

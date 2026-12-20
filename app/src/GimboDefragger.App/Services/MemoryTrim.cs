@@ -3,10 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Gibt ungenutzten Speicher an Windows zurück, wenn Gimbo nur im Infobereich wartet: aufräumen, große Blöcke zusammenschieben,
-/// freie Seiten abgeben. Läuft nur, wenn nichts zu tun ist; beim nächsten Öffnen holt sich das Programm, was es braucht.
-/// </summary>
+/// <summary>Gibt ungenutzten Speicher an Windows zurück, nur wenn Gimbo untätig im Infobereich wartet.</summary>
 internal static class MemoryTrim
 {
     [DllImport("psapi.dll")]

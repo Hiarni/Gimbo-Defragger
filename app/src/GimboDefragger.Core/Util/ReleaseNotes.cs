@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace GimboDefragger.Core.Util;
 
-/// <summary>Eine Version im eingebauten Changelog: Hauptpunkte und Fehlerbehebungen (wie Gimbo Wall).</summary>
+/// <summary>Eine Version im eingebauten Changelog.</summary>
 public sealed record ChangelogEntry(string Version, string[] Points, string[] Fixes)
 {
     public string FixTitle => Fixes.Length switch
@@ -13,15 +13,15 @@ public sealed record ChangelogEntry(string Version, string[] Points, string[] Fi
         1 => L.T("1 Fehlerbehebung", "1 fix"),
         _ => L.T($"{Fixes.Length} Fehlerbehebungen", $"{Fixes.Length} fixes"),
     };
-    public string Teaser => Points.Length > 0 ? Points[0] : FixTitle; // reine Fehlerbehebungs-Versionen (etwa 2.1.4)
+    public string Teaser => Points.Length > 0 ? Points[0] : FixTitle; // reine Fehlerbehebungs-Versionen
 }
 
-/// <summary>Liest Release-Notizen und Changelog für die Anzeige in der App (Vorbild Gimbo Wall, ReleaseNotes/ChangelogNotes).</summary>
+/// <summary>Release-Notizen und Changelog für die Anzeige in der App.</summary>
 public static class ReleaseNotes
 {
     private const RegexOptions Html = RegexOptions.IgnoreCase | RegexOptions.Singleline;
 
-    /// <summary>Die Hauptpunkte (höchstens 4) im Teil „### … Deutsch“ oder „### … English“ der Release-Notizen.</summary>
+    /// <summary>Höchstens 4 Hauptpunkte im Teil „### … Deutsch“ oder „### … English“.</summary>
     public static string[] Peek(string? body, bool german)
     {
         if (string.IsNullOrWhiteSpace(body)) return [];

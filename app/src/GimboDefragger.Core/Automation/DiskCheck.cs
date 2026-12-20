@@ -8,10 +8,7 @@ namespace GimboDefragger.Core.Automation;
 /// <summary>Ergebnis einer Prüfung: Ok = keine Probleme, Problems = Windows hat etwas gefunden.</summary>
 public sealed record CheckResult(bool Ok, bool Problems, int ExitCode, string Summary, string Output);
 
-/// <summary>
-/// Dateisystem online prüfen mit chkdsk von Windows. NTFS: „/scan“ prüft im laufenden Betrieb, nichts wird gesperrt oder
-/// verändert. FAT/exFAT: nur lesen (ohne /f). Repariert wird hier nie, das bleibt eine bewusste Entscheidung des Nutzers.
-/// </summary>
+/// <summary>chkdsk nur lesend: NTFS „/scan“ online, FAT/exFAT ohne /f; repariert wird nie, das entscheidet der Nutzer.</summary>
 public static partial class DiskCheck
 {
     [GeneratedRegex(@"(?:Total|Gesamt|Insgesamt)\s*:\s*(\d{1,3})\s?%", RegexOptions.IgnoreCase)]
@@ -37,15 +34,11 @@ public static partial class DiskCheck
     [GeneratedRegex(@"\b(?:Problem\w*|Fehler|errors?|corrupt\w*|beschädigt\w*|spotfix)\b", RegexOptions.IgnoreCase)]
     private static partial Regex BadWordRx();
 
-    /// <summary>
-    /// chkdsk ausführen. Ausgabe und Fehlerausgabe werden gleichzeitig gelesen: chkdsk schreibt den Fortschritt bei langsamen
-    /// Laufwerken sehr oft, und ein voller, ungelesener Puffer hielte es sonst für immer an. Abbrechen kehrt sofort zurück,
-    /// auch wenn Windows den Prozess erst nach dem laufenden Schritt beendet.
-    /// </summary>
+    /// <summary>Beide Ausgaben gleichzeitig lesen (ein voller Puffer hielte chkdsk an); Abbrechen kehrt sofort zurück, auch wenn chkdsk noch läuft.</summary>
     public static Task<CheckResult> RunAsync(string letter, bool ntfs, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null, Action<Process>? started = null) =>
         RunToolAsync(Path.Combine(Environment.SystemDirectory, "chkdsk.exe"), Arguments(letter, ntfs), progress, ct, stage, started);
 
-    /// <summary>Der eigentliche Ablauf, auch für Tests mit einem anderen Programm.</summary>
+    /// <summary>Auch für Tests mit einem anderen Programm.</summary>
     public static async Task<CheckResult> RunToolAsync(string exe, string arguments, IProgress<double>? progress, CancellationToken ct, IProgress<int>? stage = null, Action<Process>? started = null)
     {
         var oem = ConsoleTool.Oem;
@@ -65,7 +58,7 @@ public static partial class DiskCheck
         var output = new StringBuilder();
         p.Start();
         started?.Invoke(p); // zum Anhalten und Fortsetzen (ProcessPause)
-        // FAT ohne /f fragt nichts; falls doch eine Frage kommt („J/N“), mit Nein antworten
+        // kommt doch eine Frage („J/N“), mit Nein antworten
         try { p.StandardInput.WriteLine("N"); p.StandardInput.Close(); } catch { }
         using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
 
@@ -79,7 +72,7 @@ public static partial class DiskCheck
             while ((n = await reader.ReadAsync(buf.AsMemory(), CancellationToken.None).ConfigureAwait(false)) > 0)
             {
                 lock (output) output.Append(buf, 0, n);
-                // das Ende des letzten Stücks dazunehmen: „Gesamt: 1“ und „2 %“ können getrennt ankommen
+                // „Gesamt: 1“ und „2 %“ können getrennt ankommen
                 string text = tail + new string(buf, 0, n);
                 tail = text.Length > 120 ? text[^120..] : text;
                 var m = TotalRx().Matches(text);
@@ -100,13 +93,13 @@ public static partial class DiskCheck
         var cancelled = Task.Delay(Timeout.Infinite, ct);
         if (await Task.WhenAny(done, cancelled).ConfigureAwait(false) == cancelled)
         {
-            // nicht auf das Ende von chkdsk warten; aufräumen, sobald es wirklich beendet ist
+            // nicht auf chkdsk warten; aufräumen, sobald es beendet ist
             _ = done.ContinueWith(_ => p.Dispose(), TaskScheduler.Default);
             throw new OperationCanceledException(ct);
         }
         await done.ConfigureAwait(false);
         await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-        // das Beenden beim Abbrechen kann schneller sein als die Abbruch-Meldung; ein abgebrochener Lauf ist kein Ergebnis
+        // das Beenden kann schneller sein als die Abbruch-Meldung; ein abgebrochener Lauf ist kein Ergebnis
         if (ct.IsCancellationRequested)
         {
             p.Dispose();
@@ -119,19 +112,18 @@ public static partial class DiskCheck
         return Interpret(code, all);
     }
 
-    /// <summary>Ausgabe und Rückgabewert deuten (0 keine Fehler, 2 nur Aufräumarbeiten, 3 Fehler gefunden oder nicht prüfbar).</summary>
+    /// <summary>Rückgabewert: 0 keine Fehler, 2 nur Aufräumarbeiten, 3 Fehler gefunden oder nicht prüfbar.</summary>
     public static CheckResult Interpret(int code, string output)
     {
         string text = output.Replace("\r\n", "\n").Replace('\r', '\n');
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(l => !TotalRx().IsMatch(l)).ToList();
         static bool Has(string s, params string[] words) => words.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase));
-        // Begründung: bevorzugt die Zeile „Windows hat … gefunden“ / „Windows found …“, sonst die erste passende Zeile;
-        // nie die Statistik danach („0 KB in fehlerhaften Sektoren.“)
+        // bevorzugt „Windows hat … gefunden“, sonst die erste passende Zeile; nie die Statistik („0 KB in fehlerhaften Sektoren.“)
         var candidates = lines.Where(l => !StatRx().IsMatch(l) && BadWordRx().IsMatch(l)).ToList();
         string? verdict = candidates.FirstOrDefault(l => l.StartsWith("Windows ", StringComparison.OrdinalIgnoreCase)) ?? candidates.FirstOrDefault();
         bool noProblems = Has(text, "keine Probleme", "no problems", "keine Fehler", "found no");
-        // „Windows hat Probleme im Dateisystem gefunden.“: zwischen den Wörtern darf etwas stehen; dazu der Hinweis auf /F
+        // zwischen „Probleme“ und „gefunden“ darf etwas stehen; dazu der Hinweis auf /F
         bool found = FoundRx().IsMatch(text) || FixHintRx().IsMatch(text) || Has(text, "beschädigt", "corrupt", "spotfix");
         bool ok = noProblems || (code == 0 && !found);
         bool problems = !ok && found;
@@ -143,7 +135,6 @@ public static partial class DiskCheck
         return new CheckResult(ok, problems, code, summary, text);
     }
 
-    /// <summary>Was der Nutzer bei gefundenen Problemen tun kann.</summary>
     public static string RepairHint(string letter, bool system) => system
         ? L.T($"Reparieren: in einer Eingabeaufforderung als Administrator „chkdsk {letter} /spotfix“ eingeben, die Reparatur läuft beim nächsten Neustart.",
               $"To repair: run “chkdsk {letter} /spotfix” in an administrator command prompt, the repair runs at the next restart.")

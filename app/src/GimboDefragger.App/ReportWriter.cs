@@ -14,16 +14,12 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.App;
 
-/// <summary>
-/// Berichte als eigenständige HTML-Dateien (Bilder eingebettet), zum Ansehen, Drucken oder Weitergeben:
-/// Laufwerksbericht, Gesamtbericht über alle Laufwerke und Laufbericht über einen Zeitraum.
-/// </summary>
+/// <summary>Berichte als eigenständige HTML-Dateien mit eingebetteten Bildern: Laufwerk, alle Laufwerke, Läufe eines Zeitraums.</summary>
 public static class ReportWriter
 {
-    /// <summary>Neben Einstellungen und Verlauf (%APPDATA%\GimboDefragger), nicht mehr in „Dokumente“ (bis 2.2.3).</summary>
     public static string DefaultFolder => Path.Combine(AppSettings.Folder, "reports");
 
-    /// <summary>Früherer Standardordner unter „Dokumente“; je nach Sprache „Berichte“ oder „Reports“.</summary>
+    /// <summary>Alter Standardordner; darin je nach Sprache „Berichte“ oder „Reports“.</summary>
     public static string OldDocumentsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Gimbo Defragger");
 
     /// <summary>Nur für Screenshots: Berichte woanders ablegen, ohne die Anzeige des Ordners zu ändern.</summary>
@@ -53,8 +49,6 @@ public static class ReportWriter
 
     private static string Save(string folder, string name, string html) => ReportFiles.Write(folder, name, html);
 
-    // ================= Laufwerk =================
-
     public static string WriteDrive(DriveViewModel d, IReadOnlyList<HistoryEntry> history, AppSettings settings, string? folder = null, bool auto = false)
     {
         string html = DriveHtml(d, history, settings);
@@ -71,7 +65,6 @@ public static class ReportWriter
         Head(sb, ReportKind.Drive, d.Name, L.T("Laufwerksbericht", "Drive report"), d.Name,
             $"{d.LongDetail} · {Fmt.Bytes(i.TotalBytes)}");
 
-        // Zustand
         sb.Append($"<div class=\"card\"><h2>{E(L.T("Zustand", "Status"))}</h2><div class=\"grid\">");
         if (s == null && d.Supported)
         {
@@ -102,7 +95,6 @@ public static class ReportWriter
         if (d.Blocked) sb.Append($"<p class=\"sub\">{E(d.BlockedText)}</p>");
         sb.Append("</div>");
 
-        // Karte
         if (model?.Map is { } map)
         {
             sb.Append($"<div class=\"card\"><h2>{E(L.T("Karte", "Map"))}</h2><img class=\"map\" src=\"data:image/png;base64,{MapBase64(map, 100, 40, 9)}\" alt=\"\">");
@@ -112,7 +104,6 @@ public static class ReportWriter
 
         HealthCard(sb, h);
 
-        // Am stärksten zersplittert
         if (model != null)
         {
             var top = model.MostFragmented(30);
@@ -130,8 +121,6 @@ public static class ReportWriter
         return sb.ToString();
     }
 
-    // ================= Gesamt =================
-
     public static string WriteOverall(IReadOnlyList<DriveViewModel> drives, IReadOnlyList<HistoryEntry> history, AppSettings settings, string? folder = null) =>
         Save(folder ?? FolderFor(settings), $"{L.T("Gesamtbericht", "Overall report")} {Stamp}", OverallHtml(drives, history, settings));
 
@@ -142,7 +131,6 @@ public static class ReportWriter
         Head(sb, ReportKind.Overall, subject, L.T("Gesamtbericht", "Overall report"), L.T("Alle Laufwerke", "All drives"),
             string.Join(" · ", drives.Select(d => d.Letter)));
 
-        // HDDs mit Wert aus dieser Sitzung oder dem letzten bekannten Stand
         var hdds = drives.Where(d => d.Supported && d.IsHdd && Frag(d) != null).ToList();
         var since = DateTime.Now.AddDays(-30);
         var recent = history.Where(e => e.Time >= since && !e.DryRun).ToList();
@@ -171,7 +159,6 @@ public static class ReportWriter
             L.T($"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} verschoben", $"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} moved"));
         sb.Append("</div></div>");
 
-        // Tabelle aller Laufwerke
         sb.Append($"<div class=\"card\"><h2>{E(L.T("Laufwerke", "Drives"))}</h2><table><tr><th>{E(L.T("Laufwerk", "Drive"))}</th><th>{E(L.T("Art", "Type"))}</th><th class=\"r\">{E(L.T("Größe", "Size"))}</th><th class=\"r\">{E(L.T("Frei", "Free"))}</th><th class=\"r\">{E(L.T("Fragmentierung", "Fragmentation"))}</th><th>{E(L.T("Gesundheit", "Health"))}</th><th>{E(L.T("Letzter Lauf", "Last run"))}</th><th>{E(L.T("Empfehlung", "Advice"))}</th></tr>");
         foreach (var d in drives)
         {
@@ -190,7 +177,6 @@ public static class ReportWriter
         }
         sb.Append("</table></div>");
 
-        // Karten nebeneinander
         var withMap = drives.Where(d => d.Model?.Map != null).ToList();
         if (withMap.Count > 0)
         {
@@ -202,7 +188,6 @@ public static class ReportWriter
             sb.Append("</div>");
         }
 
-        // Gesundheit kurz je Laufwerk mit Hinweisen
         var notes = drives.Where(d => d.Health is { Notes.Count: > 0 }).ToList();
         if (notes.Count > 0)
         {
@@ -217,8 +202,6 @@ public static class ReportWriter
         Foot(sb, null);
         return sb.ToString();
     }
-
-    // ================= Läufe =================
 
     /// <summary>Laufbericht über die letzten <paramref name="days"/> Tage (0 = alle).</summary>
     public static string WriteRuns(IReadOnlyList<HistoryEntry> history, int days, AppSettings settings, string? folder = null) =>
@@ -254,7 +237,6 @@ public static class ReportWriter
         Kpi(sb, L.T("Fehler / gestoppt", "Errors / stopped"), $"{runs.Count(e => e.Failed)} / {runs.Count(e => e.Cancelled)}", "", problems == 0 ? "ok" : "warn");
         sb.Append("</div></div>");
 
-        // Je Laufwerk
         var byDrive = runs.GroupBy(e => e.Drive).OrderBy(g => g.Key).ToList();
         if (byDrive.Count > 0)
         {
@@ -276,8 +258,6 @@ public static class ReportWriter
         Foot(sb, null);
         return sb.ToString();
     }
-
-    // ================= Bausteine =================
 
     private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
 
@@ -456,11 +436,7 @@ public static class ReportWriter
         }
     }
 
-    /// <summary>
-    /// Die Karte als flaches Bild (kräftige Farben, gut lesbar auf hellem wie dunklem Grund), höchstens
-    /// <paramref name="cols"/> × <paramref name="maxRows"/> Kacheln. Mehr Kästchen werden gleichmäßig zusammengefasst:
-    /// je Kachel die häufigste Art, Fragmentiertes gewinnt schon ab einem Viertel, damit nichts verschwindet.
-    /// </summary>
+    /// <summary>Karte als flaches Bild in kräftigen Farben (lesbar auf hellem und dunklem Grund), höchstens <paramref name="cols"/> × <paramref name="maxRows"/> Kacheln; je Kachel die häufigste Art, Fragmentiertes gewinnt schon ab einem Viertel, damit es nicht verschwindet.</summary>
     private static string MapBase64(ClusterMap map, int cols, int maxRows, int cell)
     {
         const int gap = 1;

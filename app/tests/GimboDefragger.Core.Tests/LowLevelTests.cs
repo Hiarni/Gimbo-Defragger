@@ -6,10 +6,7 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>
-/// Rechnungen über rohe Antworten von Windows und vom Server, die die Tests mit dem simulierten Laufwerk nicht berühren:
-/// Belegungs-Bitmap, Lesen der MFT über ihre Lage, Download in Teilstücken.
-/// </summary>
+/// <summary>Rechnungen über rohe Antworten von Windows und vom Server, die die Simulationstests nicht berühren: Bitmap, MFT über ihre Lage, Download in Teilstücken.</summary>
 public class LowLevelTests
 {
     private static byte[] Reply(long startLcn, long bits, params byte[] data)

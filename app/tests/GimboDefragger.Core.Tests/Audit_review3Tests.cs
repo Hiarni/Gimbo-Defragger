@@ -6,7 +6,7 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Dritte Prüfung (2.1.5): Hitze-Attribute, Aufgabenstatus unabhängig von der Sprache, sinkende Prognose.</summary>
+/// <summary>Hitze-Attribute, Aufgabenstatus unabhängig von der Sprache, sinkende Prognose.</summary>
 public class Audit_review3Tests
 {
     [Fact]

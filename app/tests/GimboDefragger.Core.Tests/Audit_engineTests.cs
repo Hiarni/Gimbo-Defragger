@@ -5,11 +5,9 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Tests zu den Prüfungsfunden der Engine (Verschieben, Einordnen, Fortschritt, Ergebnistexte).</summary>
+/// <summary>Engine: Verschieben, Einordnen, Fortschritt, Ergebnistexte.</summary>
 public class Audit_engineTests
 {
-    // ---------------- Hilfen ----------------
-
     private static SimVolume Small(long total = 10_000) => new(new VolumeInfo
     {
         Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096L, Media = MediaKind.Hdd,
@@ -79,8 +77,6 @@ public class Audit_engineTests
         public void Report(double value) => Values.Add(value);
     }
 
-    // ---------------- Einordnen ----------------
-
     [Theory]
     [InlineData(@"D:\VMs\", @"D:\VMs\win.vhdx", true)]
     [InlineData(@"D:\VMs\", @"D:\VMs", true)]
@@ -148,7 +144,7 @@ public class Audit_engineTests
         Assert.All(files.Where(f => f.Name is "f1.bin" or "f4.bin"), f => Assert.True((f.Flags & (FileFlags.Fast | FileFlags.Excluded)) == 0, f.Name));
     }
 
-    /// <summary>Der bisherige Abgleich ohne Zwischenspeicher, als Maßstab.</summary>
+    /// <summary>Abgleich ohne Zwischenspeicher als Maßstab.</summary>
     private static bool Naive(VolumeModel model, IEnumerable<string> paths, FileItem f)
     {
         var exact = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -196,8 +192,6 @@ public class Audit_engineTests
         }
     }
 
-    // ---------------- SSD ----------------
-
     [Fact]
     public void Optimize_on_ssd_only_joins_heavily_split_files()
     {
@@ -215,8 +209,6 @@ public class Audit_engineTests
         Assert.DoesNotContain(model.Files, f => f.Movable && f.Fragments >= 4);
         Assert.Contains(report.Notes, n => n.Contains("SSD"));
     }
-
-    // ---------------- Gewählte Dateien ----------------
 
     [Fact]
     public void Chosen_compressed_file_is_reported_as_compressed()
@@ -236,8 +228,6 @@ public class Audit_engineTests
         Assert.DoesNotContain(report.Notes, n => n.Contains("ausgeschlossen") || n.Contains("excluded"));
         Assert.Equal(0, vol.MoveCalls);
     }
-
-    // ---------------- Defragmentieren ----------------
 
     [Fact]
     public void Join_moves_only_the_small_piece_in_front_of_the_large_one()
@@ -366,8 +356,6 @@ public class Audit_engineTests
         Assert.Equal(1, item.Fragments);
     }
 
-    // ---------------- Optimieren (HDD) ----------------
-
     [Fact]
     public void Cold_split_file_is_written_once_straight_to_the_end()
     {
@@ -431,8 +419,6 @@ public class Audit_engineTests
         Assert.Equal(100, vol.TruthOf(far.Id)[0].Lcn);
     }
 
-    // ---------------- MFT ----------------
-
     [Fact]
     public void Mft_with_three_pieces_and_no_room_behind_ends_in_two()
     {
@@ -453,8 +439,6 @@ public class Audit_engineTests
         Assert.Equal(2, Extents.CountFragments(vol.TruthOf(mft.Id)));
         Assert.Contains(report.Notes, n => n.Contains("verringert") || n.Contains("reduced"));
     }
-
-    // ---------------- Laufwerk weg, fremd belegtes Ziel ----------------
 
     [Fact]
     public void Drive_gone_mid_run_fails_instead_of_locking_every_file()
@@ -490,8 +474,6 @@ public class Audit_engineTests
         long lost = freeBefore - model.ComputeStats().FreeClusters;
         Assert.True(lost is > 0 and <= 256, $"{lost} Cluster als belegt verbucht");
     }
-
-    // ---------------- Fortschritt, Ergebnis, Abbruch ----------------
 
     [Fact]
     public void Overall_progress_follows_phase_weights_and_part_done()
@@ -562,8 +544,6 @@ public class Audit_engineTests
         EngineTests.AssertConsistent(vol, model);
     }
 
-    // ---------------- Remap gegen eine unabhängige Referenz ----------------
-
     [Fact]
     public void Remap_matches_a_cluster_by_cluster_reference()
     {
@@ -616,8 +596,6 @@ public class Audit_engineTests
             return a;
         }
     }
-
-    // ---------------- Prüfung 15 ----------------
 
     private static AppSettings ColdToEnd() => new() { LargeFileMb = 1, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
 

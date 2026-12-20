@@ -69,7 +69,6 @@ public sealed class FileItem
             if (!e.IsVirtual && e.Length > 0) { FirstLcn = e.Lcn; break; }
     }
 
-    /// <summary>Darf grundsätzlich verschoben werden.</summary>
     public bool Movable => (Flags & (FileFlags.Metafile | FileFlags.Locked | FileFlags.Excluded | FileFlags.Compressed | FileFlags.Mft | FileFlags.Unmovable)) == 0 && Clusters > 0;
 
     /// <summary>Kategorie für die Karte.</summary>

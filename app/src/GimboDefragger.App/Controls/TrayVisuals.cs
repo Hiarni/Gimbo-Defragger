@@ -11,8 +11,7 @@ using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Bausteine für Karte, Hinweisfenster und Menü am Infobereich. Farben kommen aus den WPF-UI-Ressourcen
-/// (wechseln mit dem Design) bzw. aus <see cref="ThemeColors"/> und <see cref="Palette"/>.</summary>
+/// <summary>Bausteine für Karte, Hinweisfenster und Menü am Infobereich; Farben aus WPF-UI-Ressourcen, <see cref="ThemeColors"/> und <see cref="Palette"/>.</summary>
 internal static class TrayUi
 {
     public const double CardWidth = 348;
@@ -74,10 +73,7 @@ internal static class TrayUi
         return g;
     }
 
-    /// <summary>
-    /// Gestapelter Balken: komprimiert (grün), schon in Ordnung (grau), übersprungen (gelb), Fehler (rot).
-    /// <paramref name="light"/> gesetzt: für das Benachrichtigungsbild, das ohne die Pinsel der App gezeichnet wird.
-    /// </summary>
+    /// <summary>Gestapelter Balken: optimiert (grün), schon in Ordnung (grau), übersprungen (gelb), Fehler (rot); <paramref name="light"/> für das Benachrichtigungsbild ohne App-Pinsel.</summary>
     public static Grid StackBar(RunCounts c, double height = 6, double gap = 2, double minWidth = 4, bool? light = null)
     {
         var g = new Grid { Height = height };
@@ -213,7 +209,6 @@ internal static class TrayCard
     {
         var root = new StackPanel();
 
-        // Kopf: Symbol, Name, Abzeichen mit Phase und Profil
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -235,7 +230,6 @@ internal static class TrayCard
 
         if (s.Active)
         {
-            // Ring mit Gesamtfortschritt, daneben Dateien und Restzeit
             var sum = new Grid { Margin = new Thickness(0, 14, 0, 2) };
             sum.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sum.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

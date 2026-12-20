@@ -72,10 +72,7 @@ internal static class MftParser
         return true;
     }
 
-    /// <summary>
-    /// Schnelle Vorprüfung ohne Auswertung: lohnt sich der Datensatz? Kleine Dateien, die ganz in der MFT liegen, braucht
-    /// die Analyse nicht (das sind meist die meisten), Ordner, Erweiterungen und Dateien mit Lauflisten schon.
-    /// </summary>
+    /// <summary>Schnelle Vorprüfung: ganz in der MFT liegende Dateien (meist die meisten) braucht die Analyse nicht, Ordner, Erweiterungen und Lauflisten schon.</summary>
     public static bool Interesting(ReadOnlySpan<byte> rec, long index)
     {
         if (rec.Length < 48) return false;

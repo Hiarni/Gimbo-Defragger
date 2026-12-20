@@ -29,7 +29,6 @@
         <ScrollViewer Grid.Row="2" Margin="24,0,12,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,12,0">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Optimieren auf diesem Laufwerk', 'Optimizing on this drive'}" />
-                <!--  ein Gruppenkasten wie in den Einstellungen: Zeilen mit Trennlinie, graue Symbole  -->
                 <c:SettingGroup>
                     <c:SettingCard x:Name="BootCard" Header="{l:T 'Startdateien und Ordner nach vorn', 'Boot files and folders to the front'}" Icon="ArrowUp24" Tone="Ok">
                         <ComboBox x:Name="BootBox" Width="210" />

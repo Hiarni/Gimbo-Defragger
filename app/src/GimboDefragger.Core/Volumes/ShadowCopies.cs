@@ -25,7 +25,7 @@ public sealed record ShadowInfo(int Count, long UsedBytes, long MaxBytes)
         var parts = new List<string>();
         if (grown >= 64L << 20)
             parts.Add(L.T($"Wiederherstellungspunkte +{Fmt.Bytes(grown)} (jetzt {Fmt.Bytes(UsedBytes)})", $"restore points +{Fmt.Bytes(grown)} (now {Fmt.Bytes(UsedBytes)})"));
-        // Hat Windows Punkte gelöscht, ist der Speicher netto kaum gewachsen, weil der Lauf alte Punkte verdrängt hat: nicht „kaum gewachsen“
+        // Punkte gelöscht: netto kaum gewachsen, weil der Lauf alte verdrängt hat, also nicht „kaum gewachsen“ melden
         else if (lost > 0)
         {
             if (Room != null)
@@ -116,11 +116,8 @@ public static class ShadowCopies
     }
 
     /// <summary>
-    /// Wie viel ein Lauf neu schreibt, also wie stark die Wiederherstellungspunkte etwa wachsen. Der Grundwert richtet sich nach
-    /// dem Auftrag: Defragmentieren und Optimieren zählen, was zersplittert ist und verschoben werden darf (auf SSDs nur stark
-    /// zersplitterte Dateien wie die Engine; beim Optimieren auf HDDs kommt
-    /// Umsortieren noch dazu: mindestens). Lücken schließen zählt die unfragmentierten Dateien hinter der ersten Lücke,
-    /// Startdateien nach vorn die Startdateien; beides ist eine obere Grenze (höchstens).
+    /// Wie viel ein Lauf neu schreibt (≈ Wachstum der Wiederherstellungspunkte): Defragmentieren und Optimieren zählen Zersplittertes
+    /// wie die Engine (HDD-Optimieren: mindestens), Lücken schließen und Startdateien nach vorn sind obere Grenzen.
     /// </summary>
     public static (long Bytes, GrowthBound Bound) Estimate(VolumeModel m, AppSettings eff, JobKind job)
     {
@@ -145,8 +142,7 @@ public static class ShadowCopies
                 default:
                     {
                         bool ssd = m.Info.Media == MediaKind.Ssd;
-                        // wie DefragEngine: auf SSDs fügen Defragmentieren und Optimieren nur stark zersplitterte Dateien
-                        // zusammen, Optimieren sortiert dort nichts um (also kein „mindestens“)
+                        // wie DefragEngine: auf SSDs nur stark zersplitterte Dateien, kein Umsortieren (kein „mindestens“)
                         int min = ssd && job is JobKind.Defragment or JobKind.Optimize ? Math.Max(2, eff.SsdMinFragments) : 2;
                         clusters = m.Files.Where(f => f.Fragments >= min && f.Movable).Sum(f => f.Clusters);
                         bool more = job == JobKind.Optimize && !ssd
@@ -163,10 +159,8 @@ public static class ShadowCopies
 /// <summary>Wie eine Schätzung des Wachstums zu lesen ist.</summary>
 public enum GrowthBound
 {
-    /// <summary>etwa</summary>
     About,
-    /// <summary>mindestens (Umsortieren kommt dazu)</summary>
+    /// <summary>Umsortieren kommt noch dazu.</summary>
     AtLeast,
-    /// <summary>höchstens bzw. bis zu (obere Grenze)</summary>
     AtMost,
 }

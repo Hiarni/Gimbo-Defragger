@@ -5,7 +5,7 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Prüfungsfunde zu Modell und Laufwerkszugriff (Belegung, Karte, Kennzahlen, MFT, Einlesen über Ordner).</summary>
+/// <summary>Modell und Laufwerkszugriff: Belegung, Karte, Kennzahlen, MFT, Einlesen über Ordner.</summary>
 public class Audit_model_volumesTests
 {
     private static VolumeInfo Info(long clusters = 10_000, string fs = "NTFS", long zoneStart = -1, long zoneEnd = -1) => new()
@@ -20,8 +20,6 @@ public class Audit_model_volumesTests
         f.Update();
         return f;
     }
-
-    // ---------------- Belegung und Kennzahlen ----------------
 
     [Fact]
     public void Free_cluster_counter_matches_a_full_count_after_random_changes()
@@ -65,7 +63,7 @@ public class Audit_model_volumesTests
         Assert.Equal(90, st.FreeUsable);
         Assert.Equal(0, st.FreeSpaceFragmentation, 6);
 
-        // ältere Werte ohne FreeUsable: wie bisher, aber nie außerhalb 0…1
+        // alte Werte ohne FreeUsable: nie außerhalb 0…1
         Assert.InRange(new VolumeStats { FreeClusters = 10, LargestGap = 20 }.FreeSpaceFragmentation, 0, 1);
     }
 
@@ -85,8 +83,6 @@ public class Audit_model_volumesTests
         // Werte ohne Angabe (z. B. von der Windows-Laufwerksoptimierung): wie Fragmentation
         Assert.Equal(0.5, new VolumeStats { FragmentedClusters = 50, FileClusters = 100 }.ActionableFragmentation, 6);
     }
-
-    // ---------------- Karte bleibt stimmig ----------------
 
     private static VolumeModel ModelWith(params FileItem[] files)
     {
@@ -130,8 +126,6 @@ public class Audit_model_volumesTests
         Assert.Equal(m.TotalClusters, m.Map!.Totals().Sum());
     }
 
-    // ---------------- Laufwerk: Fehlerzuordnung, Belegung, verschwundenes Laufwerk ----------------
-
     [Fact]
     public void Move_errors_are_mapped_like_windows()
     {
@@ -172,8 +166,7 @@ public class Audit_model_volumesTests
         Assert.Equal(MoveResult.Ok, vol.Move(a, 0, 5000, 10));
         Assert.Equal(MoveResult.TargetBusy, vol.Move(b, 0, 1000, 10));
         vol.WindowsErrors = true;
-        // Ziel laut Belegung frei, NTFS verweigert trotzdem: so sieht es beim echten Laufwerk aus. Kein „gesperrt“: die Engine
-        // wartet, weil sie das Ziel selbst frei gemacht hat (Audit_followupTests), und nach dem Prüfpunkt klappt es
+        // Ziel laut Belegung frei, NTFS verweigert trotzdem (wie beim echten Laufwerk): kein „gesperrt“, die Engine wartet bis nach dem Prüfpunkt
         Assert.True(vol.IsFreeNow(1000, 10));
         Assert.Equal(MoveResult.Refused, vol.Move(b, 0, 1000, 10));
         Assert.Equal(MoveResult.Ok, vol.Move(b, 0, 1000, 10));
@@ -193,8 +186,6 @@ public class Audit_model_volumesTests
         Assert.Throws<VolumeLostException>(() => vol.QueryExtents(model.Files[0]));
         Assert.False(vol.IsAlive());
     }
-
-    // ---------------- MFT zusammensetzen ----------------
 
     private static MftStream Data(long startVcn, long dataSize, params Extent[] runs) =>
         new() { Type = MftParser.AttrData, Name = "", StartVcn = startVcn, DataSize = dataSize, Runs = runs.ToList() };
@@ -323,8 +314,6 @@ public class Audit_model_volumesTests
         Assert.Equal([(MftParser.AttrData, 100L, 0L), (MftParser.AttrData, 2345L, 4096L)], list);
     }
 
-    // ---------------- Einlesen über die Ordner (FAT/exFAT) ----------------
-
     [Fact]
     public void Tree_scan_protects_system_folders_and_boot_loaders()
     {
@@ -351,8 +340,6 @@ public class Audit_model_volumesTests
         Assert.True(DriveProbe.IsSubstTarget(@"\??\C:\Projekte"));
         Assert.False(DriveProbe.IsSubstTarget(@"\Device\HarddiskVolume3"));
     }
-
-    // ---------------- Wiederherstellungspunkte ----------------
 
     [Fact]
     public void Growth_text_does_not_play_down_deleted_restore_points()

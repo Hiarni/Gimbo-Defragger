@@ -3,13 +3,10 @@ using System.Text.Json;
 
 namespace GimboDefragger.Core.Settings;
 
-/// <summary>
-/// Einstellungen samt Verlauf in einer ZIP-Datei sichern und daraus wiederherstellen. Die Wiederherstellung wird erst beim
-/// nächsten Start eingespielt (<see cref="ApplyPending"/>), sonst überschriebe das laufende Programm sie beim Beenden mit seinem Stand.
-/// </summary>
+/// <summary>Wiederherstellen erst beim nächsten Start (<see cref="ApplyPending"/>), sonst überschriebe das laufende Programm sie beim Beenden.</summary>
 public static class SettingsArchive
 {
-    /// <summary>Was in die Sicherung gehört (alles unter %APPDATA%\GimboDefragger); settings.json muss dabei sein.</summary>
+    /// <summary>settings.json muss dabei sein.</summary>
     public static readonly string[] Files = ["settings.json", "history.json", "frag-history.json", "health-history.json"];
 
     private const long MaxEntry = 64L * 1024 * 1024;
@@ -30,12 +27,12 @@ public static class SettingsArchive
         Directory.Delete(dir, recursive: false);
     }
 
-    /// <summary>Vorhandene Dateien aus <paramref name="folder"/> in eine ZIP-Datei schreiben (erst fertig, dann an den Zielort).</summary>
+    /// <summary>Erst fertig schreiben, dann an den Zielort.</summary>
     public static void Export(string zipPath, string? folder = null)
     {
         folder ??= AppSettings.Folder;
         string tmp = zipPath + ".tmp";
-        // ein Rest eines abgebrochenen Sicherns blockierte sonst jedes weitere (ZipArchiveMode.Create legt nur neu an)
+        // ein Rest eines abgebrochenen Sicherns blockierte sonst jedes weitere (Create legt nur neu an)
         File.Delete(tmp);
         try
         {
@@ -60,7 +57,7 @@ public static class SettingsArchive
         }
     }
 
-    /// <summary>Verlauf so prüfen, wie Gimbo ihn liest: richtige Form und keine leeren Einträge (sonst Absturz oder stiller Verlust).</summary>
+    /// <summary>So prüfen, wie Gimbo liest: richtige Form, keine leeren Einträge (sonst Absturz oder stiller Verlust).</summary>
     private static bool ReadsAsHistory(string name, byte[] bytes)
     {
         try
@@ -76,9 +73,8 @@ public static class SettingsArchive
     }
 
     /// <summary>
-    /// Sicherung prüfen und zum Einspielen beim nächsten Start bereitlegen. Nur bekannte Dateien; settings.json muss sich als
-    /// Einstellungen lesen lassen, ein unlesbarer Verlauf wird übersprungen (der vorhandene bleibt).
-    /// Wirft <see cref="InvalidDataException"/>, wenn die Datei keine Sicherung von Gimbo Defragger ist.
+    /// Für den nächsten Start bereitlegen; nur bekannte Dateien, settings.json muss lesbar sein, unlesbarer Verlauf wird übersprungen.
+    /// Wirft <see cref="InvalidDataException"/>, wenn es keine Sicherung von Gimbo Defragger ist.
     /// </summary>
     public static void Stage(string zipPath, string? folder = null)
     {
@@ -92,7 +88,7 @@ public static class SettingsArchive
                 if (name == null) continue; // fremde Einträge (auch mit Pfad) nie auspacken
                 if (e.Length > MaxEntry) throw new InvalidDataException(name);
                 using var ms = new MemoryStream();
-                // die Größe im Verzeichnis der ZIP kann lügen: beim Auspacken selbst begrenzen
+                // die Größe im ZIP-Verzeichnis kann lügen: beim Auspacken selbst begrenzen
                 var buf = new byte[81920];
                 using (var s = e.Open())
                     for (int r; (r = s.Read(buf)) > 0;)
@@ -103,7 +99,7 @@ public static class SettingsArchive
                 var bytes = ms.ToArray();
                 if (name == "settings.json")
                 {
-                    // so prüfen, wie der nächste Start liest: ein falscher Typ (z. B. Text statt Zahl) fiele sonst erst dort auf
+                    // wie der nächste Start lesen: ein falscher Typ fiele sonst erst dort auf
                     try
                     {
                         if (JsonSerializer.Deserialize<AppSettings>(bytes, AppSettings.Json) is null) throw new InvalidDataException(name);
@@ -133,10 +129,7 @@ public static class SettingsArchive
         }
     }
 
-    /// <summary>
-    /// Beim Start, bevor die Einstellungen gelesen werden: bereitgelegte Wiederherstellung einspielen. True, wenn etwas
-    /// eingespielt wurde; <paramref name="failed"/> nennt die Dateien, die sich nicht überschreiben ließen (z. B. gesperrt).
-    /// </summary>
+    /// <summary>Beim Start vor dem Lesen der Einstellungen; <paramref name="failed"/>: Dateien, die sich nicht überschreiben ließen.</summary>
     public static bool ApplyPending(string? folder, out List<string> failed)
     {
         folder ??= AppSettings.Folder;
@@ -154,7 +147,7 @@ public static class SettingsArchive
                 string dest = Path.Combine(folder, name);
                 // nie durch eine Verknüpfung kopieren (Systemdatei überschreiben oder eine geschützte Datei auslesen)
                 if (AppSettings.LinkOnPath(src) != null || AppSettings.LinkOnPath(dest) != null) { failed.Add(name); continue; }
-                // eine kurz gesperrte Datei (Virenscanner) noch einmal versuchen, eine dauerhaft gesperrte melden, die übrigen trotzdem einspielen
+                // kurz gesperrt (Virenscanner): erneut versuchen; dauerhaft gesperrt: melden, die übrigen trotzdem einspielen
                 for (int attempt = 1; ; attempt++)
                 {
                     try
@@ -179,7 +172,7 @@ public static class SettingsArchive
         return any;
     }
 
-    /// <summary>Bereitgelegte Wiederherstellung verwerfen (z. B. wenn der Neustart scheitert).</summary>
+    /// <summary>Z. B. wenn der Neustart scheitert.</summary>
     public static void DiscardPending(string? folder = null)
     {
         string pending = PendingIn(folder ?? AppSettings.Folder);

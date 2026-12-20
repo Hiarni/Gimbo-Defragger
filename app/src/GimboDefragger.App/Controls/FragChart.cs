@@ -6,10 +6,7 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>
-/// Fragmentierung über die Zeit: Linie mit Punkten, Optimierungen als grüne Punkte, Schwelle der Automatik gestrichelt.
-/// Gezeichnet statt aus Steuerelementen gebaut, damit es bei hunderten Punkten leicht bleibt.
-/// </summary>
+/// <summary>Fragmentierung über die Zeit; gezeichnet statt aus Steuerelementen gebaut, damit es bei hunderten Punkten leicht bleibt.</summary>
 public sealed class FragChart : FrameworkElement
 {
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(nameof(Points), typeof(IReadOnlyList<FragPoint>), typeof(FragChart),
@@ -39,9 +36,8 @@ public sealed class FragChart : FrameworkElement
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         var pts = Points;
-        // gezeichnet wird, woran Grenze und Prognose messen: der behebbare Anteil. Je Abschnitt zwischen zwei Läufen ein Maß
-        // (wie in der Prognose): hat ein Punkt darin nur den Gesamtwert (vor 2.3.5), gilt dort der Gesamtwert, sonst knickte
-        // die Linie am Tag des Updates
+        // gezeichnet wird der behebbare Anteil (wie bei Grenze und Prognose), je Abschnitt zwischen zwei Läufen ein Maß: hat ein
+        // Punkt darin nur den Gesamtwert (ältere Daten), gilt dort der Gesamtwert, sonst knickt die Linie
         var values = new Dictionary<FragPoint, double>(ReferenceEqualityComparer.Instance);
         for (int s = 0; pts != null && s < pts.Count;)
         {
@@ -63,7 +59,6 @@ public sealed class FragChart : FrameworkElement
         double step = maxPct <= 4 ? 1 : maxPct <= 10 ? 2 : maxPct <= 25 ? 5 : maxPct <= 50 ? 10 : 20;
         maxPct = Math.Ceiling(maxPct / step) * step;
 
-        // waagerechte Hilfslinien mit Prozent
         for (double v = 0; v <= maxPct + 0.001; v += step)
         {
             double y = top + ph - v / maxPct * ph;
@@ -89,7 +84,6 @@ public sealed class FragChart : FrameworkElement
         double span = Math.Max((t1 - t0).TotalHours, 24);
         Point P(FragPoint p) => new(left + (p.Time - t0).TotalHours / span * pw, top + ph - Math.Min(Value(p) * 100, maxPct) / maxPct * ph);
 
-        // Datum links und rechts
         string fmt = L.German ? "dd.MM." : "d MMM";
         var a = Label(t0.ToString(fmt, L.Culture), faint);
         var b = Label(t1.ToString(fmt, L.Culture), faint);
@@ -104,7 +98,6 @@ public sealed class FragChart : FrameworkElement
             for (int i = 1; i < pts.Count; i++) g.LineTo(P(pts[i]), true, true);
         }
         line.Freeze();
-        // Fläche darunter, leicht getönt
         var area = new StreamGeometry();
         using (var g = area.Open())
         {

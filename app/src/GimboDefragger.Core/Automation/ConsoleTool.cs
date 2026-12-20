@@ -16,8 +16,7 @@ internal static class ConsoleTool
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         try
         {
-            // die OEM-Codepage des Systems, nicht die der App-Kultur (die App stellt ihre Kultur auf de-AT bzw. en-GB um,
-            // beide haben 850; ein polnisches oder russisches Windows schreibt aber in 852 bzw. 866)
+            // OEM-Codepage des Systems, nicht der App-Kultur (de-AT/en-GB haben 850, polnisches/russisches Windows schreibt 852/866)
             uint cp = GetOEMCP();
             if (cp == 65001) return new UTF8Encoding(false);
             if (cp > 0) return Encoding.GetEncoding((int)cp);
@@ -30,13 +29,9 @@ internal static class ConsoleTool
         catch { return Encoding.Default; }
     });
 
-    /// <summary>Codepage, in der Konsolenprogramme ihre Ausgabe schreiben.</summary>
     public static Encoding Oem => OemLazy.Value;
 
-    /// <summary>
-    /// Programm aus dem Systemordner ausführen. Ausgabe und Fehlerausgabe werden gleichzeitig gelesen (ein voller Puffer hielte
-    /// das Programm sonst an), und die Zeitgrenze gilt wirklich: hängt das Programm, wird es beendet.
-    /// </summary>
+    /// <summary>Beide Ausgaben gleichzeitig lesen (ein voller Puffer hielte das Programm an); hängt es, wird es nach der Zeitgrenze beendet.</summary>
     public static (int Code, string Output) Run(string exe, string args, int timeoutMs = 30000)
     {
         try

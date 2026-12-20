@@ -15,7 +15,6 @@
             <ui:Button Command="{Binding OpenReportFolderCommand}" Content="{l:T 'Ordner öffnen', 'Open folder'}" Icon="{ui:SymbolIcon FolderOpen24}" />
         </c:UiPageHeader>
 
-        <!--  Bericht erstellen  -->
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource UiGroupTitle}" Text="{l:T 'Bericht erstellen', 'Create a report'}" />
         <UniformGrid DockPanel.Dock="Top" Margin="0,0,-12,0" Columns="3">
             <Border Margin="0,0,12,0" Style="{StaticResource Card}">
@@ -69,7 +68,6 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!--  Gespeicherte Berichte  -->
             <DockPanel>
                 <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Gespeicherte Berichte', 'Saved reports'}" />
                 <TextBlock Margin="0,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Style="{StaticResource Muted}" Text="{Binding ReportSummary}" Padding="0,0,0,8" />
@@ -109,7 +107,6 @@
                 </Grid>
             </Border>
 
-            <!--  Optionen  -->
             <TextBlock Grid.Column="2" Style="{StaticResource UiGroupTitle}" Text="{l:T 'Optionen', 'Options'}" />
             <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto">
                 <StackPanel>

@@ -3,11 +3,7 @@ using GimboDefragger.Core.Model;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>
-/// Farben der Kartenkategorien für helles und dunkles Design (Bedeutung wie überall: Blau Dateien, Rot fragmentiert,
-/// Gelb Ordner, Türkis groß, Violett Start, Magenta MFT, Gelbgrün optimiert), wahlweise farbenblind-freundlich, und feste
-/// Abzeichenfarben.
-/// </summary>
+/// <summary>Farben der Kartenkategorien für hell und dunkel (Blau Dateien, Rot fragmentiert, Gelb Ordner, Türkis groß, Violett Start, Magenta MFT, Gelbgrün optimiert), wahlweise farbenblind-freundlich.</summary>
 public static class Palette
 {
     public static SolidColorBrush B(string hex)
@@ -28,10 +24,7 @@ public static class Palette
 
     public static Color Of(ClusterKind k) => Of(k, Light);
 
-    /// <summary>
-    /// Farbenblind-freundliche Kartenfarben (nach Okabe-Ito: Blau, Orange, Gelb, Himmelblau, Blaugrün, Rotviolett) statt
-    /// Rot/Grün. Einstellung „Kartenfarben“; gilt für Karte, Legende, Tooltip und Berichte.
-    /// </summary>
+    /// <summary>Farbenblind-freundliche Kartenfarben (nach Okabe-Ito) statt Rot/Grün; gilt für Karte, Legende, Tooltip und Berichte.</summary>
     public static bool ColorBlind { get; set; }
 
     public static Color Of(ClusterKind k, bool light) => ColorBlind ? Accessible(k, light) : Standard(k, light);
@@ -80,7 +73,7 @@ public static class Palette
         (ClusterKind.Mft, true) => Color.FromRgb(0xC1, 0x3F, 0xD4),
         (ClusterKind.System, false) => Color.FromRgb(0x7A, 0x80, 0x92),
         (ClusterKind.System, true) => Color.FromRgb(0x8E, 0x96, 0xA8),
-        // Gelbgrün: deutlich weg vom Türkis der großen Dateien (vorher lagen beide nur rund 25° auseinander)
+        // Gelbgrün: deutlich weg vom Türkis der großen Dateien
         (ClusterKind.Optimized, false) => Color.FromRgb(0x8A, 0xDB, 0x5A),
         (ClusterKind.Optimized, true) => Color.FromRgb(0x4E, 0x9E, 0x1E),
         _ => Colors.Gray,

@@ -3,10 +3,7 @@ using Microsoft.Win32;
 
 namespace GimboDefragger.Core.Automation;
 
-/// <summary>
-/// Kontextmenü des Explorers (nur für den eigenen Benutzer, unter HKCU): „Mit Gimbo defragmentieren“ an Dateien und Ordnern,
-/// „Mit Gimbo optimieren“ an Laufwerken. Unter Windows 11 steht es unter „Weitere Optionen anzeigen“.
-/// </summary>
+/// <summary>Explorer-Kontextmenü nur für den eigenen Benutzer (HKCU); unter Windows 11 unter „Weitere Optionen anzeigen“.</summary>
 public static class ExplorerMenu
 {
     private const string Verb = "GimboDefragger";
@@ -27,7 +24,7 @@ public static class ExplorerMenu
         }
     }
 
-    /// <summary>Einträge setzen oder entfernen. Rückgabe: Fehlertext oder null.</summary>
+    /// <summary>Rückgabe: Fehlertext oder null.</summary>
     public static string? Set(bool on, string exePath)
     {
         try
@@ -51,7 +48,7 @@ public static class ExplorerMenu
         k.SetValue("", text);
         k.SetValue("MUIVerb", text);
         k.SetValue("Icon", $"\"{exe}\",0");
-        // nur bei einer Auswahl: jeder Aufruf fragt wegen der Administratorrechte nach (UAC); mehrere Dateien besser ins Fenster ziehen
+        // nur Einzelauswahl: jeder Aufruf fragt per UAC nach; mehrere Dateien besser ins Fenster ziehen
         k.SetValue("MultiSelectModel", "Single");
         using var c = k.CreateSubKey("command");
         c.SetValue("", command);

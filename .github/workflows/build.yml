@@ -11,11 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versionsnummer fuer ein Release, z.B. v1.0.0 (leer = nur bauen)'
+        description: 'Tag fuer ein Release im Format vX.Y.Z (leer = nur bauen)'
         required: false
         default: ''
 
-# Ein neuer Push bricht den alten Lauf desselben Zweigs ab; Tag-Builds und Releases von Hand laufen immer zu Ende.
+# Tag-Builds und Releases von Hand nie abbrechen.
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.version || 'ci' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.version }}
@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Versionsnummer pruefen (Tag oder Eingabe muss zur Version im Projekt passen)
+      - name: Tag muss zur Version im Projekt passen
         id: version
         if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
         shell: pwsh
@@ -53,8 +53,7 @@ jobs:
           $projVer = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
           if (-not $projVer) { throw 'Keine <Version> in GimboDefragger.App.csproj' }
           if ($ver -ne $projVer) { throw "Tag $tag passt nicht zur Version $projVer in GimboDefragger.App.csproj" }
-          # Ab Version 1 ist jedes Release ein normales GitHub-Release (auch Betas, damit es als „Latest“ erscheint);
-          # nur 0.x mit Zusatz (z. B. v0.9.1-beta) war eine Vorabversion.
+          # Vorabversion nur bei 0.x mit Zusatz; ab 1.0 gilt jedes Release als „Latest“.
           $major = [int]$base.Split('.')[0]
           $pre = if ($tag.Contains('-') -and $major -lt 1) { 'true' } else { 'false' }
           "version=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -80,7 +79,7 @@ jobs:
         shell: pwsh
         run: |
           Rename-Item 'publish\GimboDefragger.exe' 'Gimbo Defragger.exe'
-          # Die EXE muss die Version des Projekts melden: der Updater und die Einstellungen lesen die Produktversion
+          # Der Updater liest die Produktversion der EXE.
           $proj = [xml](Get-Content 'app/src/GimboDefragger.App/GimboDefragger.App.csproj')
           $want = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
           $got = (Get-Item 'publish\Gimbo Defragger.exe').VersionInfo.ProductVersion.Split('+')[0]
@@ -118,7 +117,7 @@ jobs:
             Get-ChildItem $shots | Format-Table Name, Length
           }
 
-      # Fuer ein Release muessen Setup und ZIP ankommen (der Release-Job holt sie hier ab), sonst darf das Hochladen scheitern.
+      # Nur fuer ein Release ist das Hochladen Pflicht.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: ${{ steps.version.outputs.version == '' }}
         with:
@@ -143,7 +142,6 @@ jobs:
     if: needs.windows.outputs.version != ''
     runs-on: windows-latest
     timeout-minutes: 15
-    # Nur hier Schreibrecht: Release anlegen bzw. die Datei ersetzen.
     permissions:
       contents: write
     steps:
@@ -153,16 +151,15 @@ jobs:
         with:
           name: Gimbo-Defragger
 
-      - name: Release mit Setup und ZIP anlegen (Versions-Tag oder Eingabe beim manuellen Start)
+      - name: Release als Entwurf anlegen
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.windows.outputs.version }}
           PRERELEASE: ${{ needs.windows.outputs.prerelease }}
         run: |
-          # Notizen aus CHANGELOG.md (Deutsch) und CHANGELOG.en.md (Englisch), Abschnitt "## X.Y.Z"
           $ver = $env:VERSION -replace '^v', ''
-          # Hauptpunkte ("- ") und den aufklappbaren Block <details> ... </details> mit den Fehlerbehebungen
+          # Notizen: Hauptpunkte und <details>-Block des Abschnitts "## X.Y.Z" aus beiden Changelogs
           function Get-Section($file) {
             $on = $false; $d = $false
             foreach ($line in Get-Content $file -Encoding utf8) {
@@ -187,7 +184,6 @@ jobs:
           $defix = @(Get-FixBlock 'CHANGELOG.md')
           $enfix = @(Get-FixBlock 'CHANGELOG.en.md')
           $rows = { param($b) @($b | Where-Object { $_ -match '^\| <' }).Count }
-          # Eine Version braucht Hauptpunkte oder Fehlerbehebungen (eine reine Fehlerbehebungs-Version hat keine „- “-Punkte)
           if (($de.Count -eq 0 -and (& $rows $defix) -eq 0) -or $de.Count -ne $en.Count -or (& $rows $defix) -ne (& $rows $enfix)) {
             Write-Output "::error::$ver fehlt in CHANGELOG.md/CHANGELOG.en.md oder die Punkte passen nicht zusammen."
             exit 1
@@ -204,12 +200,12 @@ jobs:
             $de
             ''
             Get-Fixes $defix
-            "**Setup** (empfohlen): ``Gimbo-Defragger-Setup-$env:VERSION.exe`` ausführen, installiert unter Programme mit Startmenü-Eintrag und Deinstallation. **Portabel**: ``Gimbo-Defragger-$env:VERSION.zip`` entpacken und ``Gimbo Defragger.exe`` starten (Zeitplan und Autostart nur mit Setup). Beide fragen nach Administratorrechten.", ''
+            '**Setup** (empfohlen) oder **portable ZIP** (ohne Zeitplan und Autostart).', ''
             '### <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> English', ''
             $en
             ''
             Get-Fixes $enfix
-            "**Setup** (recommended): run ``Gimbo-Defragger-Setup-$env:VERSION.exe``, installs to Program Files with a Start menu entry and uninstaller. **Portable**: unzip ``Gimbo-Defragger-$env:VERSION.zip`` and run ``Gimbo Defragger.exe`` (schedule and autostart only with the setup). Both ask for administrator rights.", ''
+            '**Setup** (recommended) or **portable ZIP** (no schedule or autostart).', ''
             '---', ''
             '| Datei / File | SHA-256 |', '|---|---|'
             "| ``$setup`` | ``$hs`` |"
@@ -217,9 +213,8 @@ jobs:
             "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'> [Anleitung]($url/README.md) · [Alle Änderungen]($url/CHANGELOG.md) &nbsp;·&nbsp; <img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'> [Guide]($url/README.en.md) · [Changelog]($url/CHANGELOG.en.md)"
           ) -join "`n"
           [IO.File]::WriteAllText((Join-Path $PWD 'notes.md'), $notes, [Text.UTF8Encoding]::new($false))
-          # Das Release entsteht als Entwurf: veröffentlicht wird es erst, wenn die Prüfsummen am PC des Maintainers
-          # signiert sind (GitHub-Tools\release-signing). Ohne Signatur nimmt die App das Update nicht an.
-          # Gibt es das Release schon (z. B. erneuter Lauf), Dateien ersetzen, Notizen erneuern und zurück auf Entwurf; der Tag bleibt.
+          # Entwurf: veröffentlicht wird erst nach dem Signieren der Prüfsummen, sonst nimmt die App das Update nicht an.
+          # Erneuter Lauf: Dateien ersetzen und zurück auf Entwurf.
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view "$env:VERSION" --json tagName 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {

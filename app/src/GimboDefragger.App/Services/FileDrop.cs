@@ -5,10 +5,7 @@ using System.Windows.Interop;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Dateien und Ordner aus dem Explorer ins Fenster ziehen. Gimbo läuft als Administrator, der Explorer nicht: Windows blockiert
-/// dann das übliche Ziehen (OLE). Die ältere Dateiablage (WM_DROPFILES) lässt sich für das eigene Fenster ausdrücklich erlauben.
-/// </summary>
+/// <summary>Ziehen aus dem Explorer: Windows blockiert OLE-Ziehen in ein Admin-Fenster, die ältere Dateiablage (WM_DROPFILES) lässt sich ausdrücklich erlauben.</summary>
 public static partial class FileDrop
 {
     private const int WM_DROPFILES = 0x0233, WM_COPYDATA = 0x004A, WM_COPYGLOBALDATA = 0x0049, MSGFLT_ALLOW = 1;

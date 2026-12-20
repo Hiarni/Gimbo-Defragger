@@ -2,11 +2,7 @@ using GimboDefragger.Core.Model;
 
 namespace GimboDefragger.Core.Volumes;
 
-/// <summary>
-/// Erzeugt ein glaubwürdig "gealtertes" Laufwerk: Dateien liegen dicht, nach Löschen und Neuschreiben entstehen Lücken
-/// und zersplitterte Dateien, dazu MFT, MFT-Reserve, Auslagerungsdatei, Ordner, Startdateien und große Videos.
-/// Neutrale Demodaten für Vorführung, Screenshots und Tests.
-/// </summary>
+/// <summary>Glaubwürdig „gealtertes“ Laufwerk mit Lücken und Zersplittertem: neutrale Demodaten für Vorführung, Screenshots und Tests.</summary>
 public static class SimDemo
 {
     public sealed record Options
@@ -84,11 +80,9 @@ public static class SimDemo
             };
         }
 
-        // MFT und Reserve
         vol.AddFile(new FileItem { Id = 1, Name = "$MFT", Path = o.Root + "$MFT", Size = mftLen * o.ClusterSize, Flags = FileFlags.Mft }, [new Extent(0, mftStart, mftLen)]);
         free.Allocate(mftStart, mftLen);
         free.Allocate(mftStart + mftLen, zoneLen);
-        // Spiegel der MFT und Protokoll in der Mitte
         long mid = total / 2;
         vol.AddFile(new FileItem { Id = 2, Name = "$LogFile", Path = o.Root + "$LogFile", Size = 16384L * o.ClusterSize, Flags = FileFlags.Metafile }, [new Extent(0, mid, Math.Min(16384, total / 200))]);
         free.Allocate(mid, Math.Min(16384, total / 200));
@@ -197,7 +191,6 @@ public static class SimDemo
             survivors.RemoveAt(k);
         }
 
-        // Ein paar gesperrte Dateien
         var all = vol.AllFiles.Where(s => (s.Template.Flags & (FileFlags.Metafile | FileFlags.Mft)) == 0).ToList();
         for (int i = 0; i < o.Locked && all.Count > 0; i++)
             all[rng.Next(all.Count)].Locked = true;

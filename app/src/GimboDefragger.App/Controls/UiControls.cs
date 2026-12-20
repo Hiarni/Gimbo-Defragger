@@ -62,7 +62,7 @@ public sealed class UiIconBadge : Border
     }
 }
 
-/// <summary>Kleines farbiges Abzeichen mit Punkt oder Symbol und kurzem Text, z. B. „sicher“, „vorhanden“, „NVIDIA“.</summary>
+/// <summary>Kleines farbiges Abzeichen mit Punkt oder Symbol und kurzem Text.</summary>
 public sealed class UiChip : Border
 {
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(UiChip),
@@ -165,10 +165,7 @@ public sealed class UiSection : ContentControl
     public object? HeaderContent { get => GetValue(HeaderContentProperty); set => SetValue(HeaderContentProperty, value); }
 }
 
-/// <summary>
-/// Hinweisband: getönter Grund, Symbol im Kreis, Text; rechts optional ein Knopf (Inhalt des Elements). Blendet beim Erscheinen sanft ein.
-/// Ohne Text (und ohne <see cref="AlwaysVisible"/>) ist es ausgeblendet, damit eine Bindung an eine leere Meldung genügt.
-/// </summary>
+/// <summary>Hinweisband: getönter Grund, Symbol, Text, rechts optional ein Knopf; ohne Text (und ohne <see cref="AlwaysVisible"/>) ausgeblendet, damit eine Bindung an eine leere Meldung genügt.</summary>
 [System.Windows.Markup.ContentProperty(nameof(Action))]
 public sealed class UiInfoBar : Border
 {
@@ -303,8 +300,7 @@ public sealed class UiDot : Border
     private void Update() => SetResourceReference(BackgroundProperty, UiTheme.Key(Tone));
 }
 
-/// <summary>Leerzustand zum Hineinziehen: gestrichelter Rahmen, großes Symbol, Titel, Untertitel; Content z. B. Knöpfe.
-/// <see cref="IsActive"/> hebt die Fläche hervor, solange etwas darübergezogen wird.</summary>
+/// <summary>Leerzustand zum Hineinziehen; <see cref="IsActive"/> hebt die Fläche hervor, solange etwas darübergezogen wird.</summary>
 public sealed class UiDropZone : ContentControl
 {
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(UiDropZone), new PropertyMetadata(""));

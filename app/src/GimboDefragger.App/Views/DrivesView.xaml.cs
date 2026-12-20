@@ -46,8 +46,6 @@ public partial class DrivesView : UserControl
         if (e.PropertyName == nameof(MainViewModel.LegendPin) && _hoverKind == null) Map.HighlightKind = _vm?.LegendPin;
     }
 
-    // ================= Legende =================
-
     private ClusterKind? _hoverKind;
 
     private void OnLegendEnter(object sender, RoutedEventArgs e)
@@ -136,8 +134,6 @@ public partial class DrivesView : UserControl
     {
         if (end) SideScroll.ScrollToEnd(); else SideScroll.ScrollToHome();
     }
-
-    // ================= Klick auf ein Kästchen =================
 
     /// <summary>Menü mit den Dateien im angeklickten Kästchen: zeigen, zusammenfügen, schnell machen, ausschließen.</summary>
     private void OnCellClicked(ClusterMap map, int cell)

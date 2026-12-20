@@ -10,8 +10,7 @@ public class EngineTests
     internal static SimVolume Aged(int seed = 7, long clusters = 400_000, int files = 2500, double fill = 0.6) =>
         SimDemo.Create(new SimDemo.Options { TotalClusters = clusters, Files = files, Seed = seed, Fill = fill });
 
-    // Clusterzahl je Datei vor dem Lauf: danach muss jede Datei noch gleich groß sein (Modell und Simulation rechnen beide
-    // mit Extents.Remap, ein Fehler dort fiele beim reinen Lagevergleich nicht auf)
+    // Clusterzahl je Datei vor dem Lauf: danach muss jede gleich groß sein (fängt Fehler in Extents.Remap, die der Lagevergleich nicht sieht)
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VolumeModel, Dictionary<ulong, long>> SizeBefore = new();
 
     internal static (VolumeModel Model, DefragEngine Engine) Prepare(SimVolume vol, AppSettings? s = null)
@@ -33,7 +32,6 @@ public class EngineTests
             Assert.True(ext[i - 1].Vcn + ext[i - 1].Length == ext[i].Vcn, $"{name}: Lücke oder Überlappung bei VCN {ext[i].Vcn}");
     }
 
-    /// <summary>Modell und Wirklichkeit müssen nach dem Lauf übereinstimmen.</summary>
     internal static void AssertConsistent(SimVolume vol, VolumeModel model)
     {
         Assert.Null(vol.Verify());

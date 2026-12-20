@@ -13,18 +13,13 @@ public enum DialogKind
     Warning,
 }
 
-/// <summary>
-/// Rückfragen und Hinweise statt der System-MessageBox: deren Knöpfe (Ja/Nein, Abbrechen) folgen der Windows-Sprache statt der
-/// eingestellten App-Sprache, und sie bleibt bei dunkler App hell. Modal und synchron wie MessageBox.Show, Texte kommen schon
-/// übersetzt (L.T), die Knöpfe übersetzt der Dialog selbst.
-/// </summary>
+/// <summary>Statt MessageBox: deren Knöpfe folgen der Windows-Sprache statt der App-Sprache, und sie bleibt bei dunkler App hell. Texte kommen übersetzt (L.T).</summary>
 internal static class Dialog
 {
     /// <summary>Ja/Nein. <paramref name="defaultNo"/>: Enter wählt „Nein“ (für Löschen und Ähnliches).</summary>
     public static bool Ask(string text, DialogKind kind = DialogKind.Question, bool defaultNo = false) =>
         Show(text, kind, L.T("Ja", "Yes"), L.T("Nein", "No"), defaultNo);
 
-    /// <summary>Nur ein Hinweis mit OK.</summary>
     public static void Info(string text, DialogKind kind = DialogKind.Info) => Show(text, kind, "OK", null, false);
 
     private static bool Show(string text, DialogKind kind, string yes, string? no, bool defaultNo)
@@ -142,10 +137,7 @@ internal sealed class DialogWindow : Window
         Loaded += (_, _) => _default.Focus();
     }
 
-    /// <summary>
-    /// Überschrift und Text: Ist der erste Absatz kurz (meist die eigentliche Frage) und folgt noch mehr, wird er zur Überschrift.
-    /// Sonst steht eine Überschrift passend zur Art darüber.
-    /// </summary>
+    /// <summary>Ist der erste Absatz kurz und folgt mehr, wird er zur Überschrift, sonst eine Überschrift passend zur Art.</summary>
     internal static (string Heading, string Body) Split(string text, DialogKind kind)
     {
         text = text.Trim();

@@ -25,10 +25,7 @@ public sealed class SettingCard : ContentControl
     public static readonly DependencyProperty WideProperty =
         DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(SettingCard), new PropertyMetadata(false));
 
-    /// <summary>
-    /// Sprachausgabe: das Eingabefeld heißt wie die Karte, sonst hört man nur „Umschalter, Aus“ oder „Bearbeiten“. Erst hier,
-    /// wenn der Inhalt fertig aufgebaut ist (auch das Feld in einem Panel); Knöpfe mit Text (auch Wochentage) behalten ihn.
-    /// </summary>
+    /// <summary>Sprachausgabe: das Eingabefeld heißt wie die Karte (sonst nur „Umschalter, Aus“); erst hier ist der Inhalt fertig. Knöpfe mit Text behalten ihren.</summary>
     protected override void OnInitialized(EventArgs e)
     {
         base.OnInitialized(e);

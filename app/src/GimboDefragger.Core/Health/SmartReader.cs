@@ -12,19 +12,17 @@ public enum SmartStatus
     Bad,
 }
 
-/// <summary>Ein SMART-Attribut (SATA/ATA).</summary>
 public sealed record SmartAttribute(int Id, string Name, int Current, int Worst, int Threshold, long Raw, string RawText, SmartStatus Status, string Hint)
 {
-    /// <summary>Erklärung für den Tooltip.</summary>
     public string Explain => SmartExplain.Ata(Id) + (Hint.Length > 0 ? "\n\n" + Hint : "");
 
     public string IdText => Id.ToString("X2") + "  " + Id;
 }
 
-/// <summary>Ein Wert aus dem NVMe-Health-Protokoll oder eine zusammengefasste Kennzahl.</summary>
+/// <summary>Wert aus dem NVMe-Health-Protokoll oder zusammengefasste Kennzahl.</summary>
 public sealed record SmartValue(string Name, string Value, SmartStatus Status = SmartStatus.Ok, string Hint = "", string Explain = "");
 
-/// <summary>Liest SMART direkt von der Platte: ATA-Attribute (SMART_RCV_DRIVE_DATA) bzw. NVMe-Health-Protokoll (Log-Seite 2).</summary>
+/// <summary>Direkt von der Platte: ATA-Attribute (SMART_RCV_DRIVE_DATA) bzw. NVMe-Health-Protokoll (Log-Seite 2).</summary>
 public static unsafe class SmartReader
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -41,10 +39,7 @@ public static unsafe class SmartReader
 
     private const uint IOCTL_STORAGE_PREDICT_FAILURE = 0x002D1100;
 
-    /// <summary>
-    /// SMART-Ausfallvorhersage genau dieser Platte (true = Ausfall vorhergesagt, null = nicht verfügbar).
-    /// Direkt über die Platte statt über WMI, dessen Instanznamen sich keiner Laufwerksnummer sicher zuordnen lassen.
-    /// </summary>
+    /// <summary>null = nicht verfügbar. Direkt statt über WMI, dessen Instanznamen sich keiner Laufwerksnummer sicher zuordnen lassen.</summary>
     public static bool? PredictFailure(int disk)
     {
         using var h = CreateFileW(@"\\.\PhysicalDrive" + disk, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
@@ -54,12 +49,7 @@ public static unsafe class SmartReader
         return *(uint*)buf != 0;
     }
 
-    // ---------------- ATA ----------------
-
-    /// <summary>
-    /// SMART-Attribute einer SATA/ATA-Platte, leer wenn nicht verfügbar (z. B. NVMe, viele USB-Gehäuse).
-    /// model: Modellname, für die wenigen Attribute, die je Hersteller etwas anderes bedeuten.
-    /// </summary>
+    /// <summary>Leer bei NVMe und vielen USB-Gehäusen; model für Attribute, die je Hersteller etwas anderes bedeuten.</summary>
     public static List<SmartAttribute> ReadAta(int disk, string model = "")
     {
         var list = new List<SmartAttribute>();
@@ -103,10 +93,7 @@ public static unsafe class SmartReader
         return new ReadOnlySpan<byte>(outBuf + 16, 512).ToArray();
     }
 
-    /// <summary>
-    /// Bedeutet das Attribut bei diesem Modell etwas Harmloses? Laut smartmontools zählt 183 bei Intel- und Crucial/Micron-SSDs
-    /// das Herabschalten der SATA-Verbindung, 181 bei Crucial C300/m4 nicht 4K-ausgerichtete Zugriffe. Kein Defekt.
-    /// </summary>
+    /// <summary>Laut smartmontools harmlos: 183 bei Intel/Crucial/Micron = SATA-Herabschaltungen, 181 bei Crucial C300/m4 = nicht 4K-ausgerichtete Zugriffe.</summary>
     internal static string? VendorName(int id, string model)
     {
         string m = model.Trim();
@@ -140,7 +127,7 @@ public static unsafe class SmartReader
         string hint = "";
         if (thr > 0 && cur <= thr && cur != 0 && id is 190 or 194)
         {
-            // Temperatur über der Grenze (bei Seagate ist 190 „100 − °C“): Hitze ist vorübergehend, kein Defekt
+            // bei Seagate ist 190 „100 − °C“; Hitze ist vorübergehend, kein Defekt
             status = SmartStatus.Warn;
             hint = L.T("Wärmer als vom Hersteller vorgesehen", "Warmer than the manufacturer allows");
         }
@@ -228,9 +215,7 @@ public static unsafe class SmartReader
         _ => (L.T("Herstellerspezifisch", "Vendor specific"), false),
     };
 
-    // ---------------- NVMe ----------------
-
-    /// <summary>NVMe-Health-Protokoll (Log-Seite 2), null wenn nicht verfügbar.</summary>
+    /// <summary>Log-Seite 2; null wenn nicht verfügbar.</summary>
     public static byte[]? ReadNvmeLog(int disk)
     {
         using var h = Open(disk);
@@ -256,17 +241,16 @@ public static unsafe class SmartReader
         return new ReadOnlySpan<byte>(buf + 8 + dataOfs, dataLen).ToArray();
     }
 
-    /// <summary>Zähler für den Verlauf: Medienfehler, Minuten über Warn- und über kritischer Temperatur.</summary>
+    /// <summary>Für den Verlauf (Offsets 160, 192, 196).</summary>
     public static (long Media, long WarnMinutes, long CritMinutes) NvmeCounters(byte[] log) =>
         ((long)Math.Min(BitConverter.ToUInt64(log, 160), long.MaxValue), BitConverter.ToUInt32(log, 192), BitConverter.ToUInt32(log, 196));
 
-    /// <summary>Geschriebene Bytes laut NVMe-Protokoll (Dateneinheiten zu 512 000 Byte).</summary>
+    /// <summary>Dateneinheiten zu 512 000 Byte.</summary>
     public static long NvmeWritten(byte[] log) => (long)Math.Min((decimal)BitConverter.ToUInt64(log, 48) * 512000m, long.MaxValue);
 
     /// <summary>
-    /// Kritische Warnung des NVMe-Protokolls (Byte 0) deuten. Bit 0 Reserve unter der Grenze, 2 Zuverlässigkeit verschlechtert,
-    /// 3 nur noch lesbar, 4 Sicherungskondensator ausgefallen, 5 Persistent Memory Region nur lesbar: ernst (Bad).
-    /// Bit 1 Temperatur außerhalb der Grenze: vorübergehend (Warn); unbekannte Bits 6–7 vorsichtshalber auch Warn.
+    /// Byte 0: Bits 0, 2, 3, 4, 5 (Reserve, Zuverlässigkeit, nur lesbar, Kondensator, PMR nur lesbar) sind ernst (Bad);
+    /// Bit 1 Temperatur ist vorübergehend (Warn), unbekannte Bits 6–7 vorsichtshalber auch Warn.
     /// </summary>
     internal static (SmartStatus Status, string Text) NvmeWarning(int warn)
     {
@@ -283,7 +267,6 @@ public static unsafe class SmartReader
         return (status, $"{string.Join(", ", parts)} (0x{warn:X2})");
     }
 
-    /// <summary>Werte aus dem NVMe-Health-Protokoll.</summary>
     public static List<SmartValue> ParseNvme(byte[] log, out int? temperature, out long? hours, out int? used, out HealthState state)
     {
         static decimal U128(byte[] b, int o)
@@ -303,8 +286,7 @@ public static unsafe class SmartReader
         decimal cycles = U128(log, 112), unsafeShut = U128(log, 144), media = U128(log, 160), errLog = U128(log, 176);
         var (_, warnTime, critTime) = NvmeCounters(log);
 
-        // Bits einzeln: Bit 1 (Temperatur über/unter der Grenze) ist vorübergehend und kein Defekt, die übrigen sind ernst.
-        // Bit 1 allein hebt den Zustand hier nicht an: HealthProbe bewertet es wie Hitze (nur Hinweis, kein Defekt)
+        // Bit 1 (Temperatur) allein hebt den Zustand nicht an: HealthProbe bewertet es wie Hitze
         var (warnStatus, warnText) = NvmeWarning(warn);
         if (warnStatus == SmartStatus.Bad) state = HealthState.Bad;
         else if (warnStatus == SmartStatus.Warn && (warn & ~0x02) != 0 && state == HealthState.Good) state = HealthState.Warning;

@@ -7,10 +7,7 @@ using Wpf.Ui.Controls;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>
-/// Kennzahlkarte: Symbol im getönten Kreis, Beschriftung, große Zahl in der Kartenfarbe, Nebenzeile und optional ein dünner Anteilsbalken.
-/// Aussehen in Controls/Visuals.xaml.
-/// </summary>
+/// <summary>Kennzahlkarte: Symbol, Beschriftung, große Zahl, Nebenzeile, optional Anteilsbalken; Aussehen in Controls/Visuals.xaml.</summary>
 public sealed class KpiCard : Control
 {
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(KpiCard), new PropertyMetadata(SymbolRegular.Empty));
@@ -30,7 +27,7 @@ public sealed class KpiCard : Control
     public double Share { get => (double)GetValue(ShareProperty); set => SetValue(ShareProperty, value); }
 }
 
-/// <summary>Kopf einer Karte: Symbol im getönten Kreis, Titel, optional Untertitel; Content steht rechts (z. B. Knöpfe).</summary>
+/// <summary>Kartenkopf: Symbol, Titel, optional Untertitel; Content steht rechts.</summary>
 public sealed class PanelHeader : ContentControl
 {
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(PanelHeader), new PropertyMetadata(SymbolRegular.Empty));
@@ -56,10 +53,7 @@ public sealed class TintConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>
-/// Brush → Schrift in derselben Farbe, die auf der Tönung dieser Farbe (Deckkraft aus dem Parameter, Standard 0,16; 0 = ohne Tönung)
-/// mindestens 4,5:1 erreicht. Mit Parameter „graphic:0.18“ für Symbole: mindestens 3:1. Folgt dem Design (siehe ThemeBrushes).
-/// </summary>
+/// <summary>Brush → gleichfarbige Schrift mit mindestens 4,5:1 auf ihrer Tönung (Deckkraft aus Parameter, Standard 0,16; 0 = ohne); „graphic:0.18“ für Symbole: 3:1.</summary>
 public sealed class ReadableConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

@@ -28,7 +28,6 @@
 
         <Border Grid.Row="2" Margin="24,0,24,24" Padding="6" Style="{StaticResource Card}">
             <Grid>
-                <!-- NVMe: Werte aus dem Health-Protokoll -->
                 <ItemsControl x:Name="NvmeList" Visibility="Collapsed">
                     <ItemsControl.Template>
                         <ControlTemplate TargetType="ItemsControl">
@@ -58,7 +57,6 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- SATA/ATA: Attributtabelle -->
                 <DockPanel x:Name="AtaPanel" Visibility="Collapsed">
                     <Grid Margin="10,6,30,6" Background="Transparent" DockPanel.Dock="Top" TextElement.FontWeight="SemiBold" ToolTip="{x:Static h:SmartExplain.Columns}" ToolTipService.ShowDuration="60000">
                         <Grid.ColumnDefinitions>

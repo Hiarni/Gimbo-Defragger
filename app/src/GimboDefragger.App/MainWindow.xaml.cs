@@ -33,7 +33,6 @@ public partial class MainWindow
 
     public MainViewModel Vm { get; }
 
-    /// <summary>Dateien oder Ordner wurden ins Fenster gezogen.</summary>
     public Action<string[]>? FilesDropped { get; set; }
 
     /// <summary>Schließen versteckt das Fenster im Infobereich (falls gewünscht und möglich), sonst beendet es.</summary>
@@ -100,11 +99,7 @@ public partial class MainWindow
     /// <summary>Mindestgröße aus MainWindow.xaml; auf kleinen Bildschirmen (Laptop mit 150 %) wird sie auf den Arbeitsbereich begrenzt.</summary>
     private const double BaseMinWidth = 1120, BaseMinHeight = 680;
 
-    /// <summary>
-    /// Fenster in den Arbeitsbereich seines Bildschirms einpassen: Mindestgröße und Größe höchstens so groß wie der Arbeitsbereich,
-    /// place: zusätzlich so verschieben, dass es ganz darin liegt (die Titelleiste bleibt erreichbar). Gilt für den ersten Start
-    /// und für eine auf einem großen Bildschirm gespeicherte Lage.
-    /// </summary>
+    /// <summary>Fenster in den Arbeitsbereich seines Bildschirms einpassen (Mindestgröße und Größe); place: auch verschieben, damit die Titelleiste erreichbar bleibt.</summary>
     private void FitToWorkArea(bool place)
     {
         if (App.ScreenshotFolder != null) return; // Screenshots liegen absichtlich außerhalb des Bildschirms
@@ -140,10 +135,7 @@ public partial class MainWindow
         return wa.Width < 200 || wa.Height < 200 ? null : wa;
     }
 
-    /// <summary>
-    /// „Ursprüngliche Größe“: nicht mehr maximiert, Größe wie beim ersten Start (auf kleinen Bildschirmen höchstens der
-    /// Arbeitsbereich) und mittig auf dem Bildschirm, auf dem das Fenster gerade liegt. Gespeichert wird wie sonst beim Schließen.
-    /// </summary>
+    /// <summary>„Ursprüngliche Größe“: nicht maximiert, Größe wie beim ersten Start und mittig auf dem Bildschirm, auf dem das Fenster gerade liegt.</summary>
     public void ResetPlacement()
     {
         if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;

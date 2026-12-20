@@ -33,7 +33,6 @@
                 <ui:Button Appearance="Primary" Command="{Binding RunAutomaticNowCommand}" Content="{l:T 'Jetzt automatisch pflegen', 'Maintain automatically now'}" Icon="{ui:SymbolIcon Flash24}" ToolTip="{l:T 'Was nötig ist: HDDs optimieren, SSDs TRIM, nur auf den gewählten Laufwerken', 'What is needed: optimize HDDs, TRIM SSDs, on the chosen drives only'}" />
             </c:UiPageHeader>
 
-            <!--  Linke Spalte: wann gepflegt wird  -->
             <StackPanel Grid.Row="1" Grid.Column="0">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Margin="2,4,0,8" Text="{l:T 'Zeitplan', 'Schedule'}" />
                 <c:SettingGroup>
@@ -100,7 +99,6 @@
                 <c:UiInfoBar Margin="0,4,0,4" Symbol="Warning24" Text="{Binding MaintenanceGapText}" Tone="Warn" />
             </StackPanel>
 
-            <!--  Rechte Spalte: was die Automatik tut  -->
             <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="2">
                 <TextBlock Style="{StaticResource UiGroupTitle}" Margin="2,4,0,8" Text="{l:T 'Was die Automatik tut', 'What automation does'}" />
                 <c:SettingGroup>

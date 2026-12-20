@@ -5,10 +5,7 @@ using Microsoft.Win32;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Installierte Fassung (Setup): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen.
-/// Die portable Fassung (ZIP) hat keinen solchen Eintrag.
-/// </summary>
+/// <summary>Setup-Fassung: Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen (die ZIP-Fassung hat keinen).</summary>
 public static class InstallInfo
 {
     /// <summary>AppId des Setups (installer\GimboDefragger.iss); Inno Setup hängt „_is1“ an.</summary>
@@ -30,10 +27,7 @@ public static class InstallInfo
         }
     }
 
-    /// <summary>
-    /// Nach einem Update aus dem Programm heraus (tauscht nur die EXE) die Version unter „Apps“ nachziehen, damit Windows den
-    /// richtigen Stand sieht. Gimbo läuft mit Administratorrechten und darf den Eintrag schreiben.
-    /// </summary>
+    /// <summary>Nach einem Update aus dem Programm (tauscht nur die EXE) die Version unter „Apps“ nachziehen.</summary>
     public static void RefreshVersion(string exePath, string version)
     {
         try
@@ -50,11 +44,7 @@ public static class InstallInfo
         }
     }
 
-    /// <summary>
-    /// Vom Deinstallieren aufgerufen (--deinstallieren): laufendes Gimbo sicher beenden, Aufgaben und Explorer-Menü entfernen
-    /// und die Laufwerksoptimierung von Windows wieder einschalten (sonst pflegte nach dem Entfernen niemand mehr die Laufwerke).
-    /// Einstellungen und Verlauf bleiben für eine spätere Installation.
-    /// </summary>
+    /// <summary>Beim Deinstallieren (--deinstallieren): Gimbo sicher beenden, Aufgaben und Explorer-Menü entfernen, die Laufwerksoptimierung von Windows wieder einschalten; Einstellungen und Verlauf bleiben.</summary>
     public static void Cleanup()
     {
         try

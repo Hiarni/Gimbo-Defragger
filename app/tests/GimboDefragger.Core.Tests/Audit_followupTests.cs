@@ -6,7 +6,7 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Nachlauf der Prüfung: Querverweise und Befunde der Gegenleser (Lücken suchen, Ablehnungen, Verläufe, Schätzung).</summary>
+/// <summary>Lücken suchen, Ablehnungen durch NTFS, Verläufe, Schätzung.</summary>
 public class Audit_followupTests
 {
     private static VolumeInfo Info(long total = 10_000, MediaKind media = MediaKind.Hdd) => new()
@@ -26,8 +26,6 @@ public class Audit_followupTests
         f.Update();
         return f;
     }
-
-    // ---------------- Freie Lücken ----------------
 
     private static FreeSpace Gaps(params (long Lcn, long Len)[] gaps)
     {
@@ -81,8 +79,6 @@ public class Audit_followupTests
             Assert.All(got, g => Assert.Contains(g, all));
         }
     }
-
-    // ---------------- Ablehnungen durch NTFS ----------------
 
     [Fact]
     public void Freshly_freed_target_waits_for_the_checkpoint_instead_of_locking_the_file()
@@ -191,8 +187,6 @@ public class Audit_followupTests
         Assert.Equal(MoveResult.Failed, WindowsVolume.MapMoveError(other, true, () => true));
     }
 
-    // ---------------- Schätzung, Automatik, Einordnung ----------------
-
     [Fact]
     public void Growth_estimate_on_ssd_matches_what_optimize_really_does()
     {
@@ -237,8 +231,6 @@ public class Audit_followupTests
         Assert.True(m.Map.Totals().SequenceEqual(ClusterMap.Build(m, m.Map.Cells).Totals()));
     }
 
-    // ---------------- Verläufe ----------------
-
     [Fact]
     public void Pruned_entries_also_leave_the_backup_and_clearing_removes_damaged_copies()
     {
@@ -269,9 +261,7 @@ public class Audit_followupTests
     [Fact]
     public void After_an_eviction_the_next_file_waits_long_enough_for_the_freed_space()
     {
-        // vorn eine kleine Lücke, dahinter x; nichts passt hinein, also weicht x nach hinten aus. y ragt dann in die gerade frei
-        // gewordenen Cluster von x; NTFS gibt sie erst nach dem nächsten Prüfpunkt her (hier nach 10 Verschiebe-Aufrufen).
-        // Früher gab Gimbo nach 7 Versuchen auf und ließ y für den ganzen Durchgang liegen
+        // kleine Lücke vorn, x weicht nach hinten aus; y ragt in die frei gewordenen Cluster von x, die NTFS erst nach dem nächsten Prüfpunkt hergibt (hier nach 10 Verschiebe-Aufrufen)
         var vol = new SimVolume(Info()) { CheckpointEvery = 10, WindowsErrors = true };
         vol.Reserve(0, 16);
         var x = vol.AddFile(Item("x.bin", 50), [new Extent(0, 26, 50)]);
@@ -286,8 +276,7 @@ public class Audit_followupTests
     [Fact]
     public void A_file_windows_refuses_for_its_own_reason_gets_only_one_second_chance_per_pass()
     {
-        // Blöcke aus kleiner Lücke, ausweichender Datei und gesperrtem Trenner: jede Lücke wächst in gerade frei gewordene
-        // Cluster, und die gesperrte große Datei passt jedes Mal am besten. Windows lehnt sie immer ab (Zugriff verweigert);
+        // kleine Lücke, ausweichende Datei, gesperrter Trenner: die gesperrte große Datei passt jedes Mal am besten, Windows lehnt sie immer ab;
         // ohne Grenze kostete jede Lücke die volle Wartezeit (13 Versuche)
         var vol = new SimVolume(Info()) { CheckpointEvery = 0, WindowsErrors = true };
         vol.Reserve(0, 16);

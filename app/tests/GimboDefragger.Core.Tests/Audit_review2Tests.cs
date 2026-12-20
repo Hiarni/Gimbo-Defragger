@@ -5,7 +5,7 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Zweites Gegenlesen: Fortsetzen nur auf demselben Laufwerk, Meldungen beim Zusammenfügen der MFT.</summary>
+/// <summary>Fortsetzen nur auf demselben Laufwerk, Meldungen beim Zusammenfügen der MFT.</summary>
 public class Audit_review2Tests
 {
     [Fact]

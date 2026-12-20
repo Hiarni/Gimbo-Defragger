@@ -8,26 +8,26 @@ public enum CliAction
     Help,
     Analyze,
     Run,
-    /// <summary>Pflegen, was nötig ist (wie der Zeitplan): HDD optimieren, SSD TRIM.</summary>
+    /// <summary>Wie der Zeitplan: HDD optimieren, SSD TRIM.</summary>
     Maintain,
 }
 
-/// <summary>Ein Auftrag von der Befehlszeile oder aus dem Kontextmenü des Explorers.</summary>
+/// <summary>Von der Befehlszeile oder aus dem Explorer-Kontextmenü.</summary>
 public sealed record CliCommand
 {
     public CliAction Action { get; init; }
     public JobKind Job { get; init; }
-    /// <summary>Laufwerke wie "D:"; leer mit <see cref="AllDrives"/> = alle.</summary>
+    /// <summary>"D:"; leer mit <see cref="AllDrives"/> = alle.</summary>
     public List<string> Drives { get; init; } = new();
     public bool AllDrives { get; init; }
-    /// <summary>Für <see cref="JobKind.Files"/>: Dateien und Ordner.</summary>
+    /// <summary>Nur für <see cref="JobKind.Files"/>.</summary>
     public List<string> Paths { get; init; } = new();
-    /// <summary>Nach getaner Arbeit beenden (nur, wenn dieser Start das Programm geöffnet hat).</summary>
+    /// <summary>Nur, wenn dieser Start das Programm geöffnet hat.</summary>
     public bool Exit { get; init; }
     public string? Error { get; init; }
 }
 
-/// <summary>Liest Aufträge wie <c>gimbo-defragger --optimize D: E: --exit</c> oder <c>--files "D:\Spiele\x.bin"</c>.</summary>
+/// <summary>Z. B. <c>gimbo-defragger --optimize D: E: --exit</c> oder <c>--files "D:\Spiele\x.bin"</c>.</summary>
 public static class CommandLine
 {
     private static readonly Dictionary<string, (CliAction Action, JobKind Job)> Verbs = new(StringComparer.OrdinalIgnoreCase)
@@ -50,7 +50,7 @@ public static class CommandLine
         ["--pflegen"] = (CliAction.Maintain, JobKind.Optimize),
     };
 
-    /// <summary>Schalter des Programms selbst, die kein Auftrag sind (mit Anzahl folgender Werte).</summary>
+    /// <summary>Programmschalter, die kein Auftrag sind, mit Anzahl folgender Werte.</summary>
     private static readonly Dictionary<string, int> Internal = new(StringComparer.OrdinalIgnoreCase)
     {
         ["--demo"] = 0, ["--auto"] = 0, ["--tray"] = 0, ["--restart"] = 0, ["--resume"] = 0, ["--real"] = 0, ["--map-styles"] = 0,
@@ -68,7 +68,7 @@ public static class CommandLine
         return null;
     }
 
-    /// <summary>Auftrag lesen; Action None, wenn die Argumente nur Programmschalter enthalten.</summary>
+    /// <summary>Action None, wenn die Argumente nur Programmschalter enthalten.</summary>
     public static CliCommand Parse(IReadOnlyList<string> args)
     {
         CliAction action = CliAction.None;
@@ -99,8 +99,7 @@ public static class CommandLine
             {
                 var p = a.Trim().Trim('"');
                 if (p.Length == 0) continue;
-                // Relative Pfade („spiel.bin“, „.\Ordner“) gleich hier gegen den aktuellen Ordner auflösen:
-                // ein schon laufendes Gimbo hat einen anderen und fände sonst kein Laufwerk.
+                // relative Pfade hier auflösen: ein schon laufendes Gimbo hat einen anderen aktuellen Ordner
                 try
                 {
                     // reines „D:“ meint das ganze Laufwerk, nicht den aktuellen Ordner darauf (so löst Windows „D:“ auf)
@@ -132,9 +131,8 @@ public static class CommandLine
     }
 
     /// <summary>
-    /// Argumente für die Übergabe an ein schon laufendes oder neu gestartetes Gimbo, aus dem geprüften Auftrag neu gebildet: nur
-    /// Auftrag, Laufwerke, Pfade und --exit, nie interne Schalter (--deinstallieren, --screenshots …) aus den rohen Angaben.
-    /// Pfade aufgelöst und absolut, denn der Empfänger würde relative gegen seinen eigenen aktuellen Ordner auflösen.
+    /// Aus dem geprüften Auftrag neu gebildet, nie interne Schalter (--deinstallieren, --screenshots …) aus den rohen Angaben;
+    /// Pfade absolut, der Empfänger hat einen anderen aktuellen Ordner.
     /// </summary>
     public static string[] ForwardArgs(CliCommand cmd)
     {

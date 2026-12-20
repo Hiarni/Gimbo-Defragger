@@ -4,10 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace GimboDefragger.Core.Volumes;
 
-/// <summary>
-/// Liest die NTFS-MFT am Stück direkt vom Laufwerk und baut daraus alle Dateien mit ihrer Lage.
-/// Das ist um ein Vielfaches schneller, als jede Datei einzeln zu öffnen.
-/// </summary>
+/// <summary>Liest die MFT am Stück direkt vom Laufwerk: um ein Vielfaches schneller, als jede Datei einzeln zu öffnen.</summary>
 internal sealed unsafe class MftScanner
 {
     private readonly WindowsVolume _vol;
@@ -70,10 +67,7 @@ internal sealed unsafe class MftScanner
         return asm.Build(bitmap, zone);
     }
 
-    /// <summary>
-    /// Belegung direkt aus der NTFS-Systemdatei $Bitmap (Datensatz 6) lesen. Ausweg, wenn Windows FSCTL_GET_VOLUME_BITMAP
-    /// verweigert (z. B. wegen des Xbox-Spielefilters gameflt auf Spielelaufwerken).
-    /// </summary>
+    /// <summary>Belegung aus $Bitmap (Datensatz 6), wenn Windows FSCTL_GET_VOLUME_BITMAP verweigert (z. B. Xbox-Spielefilter gameflt).</summary>
     public ClusterBitmap ReadVolumeBitmap(CancellationToken ct)
     {
         var mftRuns = ReadMftLayout();
@@ -132,7 +126,7 @@ internal sealed unsafe class MftScanner
                     if (type != MftParser.AttrData || seg == index) continue;
                     ReadVirtual(mftRuns, seg * _recSize, rb, _recSize, allowPartialCluster: true);
                     var s2 = new Span<byte>(rb, _recSize);
-                    // wie bei der MFT selbst: ein kaputter Erweiterungsdatensatz macht die Lage unvollständig, nicht still kürzer
+                    // ein kaputter Erweiterungsdatensatz macht die Lage unvollständig, nicht still kürzer
                     if (!MftParser.ApplyFixup(s2)) throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist ungültig");
                     var rx = MftParser.Parse(s2, seg) ?? throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist leer");
                     segs.AddRange(rx.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0));
@@ -177,9 +171,8 @@ internal sealed unsafe class MftScanner
     }
 
     /// <summary>
-    /// Lage der MFT aus Datensatz 0 und seinen Erweiterungsdatensätzen. Ein Erweiterungsdatensatz kann in einem Teil der MFT liegen,
-    /// den erst ein anderer beschreibt: lesen, was schon erreichbar ist, die Lage nachziehen und wiederholen, solange es weitergeht.
-    /// read: Datenstücke eines Erweiterungsdatensatzes über die bisher bekannte Lage (null: unlesbar, wird übergangen).
+    /// Ein Erweiterungsdatensatz kann in einem MFT-Teil liegen, den erst ein anderer beschreibt: Erreichbares lesen, Lage nachziehen,
+    /// wiederholen. read: Datenstücke über die bisher bekannte Lage (null: unlesbar, übergangen).
     /// </summary>
     internal static List<Extent> JoinExtensions(List<MftStream> segs, List<long> pending, long recSize, long clusterSize,
         Func<long, List<Extent>, IEnumerable<MftStream>?> read)
@@ -278,9 +271,8 @@ internal sealed unsafe class MftScanner
 }
 
 /// <summary>
-/// Baut aus den Datensätzen der MFT die Dateien. Ein Datensatz ohne Attributliste (der Normalfall) wird sofort zur Datei und
-/// danach nicht aufbewahrt; nur Dateien mit Attributliste warten bis zum Schluss auf ihre Erweiterungsdatensätze.
-/// Ohne Laufwerk testbar.
+/// Baut die Dateien: ohne Attributliste (Normalfall) sofort, ohne den Datensatz aufzubewahren; mit Attributliste erst am Schluss
+/// samt Erweiterungsdatensätzen.
 /// </summary>
 internal sealed class MftAssembler(VolumeInfo info)
 {
@@ -362,7 +354,7 @@ internal sealed class MftAssembler(VolumeInfo info)
                 if (!_dirParents.TryGetValue(parent, out var d)) { done = true; break; }
                 parent = d.Parent;
             }
-            // Kette zu lang (Schleife in beschädigten Daten): nichts merken, wie bisher „nicht darunter“
+            // Kette zu lang (Schleife in beschädigten Daten): nichts merken, gilt als „nicht darunter“
             if (!done) result = false;
             else foreach (var c in chain) memo[c] = result;
             chain.Clear();
@@ -380,10 +372,7 @@ internal sealed class MftAssembler(VolumeInfo info)
         return model;
     }
 
-    /// <summary>
-    /// Name und Elternordner: Hat der Basisdatensatz nur den kurzen DOS-Namen (Namensraum 2), gewinnt der lange Name aus
-    /// einem Erweiterungsdatensatz (Dateien mit vielen Hardlinks).
-    /// </summary>
+    /// <summary>Hat der Basisdatensatz nur den DOS-Namen (Namensraum 2), gewinnt der lange aus einem Erweiterungsdatensatz (viele Hardlinks).</summary>
     internal static (string? Name, long ParentRef) NameOf(MftRecord b, Partial? p)
     {
         bool useExt = p?.ExtName != null && (b.Name == null || b.NameSpace == 2);
@@ -474,10 +463,7 @@ internal sealed class MftAssembler(VolumeInfo info)
         name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("DumpStack.log.tmp", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Bootlader im Stammordner, deren Lage fest im Bootsektor steht (Syslinux, z. B. Boot-Sticks von Rufus; altes DOS).
-    /// Verschoben startet der Stick nicht mehr.
-    /// </summary>
+    /// <summary>Bootlader mit fester Lage im Bootsektor (Syslinux, z. B. Rufus-Sticks; altes DOS): verschoben startet der Stick nicht mehr.</summary>
     internal static bool IsRootBootLoader(string name) =>
         name.Equals("ldlinux.sys", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("ldlinux.c32", StringComparison.OrdinalIgnoreCase) ||

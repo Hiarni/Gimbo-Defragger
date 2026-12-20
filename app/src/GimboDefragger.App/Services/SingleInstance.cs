@@ -8,12 +8,7 @@ using System.Text.Json;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Nur ein Programm gleichzeitig. Ein zweiter Start meldet sich beim ersten: "anzeigen" (normaler Start), "Automatik"
-/// (Zeitplan, während das Programm schon im Infobereich läuft) oder ein Auftrag (Befehlszeile, Explorer), und beendet sich.
-/// Aufträge kommen über eine benannte Pipe, die nur Administratoren und SYSTEM öffnen dürfen: ein Programm ohne Adminrechte
-/// kann so keine unterschieben (Auftragsdateien in %APPDATA% hätte es austauschen können).
-/// </summary>
+/// <summary>Nur ein Programm gleichzeitig: ein zweiter Start meldet sich beim ersten und beendet sich. Aufträge kommen über eine Pipe nur für Administratoren und SYSTEM, damit ein Programm ohne Adminrechte keine unterschieben kann.</summary>
 public sealed class SingleInstance : IDisposable
 {
     private const string MutexName = @"Local\GimboDefragger.Instanz";
@@ -61,10 +56,7 @@ public sealed class SingleInstance : IDisposable
         try { (auto ? _auto : _show)?.Set(); } catch { }
     }
 
-    /// <summary>
-    /// Auftrag an das laufende Programm übergeben. Wartet bis zu 60 s auf die Pipe (langsamer Start, Neustart: dann nimmt ihn
-    /// das neue an). false, wenn das nicht ging.
-    /// </summary>
+    /// <summary>Auftrag an das laufende Programm; wartet bis zu 60 s auf die Pipe (langsamer Start, Neustart). false, wenn das nicht ging.</summary>
     public static bool SendCommand(string[] args)
     {
         try
@@ -126,10 +118,7 @@ public sealed class SingleInstance : IDisposable
         });
     }
 
-    /// <summary>
-    /// Beim Beenden oder Neustart: keine Aufträge mehr annehmen. Wer jetzt sendet, wartet auf die Pipe des neuen Prozesses,
-    /// statt dass der Auftrag hier im Beenden verloren geht. Fertig, wenn ein gerade gelesener Auftrag übergeben ist.
-    /// </summary>
+    /// <summary>Keine Aufträge mehr annehmen: Sender warten auf die Pipe des neuen Prozesses, statt dass der Auftrag im Beenden verloren geht; fertig, wenn ein gerade gelesener Auftrag übergeben ist.</summary>
     public Task StopListening()
     {
         _listen?.Cancel();

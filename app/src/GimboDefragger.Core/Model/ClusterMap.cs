@@ -1,9 +1,6 @@
 namespace GimboDefragger.Core.Model;
 
-/// <summary>
-/// Die Kästchen der Karte: das Laufwerk in gleich große Zellen geteilt, je Zelle die Anzahl Cluster pro Kategorie.
-/// Wird beim Verschieben laufend nachgeführt; die Oberfläche liest über <see cref="Version"/>, ob neu gezeichnet werden muss.
-/// </summary>
+/// <summary>Kästchen der Karte: je Zelle Cluster pro Kategorie, laufend nachgeführt; <see cref="Version"/> zeigt der Oberfläche Änderungen.</summary>
 public sealed class ClusterMap
 {
     private readonly long[] _counts;
@@ -142,10 +139,8 @@ public sealed class ClusterMap
     }
 
     /// <summary>
-    /// Eine Datei übernimmt Cluster, die laut Modell schon belegt waren (z. B. von einer inzwischen gelöschten Datei oder als
-    /// „System“). „Frei“ bleibt unangetastet; umgebucht wird je Kästchen von „System“, soweit dort genug steht. Reicht das nicht,
-    /// steht die Kategorie des Vorbesitzers bis zur nächsten Analyse etwas zu hoch. Die Summe je Kästchen und die freien
-    /// Cluster stimmen aber weiter.
+    /// Übernimmt laut Modell schon belegte Cluster: je Kästchen von „System“ umbuchen, soweit vorhanden („Frei“ bleibt); sonst steht
+    /// der Vorbesitzer bis zur nächsten Analyse etwas zu hoch, Summe je Kästchen und freie Cluster stimmen weiter.
     /// </summary>
     public void Reassign(IReadOnlyList<LcnRange> ranges, ClusterKind newKind)
     {
@@ -193,10 +188,7 @@ public sealed class ClusterMap
         Add(after.Lcn, after.Length, ClusterKind.Free, sign);
     }
 
-    /// <summary>
-    /// Farbe einer Zelle: die vorherrschende belegte Kategorie (Fragmentiertes zählt doppelt, damit es auffällt);
-    /// fast leere Zellen sind frei. <paramref name="fill"/> = belegter Anteil (0…1).
-    /// </summary>
+    /// <summary>Vorherrschende belegte Kategorie (Fragmentiertes zählt doppelt, damit es auffällt); fast leere Zellen sind frei.</summary>
     public ClusterKind Dominant(int cell, out double fill)
     {
         int b = cell * ClusterKinds.Count;

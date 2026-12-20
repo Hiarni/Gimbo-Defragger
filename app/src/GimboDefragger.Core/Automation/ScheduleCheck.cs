@@ -4,14 +4,10 @@ using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
 
-/// <summary>
-/// Prüft unabhängig von der Windows-Aufgabe, ob ein Zeitplan-Lauf wirklich fällig ist, und ob die eingetragene Aufgabe zu den
-/// Einstellungen passt. Schützt davor, dass eine veraltete Aufgabe (z. B. noch täglich und zur ersten Uhrzeit) jeden Tag pflegt,
-/// obwohl „monatlich“ eingestellt ist.
-/// </summary>
+/// <summary>Prüft unabhängig von der Windows-Aufgabe, ob ein Lauf fällig ist: eine veraltete Aufgabe soll nicht täglich pflegen, wenn „monatlich“ eingestellt ist.</summary>
 public static class ScheduleCheck
 {
-    /// <summary>Windows startet eine Aufgabe auch etwas früher oder später; so viel Spielraum gilt noch als Termin.</summary>
+    /// <summary>Windows startet Aufgaben etwas früher oder später; so viel Spielraum gilt noch als Termin.</summary>
     public static readonly TimeSpan Slack = TimeSpan.FromMinutes(10);
 
     public static TimeOnly TimeOf(AppSettings s) =>
@@ -19,7 +15,7 @@ public static class ScheduleCheck
             ? t
             : TimeOnly.TryParse(s.ScheduleTime, CultureInfo.InvariantCulture, out t) ? t : new TimeOnly(3, 0);
 
-    /// <summary>Letzter planmäßiger Termin bis einschließlich <paramref name="now"/>.</summary>
+    /// <summary>Bis einschließlich <paramref name="now"/>.</summary>
     public static DateTime LastOccurrence(AppSettings s, DateTime now)
     {
         var time = TimeOf(s).ToTimeSpan();
@@ -50,14 +46,13 @@ public static class ScheduleCheck
     }
 
     /// <summary>
-    /// Darf die Pflege im Leerlauf heute laufen? Gezählt ab dem letzten automatischen Lauf (auch nach Zeitplan):
-    /// täglich = anderer Kalendertag, wöchentlich = 7 Tage später, monatlich = einen Kalendermonat später.
-    /// Eine zurückgestellte Uhr (letzter Lauf in der Zukunft) blockiert nicht.
+    /// Ab dem letzten automatischen Lauf (auch Zeitplan): täglich = anderer Kalendertag, wöchentlich = 7 Tage, monatlich = ein Kalendermonat.
+    /// Eine zurückgestellte Uhr blockiert nicht.
     /// </summary>
     public static bool IdleDue(AppSettings s, DateTime now)
     {
         var last = s.LastAutoRun;
-        // nur eine deutlich zurückgestellte Uhr gilt als fällig: nicht die Stunde der Winterzeit-Umstellung oder eine Korrektur aus dem Netz
+        // nur deutlich zurückgestellte Uhr gilt: nicht die Winterzeit-Stunde oder eine Korrektur aus dem Netz
         if (last == default || last > now + TimeSpan.FromHours(2)) return true;
         return s.IdleFrequency switch
         {
@@ -67,7 +62,6 @@ public static class ScheduleCheck
         };
     }
 
-    /// <summary>Nächster planmäßiger Termin nach <paramref name="now"/> (für die Anzeige „Nächster Lauf“).</summary>
     public static DateTime NextOccurrence(AppSettings s, DateTime now)
     {
         var time = TimeOf(s).ToTimeSpan();
@@ -97,20 +91,17 @@ public static class ScheduleCheck
         }
     }
 
-    /// <summary>
-    /// Ist ein Zeitplan-Lauf jetzt fällig? Ja, wenn seit dem letzten planmäßigen Termin noch keiner lief. Ein verpasster Termin
-    /// (PC war aus) wird so nachgeholt, ein zu häufiger Start der Aufgabe aber nicht.
-    /// </summary>
+    /// <summary>Fällig, wenn seit dem letzten Termin keiner lief: Verpasstes wird nachgeholt, zu häufige Starts der Aufgabe nicht.</summary>
     public static bool IsDue(AppSettings s, DateTime now, DateTime lastScheduledRun)
     {
         if (!s.ScheduleEnabled) return false;
-        // letzter Lauf in der Zukunft: die Uhr ging vor und wurde zurückgestellt; sonst bliebe der Zeitplan bis dahin gesperrt
+        // Lauf in der Zukunft: Uhr wurde zurückgestellt; sonst bliebe der Zeitplan bis dahin gesperrt
         if (lastScheduledRun > now + Slack) return true;
         var last = LastOccurrence(s, now + Slack);
         return lastScheduledRun < last - Slack;
     }
 
-    /// <summary>Die eingetragene Aufgabe als XML (null, wenn es sie nicht gibt oder sie nicht lesbar ist, z. B. ohne Adminrechte).</summary>
+    /// <summary>null, wenn es sie nicht gibt oder sie nicht lesbar ist (z. B. ohne Adminrechte).</summary>
     public static string? ReadTask(string name = WindowsTasks.ScheduleName)
     {
         try
@@ -124,11 +115,7 @@ public static class ScheduleCheck
         }
     }
 
-    /// <summary>
-    /// Bringt die Windows-Aufgabe in Einklang mit den Einstellungen: fehlt sie, ist sie veraltet (andere Häufigkeit, Uhrzeit,
-    /// Tage oder Programmpfad) oder ist der Zeitplan aus und sie steht noch da, wird sie neu eingetragen bzw. entfernt.
-    /// Rückgabe: true, wenn etwas geändert wurde; Fehlertext in <paramref name="error"/>.
-    /// </summary>
+    /// <summary>Fehlende oder veraltete Aufgabe neu eintragen, bei ausgeschaltetem Zeitplan entfernen; true, wenn etwas geändert wurde.</summary>
     public static bool Repair(AppSettings s, string exePath, out string? error)
     {
         error = null;
@@ -139,13 +126,13 @@ public static class ScheduleCheck
             return error == null;
         }
         var xml = ReadTask();
-        // gegen die EXE prüfen, mit der SetSchedule eintragen würde (portable: die der installierten Version; keine: neu eintragen lassen, SetSchedule entfernt sie)
+        // gegen die EXE prüfen, die SetSchedule eintragen würde (portable: die installierte; keine: neu eintragen, SetSchedule entfernt sie)
         if (xml != null && WindowsTasks.SafeExe(exePath, xml) is { } exe && Matches(xml, s, exe)) return false;
         error = WindowsTasks.SetSchedule(s, exePath);
         return error == null;
     }
 
-    /// <summary>Programmpfad der Aufgabe (ohne Anführungszeichen), null bei unlesbarem XML.</summary>
+    /// <summary>Ohne Anführungszeichen; null bei unlesbarem XML.</summary>
     public static string? CommandOf(string taskXml)
     {
         try
@@ -160,7 +147,7 @@ public static class ScheduleCheck
         }
     }
 
-    /// <summary>Passt die von Windows gelesene Aufgabe (XML) zu den Einstellungen? Häufigkeit, Uhrzeit, Tage und Programmpfad.</summary>
+    /// <summary>Vergleicht Häufigkeit, Uhrzeit, Tage und Programmpfad.</summary>
     public static bool Matches(string taskXml, AppSettings s, string exePath)
     {
         try

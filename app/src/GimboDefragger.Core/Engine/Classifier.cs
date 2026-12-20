@@ -37,9 +37,9 @@ public static class Classifier
         var boot = bootFiles is { Count: > 0 } ? new HashSet<string>(bootFiles, StringComparer.OrdinalIgnoreCase) : null;
         // Muster laufen gegen jede Datei (Millionen): kompiliert
         var patterns = settings.Exclusions.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => ToRegex(s, compiled: true)).ToList();
-        // auch ohne Laufwerksbuchstaben („*\SteamLibrary“) wie bei den Ausnahmen; ein Muster für ein anderes Laufwerk trifft hier nichts
+        // auch ohne Laufwerksbuchstaben („*\SteamLibrary“); ein Muster für ein anderes Laufwerk trifft hier nichts
         var fast = settings.FastFolders.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => ToRegex(s, compiled: true)).ToList();
-        // Ordnerpfade nur einmal je Ordner bilden, nicht für jede Datei die ganze Elternkette (gilt nur für diesen Aufruf)
+        // Ordnerpfade einmal je Ordner bilden statt je Datei die ganze Elternkette
         var dirs = new Dictionary<ulong, string>();
 
         foreach (var f in model.Files)
@@ -58,10 +58,7 @@ public static class Classifier
         }
     }
 
-    /// <summary>
-    /// Nur das Kennzeichen „groß“ neu setzen, etwa nachdem die Grenze in den Einstellungen geändert wurde (ohne neue Analyse).
-    /// Wird die Grenze heraufgesetzt, verlieren kleinere Dateien das Kennzeichen wieder.
-    /// </summary>
+    /// <summary>Nur „groß“ neu setzen (nach geänderter Grenze, ohne neue Analyse); kleinere Dateien verlieren es wieder.</summary>
     public static void ApplyLarge(VolumeModel model, AppSettings settings)
     {
         long large = Math.Max(1, settings.LargeFileMb) * 1024L * 1024;
@@ -124,10 +121,7 @@ public static class Classifier
         };
     }
 
-    /// <summary>
-    /// Pfad einer Datei; der Ordnerpfad wird je Elternordner einmal gebildet und in <paramref name="dirs"/> gemerkt.
-    /// Liefert dasselbe wie <see cref="VolumeModel.PathOf"/>.
-    /// </summary>
+    /// <summary>Wie <see cref="VolumeModel.PathOf"/>, Ordnerpfad je Elternordner einmal in <paramref name="dirs"/> gemerkt.</summary>
     internal static string PathOf(VolumeModel model, FileItem f, Dictionary<ulong, string> dirs)
     {
         if (f.Path != null) return f.Path;
@@ -152,8 +146,7 @@ public static class Classifier
         // Laufwerkswurzel ("D:" oder "D:\"): alles auf dem Laufwerk
         if (p.Length == 2 && p[1] == ':') return new Regex("^" + Regex.Escape(p) + @"\\.*$", opt);
         string rx = Regex.Escape(p).Replace(@"\*", ".*").Replace(@"\?", ".");
-        // endet es auf einen Ordner („C:\Users\*\AppData\Local\Temp“): alles darunter. Ein Namensmuster („*.bak“) nicht,
-        // sonst fiele jeder Ordner „x.bak“ samt Inhalt mit heraus
+        // Ordner am Ende: alles darunter; nicht bei Namensmuster („*.bak“), sonst fiele jeder Ordner „x.bak“ samt Inhalt heraus
         string last = p[(p.LastIndexOf('\\') + 1)..];
         if (!(last.Contains('*') || last.Contains('?'))) rx += @"(\\.*)?";
         // ohne Laufwerksbuchstaben gilt es auf jedem Laufwerk: "Steam\steamapps" in jedem Ordner, "\Temp" ab der Wurzel

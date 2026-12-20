@@ -3,11 +3,7 @@ using System.Windows.Threading;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Meldet, wenn Laufwerke dazukommen oder verschwinden (USB-Platte eingesteckt, Laufwerk eingebunden). Windows schickt das an
-/// alle Fenster der obersten Ebene; ein unsichtbares eigenes Fenster hört auch zu, wenn Gimbo nur im Infobereich läuft.
-/// Mehrere Meldungen kurz hintereinander (eine Platte mit mehreren Partitionen) ergeben einen Aufruf.
-/// </summary>
+/// <summary>Meldet hinzugekommene oder entfernte Laufwerke; ein unsichtbares eigenes Fenster hört auch im Infobereich-Betrieb zu, mehrere Meldungen kurz hintereinander ergeben einen Aufruf.</summary>
 public sealed class DriveWatcher : IDisposable
 {
     private const int WM_DEVICECHANGE = 0x0219;

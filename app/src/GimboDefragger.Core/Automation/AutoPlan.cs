@@ -8,11 +8,8 @@ namespace GimboDefragger.Core.Automation;
 public static class AutoPlan
 {
     /// <summary>
-    /// SSD: TRIM (falls unterstützt und gewünscht). HDD: Optimieren ab der eingestellten Fragmentierung oder bei stark
-    /// zersplittertem freiem Platz. null = nichts nötig.
-    /// effective: die für diesen Lauf wirksamen Einstellungen (<see cref="AppSettings.ForDrive"/> mit Laufwerksregel und
-    /// schonendem Modus). Schließt der Lauf dort keine Lücken, zählt zersplitterter freier Platz nicht: sonst würde jede
-    /// Automatik erneut einen Lauf starten, der an den Lücken nichts ändert.
+    /// SSD: TRIM, HDD: Optimieren ab eingestellter Fragmentierung oder bei stark zersplittertem freiem Platz; null = nichts nötig.
+    /// effective (<see cref="AppSettings.ForDrive"/>): schließt der Lauf keine Lücken, zählt freier Platz nicht, sonst startet die Automatik endlos Läufe ohne Wirkung.
     /// </summary>
     public static JobKind? Choose(VolumeInfo info, VolumeStats? stats, AppSettings s, AppSettings? effective = null)
     {
@@ -25,10 +22,7 @@ public static class AutoPlan
         return fragmented || scatteredFree ? JobKind.Optimize : null;
     }
 
-    /// <summary>
-    /// Grund für <see cref="JobKind.Optimize"/> einer HDD, wenn es nicht die Fragmentierung war: zersplitterter freier Platz
-    /// (für Verlauf und Ergebnis). null, wenn die Fragmentierung reicht oder nichts zu tun ist.
-    /// </summary>
+    /// <summary>Grund für <see cref="JobKind.Optimize"/> einer HDD, wenn nicht die Fragmentierung, sondern zersplitterter freier Platz es auslöst; sonst null.</summary>
     public static string? Reason(VolumeInfo info, VolumeStats? stats, AppSettings s, AppSettings? effective = null)
     {
         if (!info.Supported || info.Media == MediaKind.Ssd || stats == null) return null;
@@ -37,7 +31,7 @@ public static class AutoPlan
         return Util.L.T($"freier Platz zersplittert ({stats.FreeGaps:N0} Lücken)", $"free space scattered ({stats.FreeGaps:N0} gaps)");
     }
 
-    /// <summary>Gehört das Laufwerk zur Automatik (leere Liste = alle)?</summary>
+    /// <summary>Leere Liste = alle Laufwerke.</summary>
     public static bool Includes(AppSettings s, string letter) =>
         s.AutoDrives.Count == 0 || s.AutoDrives.Any(d => d.TrimEnd('\\').Equals(letter.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
 }

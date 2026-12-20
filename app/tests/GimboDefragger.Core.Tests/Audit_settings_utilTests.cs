@@ -8,11 +8,9 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Prüfung „settings-util“: Laden und Speichern der Einstellungen, Befehlszeile, Zeitanzeige, Update-Austausch.</summary>
+/// <summary>Laden und Speichern der Einstellungen, Befehlszeile, Zeitanzeige, Update-Austausch.</summary>
 public class Audit_settings_utilTests
 {
-    // ---------------- Hilfen ----------------
-
     private static string NewDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "gimbo-audit-" + Guid.NewGuid().ToString("N")[..8]);
@@ -51,8 +49,6 @@ public class Audit_settings_utilTests
             RemoveDir(dir);
         }
     }
-
-    // ---------------- Einstellungen ----------------
 
     [Fact]
     public void Unknown_enum_names_keep_the_other_settings()
@@ -302,8 +298,6 @@ public class Audit_settings_utilTests
         Assert.Equal(30, s.ReportRunDays);
     }
 
-    // ---------------- Befehlszeile ----------------
-
     [Fact]
     public void Cli_files_resolve_relative_paths()
     {
@@ -345,8 +339,6 @@ public class Audit_settings_utilTests
         Assert.NotNull(CommandLine.Parse(["--files", "\"\""]).Error); // nichts übrig: mindestens eine Datei nötig
     }
 
-    // ---------------- Zeitanzeige ----------------
-
     [Fact]
     public void Time_shows_days_beyond_100_hours()
     {
@@ -373,8 +365,6 @@ public class Audit_settings_utilTests
         Assert.Contains("23", far);      // mit Datum, nicht nur Wochentag
         Assert.EndsWith("09:00", far);
     }
-
-    // ---------------- Update ----------------
 
     [Fact]
     public void Describe_turns_http_errors_into_own_texts()

@@ -88,7 +88,7 @@ public class FreeSpaceTests
             for (long i = s; i < s + len; i++) used[i] = true;
             AssertSame(used, fast);
         }
-        // nicht aufsteigend oder sich berührend: wie bisher einzeln, mit Zusammenfassen
+        // nicht aufsteigend oder sich berührend: einzeln eingefügt und zusammengefasst
         var odd = FreeSpace.FromSorted([new LcnRange(10, 5), new LcnRange(15, 3), new LcnRange(2, 2)]);
         Assert.Equal([new LcnRange(2, 2), new LcnRange(10, 8)], odd.ToList());
     }

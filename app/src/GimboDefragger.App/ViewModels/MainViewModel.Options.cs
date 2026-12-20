@@ -33,7 +33,7 @@ public sealed record HistoryRow(HistoryEntry Entry, double LimitPercent = 3)
 
     public string FragAfter => ShowsFrag ? Fmt.Percent(Entry.FragmentationAfter) : "–";
 
-    /// <summary>Warum die Farbe grün sein kann, obwohl die Zahl über der Grenze liegt (wie auf der Laufwerksseite); null = kein Tooltip.</summary>
+    /// <summary>Warum die Farbe grün sein kann, obwohl die Zahl über der Grenze liegt; null = kein Tooltip.</summary>
     public string? FragHint => ShowsFrag && Entry.ActionableAfter is { } a ? MainViewModel.FixedShare(Entry.FragmentationAfter, a) : null;
 
     /// <summary>Nachher-Wert in der Farbe der Laufwerksseite (<see cref="MainViewModel.FragLevel"/>); ohne Messung neutral.</summary>
@@ -82,12 +82,10 @@ public sealed record HistoryRow(HistoryEntry Entry, double LimitPercent = 3)
         get
         {
             var parts = new List<string>();
-            // TRIM und Prüfen ändern die Fragmentierung nicht (ältere Einträge haben dort 0 % → 0 % stehen)
-            // ohne Messung vorher oder nachher (Windows-Optimierung) kein „x % → x %“
+            // nicht bei TRIM/Prüfen (ältere Einträge haben dort 0 % → 0 %) und ohne Messung vorher oder nachher (sonst „x % → x %“)
             if (ShowsFrag) parts.Add($"{Fmt.Percent(Entry.FragmentationBefore)} → {Fmt.Percent(Entry.FragmentationAfter)}");
             if (Entry.FilesMoved > 0)
             {
-                // Einzahl/Mehrzahl: „1 Datei“, „3 Dateien“
                 string files = Fmt.Number(Entry.FilesMoved) + " " + (Entry.FilesMoved == 1 ? L.T("Datei", "file") : L.T("Dateien", "files"));
                 parts.Add($"{files}, {Fmt.Bytes(Entry.BytesMoved)}");
             }
@@ -97,10 +95,6 @@ public sealed record HistoryRow(HistoryEntry Entry, double LimitPercent = 3)
         }
     }
 
-    /// <summary>
-    /// Zählt der Eintrag für Auswertungen der Fragmentierung (vorher → nachher)? Nicht bei TRIM und Prüfen, nicht bei
-    /// abgebrochenen, fehlgeschlagenen und Probeläufen und nicht ohne Messung vorher oder nachher.
-    /// </summary>
     public static bool HasFragDelta(HistoryEntry e) =>
         e.Job is not (JobKind.Retrim or JobKind.Check) && !e.Cancelled && !e.Failed && !e.DryRun && e.FragMeasured;
 
@@ -214,12 +208,12 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _updateNotesTitle = "";
     [ObservableProperty] private string _updateNotes = "";
 
-    /// <summary>Neuerungen des gefundenen Updates aus seinen Release-Notizen (wie Gimbo Wall).</summary>
+    /// <summary>Neuerungen des gefundenen Updates aus seinen Release-Notizen.</summary>
     public void SetUpdateNotes(AppRelease release)
     {
         UpdateNotesTitle = L.T($"Neuerungen in {release.VersionText}", $"What's new in {release.VersionText}");
         var points = ReleaseNotes.Peek(release.Notes, L.German);
-        // auch ohne Hauptpunkte: eine Version nur mit Fehlerbehebungen (wie 2.1.5) nennt deren Zahl
+        // auch ohne Hauptpunkte: eine Version nur mit Fehlerbehebungen nennt deren Zahl
         int fixes = ReleaseNotes.FixCount(release.Notes, L.German);
         var lines = points.Select(p => "✓  " + p).ToList();
         if (fixes > 0) lines.Add(fixes == 1 ? L.T("+ 1 Fehlerbehebung", "+ 1 fix") : L.T($"+ {fixes} Fehlerbehebungen", $"+ {fixes} fixes"));
@@ -250,8 +244,6 @@ public sealed partial class MainViewModel
     public static string AppVersion =>
         (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?").Split('+')[0];
 
-    // ---------------- Darstellung ----------------
-
     public int ThemeIndex
     {
         get => (int)Settings.Theme;
@@ -279,8 +271,6 @@ public sealed partial class MainViewModel
 
     [RelayCommand]
     private void Restart() => RestartApp?.Invoke();
-
-    // ---------------- Start und Infobereich ----------------
 
     public bool StartWithWindows
     {
@@ -319,21 +309,14 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>
-    /// Danach-Aktion nur für den laufenden Durchgang (Leiste „Danach:“, Infobereich); zeigt ohne eigene Wahl die gespeicherte.
-    /// Wird mit dem Ende des Durchgangs vergessen, ändert die Einstellung nicht.
-    /// </summary>
+    /// <summary>Danach-Aktion nur für den laufenden Durchgang (ohne eigene Wahl die gespeicherte); wird am Ende vergessen, ändert die Einstellung nicht.</summary>
     public int AfterThisRunIndex
     {
         get => (int)(AfterThisRun ?? AfterDefault);
         set => AfterThisRun = (AfterRunAction)Math.Clamp(value, 0, 4);
     }
 
-    /// <summary>
-    /// Pfadliste aus einem Textfeld (eine Angabe je Zeile) einheitlich machen: ohne Anführungszeichen, „\“ statt „/“, ohne
-    /// abschließenden „\“ (außer bei der Laufwerkswurzel „D:\“), ohne Doppelte. So zeigt die
-    /// Oberfläche dieselbe Form, die auch wirkt.
-    /// </summary>
+    /// <summary>Pfadliste (eine je Zeile) vereinheitlichen, damit die Oberfläche die wirksame Form zeigt; „D:\“ behält den „\“.</summary>
     public static List<string> NormalizePaths(string text)
     {
         var list = new List<string>();
@@ -367,11 +350,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>
-    /// Ausschlüsse oder schnelle Ordner geändert: eingelesene Laufwerke vor ihrem nächsten Lauf im Speicher neu einordnen.
-    /// Kein neues Einlesen (die Kennzeichen hängen nur an den Pfaden), kein Wecken schlafender Platten; ein laufender Lauf
-    /// bleibt beim alten Stand, die neuen Ausschlüsse gelten ab dem nächsten.
-    /// </summary>
+    /// <summary>Vor dem nächsten Lauf im Speicher neu einordnen: kein neues Einlesen, kein Wecken schlafender Platten; ein laufender Lauf bleibt beim alten Stand.</summary>
     private void Reclassify()
     {
         foreach (var d in Drives) d.NeedsReclassify = true;
@@ -412,10 +391,7 @@ public sealed partial class MainViewModel
 
     private int _settingsTab;
 
-    /// <summary>
-    /// Offener Reiter der Einstellungen. Bleibt nur, solange Gimbo läuft (Seitenwechsel), wird nicht gespeichert:
-    /// nach jedem Start beginnen die Einstellungen bei „Allgemein“ (wie im Gimbo Converter).
-    /// </summary>
+    /// <summary>Offener Reiter der Einstellungen; nicht gespeichert, nach jedem Start „Allgemein“.</summary>
     public int SettingsTab
     {
         get => _settingsTab;
@@ -444,10 +420,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ExclusionsText));
     }
 
-    /// <summary>
-    /// Ab welcher Größe eine Datei als groß gilt. Ändert die Kennzeichen der schon eingelesenen Laufwerke gleich mit (Karte,
-    /// Legende und nächste Optimierung), ohne neu einzulesen. Nicht während eines Laufs, der arbeitet mit diesen Kennzeichen.
-    /// </summary>
+    /// <summary>Setzt die Kennzeichen eingelesener Laufwerke gleich mit, ohne neu einzulesen; nicht während eines Laufs, der arbeitet mit ihnen.</summary>
     public int LargeFileMb
     {
         get => Settings.LargeFileMb;
@@ -512,8 +485,6 @@ public sealed partial class MainViewModel
     /// <summary>Pfad der EXE (von der App gesetzt).</summary>
     public string ExePath { get; set; } = "";
 
-    // ---------------- Leistung ----------------
-
     public int ProcessPriorityIndex
     {
         get => Math.Clamp(Settings.ProcessPriority, 0, 3);
@@ -544,8 +515,6 @@ public sealed partial class MainViewModel
         }
     }
 
-    // ---------------- Andere Defragmentierer ----------------
-
     public ObservableCollection<ForeignToggle> Others { get; } = new();
 
     [ObservableProperty] private bool _othersLoading;
@@ -565,8 +534,7 @@ public sealed partial class MainViewModel
         }
         else
         {
-            // schtasks im Hintergrund, damit die Seite beim Öffnen nicht hängt
-            // den Stand der Windows-Laufwerksoptimierung liest LoadSystemStateAsync (nicht ein zweites Mal hier)
+            // im Hintergrund, damit die Seite nicht hängt; den Stand der Windows-Optimierung liest LoadSystemStateAsync
             found = await Task.Run(SystemTools.FindOthers);
         }
         // die Windows-Laufwerksoptimierung hat ihren Schalter unter Zeitplan (Text hängt an Gimbos Automatik)
@@ -599,8 +567,7 @@ public sealed partial class MainViewModel
         if (Demo) err = null;
         else if (f.Kind == "service")
         {
-            // Starttyp von vor dem Abschalten merken (in den Einstellungen, übersteht also auch einen Neustart), damit der Dienst
-            // beim Wiedereinschalten wieder so startet wie vorher statt nur noch manuell
+            // Starttyp vor dem Abschalten in den Einstellungen merken, damit der Dienst beim Wiedereinschalten so startet wie vorher statt nur manuell
             var saved = Settings.ForeignServiceStart;
             string? before;
             lock (saved) before = saved.GetValueOrDefault(f.Name);
@@ -619,10 +586,7 @@ public sealed partial class MainViewModel
         return err;
     }
 
-    /// <summary>
-    /// Ändern und Speichern im Fenster: Speichern liest die Listen, die das Fenster gleichzeitig ändern kann (eine Änderung im
-    /// Hintergrund während eines Speicherns im Fenster bräche es mit „Liste wurde geändert“ ab).
-    /// </summary>
+    /// <summary>Ändern und Speichern im Fenster-Thread, sonst bräche ein gleichzeitiges Speichern mit „Liste wurde geändert“ ab.</summary>
     private void OnUi(Action change)
     {
         void Do()
@@ -636,10 +600,7 @@ public sealed partial class MainViewModel
 
     private bool _loadingSystem;
 
-    /// <summary>
-    /// Zustand von Windows (geplante Laufwerksoptimierung, MFT-Reserve) im Hintergrund lesen; schtasks und fsutil sollen die
-    /// Oberfläche nicht anhalten. Aktualisiert nur die Anzeige, schaltet nichts um.
-    /// </summary>
+    /// <summary>Geplante Windows-Optimierung und MFT-Reserve im Hintergrund lesen, nur für die Anzeige.</summary>
     private async Task LoadSystemStateAsync()
     {
         if (_loadingSystem) return;
@@ -787,7 +748,6 @@ public sealed partial class MainViewModel
     // zählt Umschaltungen durch den Nutzer, damit ein langsames Nachlesen sie nicht überschreibt
     private int _winDefragChanged;
 
-    /// <summary>Pflegt Gimbo selbst automatisch (Zeitplan oder Leerlauf)?</summary>
     private bool GimboAutomatic => Settings.ScheduleEnabled || Settings.IdleAutomation;
 
     /// <summary>Wort neben dem Schalter der Windows-Laufwerksoptimierung.</summary>
@@ -838,8 +798,6 @@ public sealed partial class MainViewModel
         if (e.PropertyName is nameof(ExclusionsText) or null or "")
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ExclusionsCount)));
     }
-
-    // ---------------- Zeitplan ----------------
 
     public bool ScheduleEnabled
     {
@@ -963,10 +921,7 @@ public sealed partial class MainViewModel
     private static string RegisteredText(string next) =>
         L.T("In der Windows-Aufgabenplanung eingetragen. Nächster Lauf: ", "Registered with Windows Task Scheduler. Next run: ") + next;
 
-    /// <summary>
-    /// Zeitplan speichern und in Windows eintragen. schtasks läuft im Hintergrund (sonst hängt die Oberfläche bei jedem Klick
-    /// auf einen Wochentag); schnelle Klicks hintereinander tragen nur den letzten Stand ein.
-    /// </summary>
+    /// <summary>schtasks im Hintergrund (sonst hängt die Oberfläche bei jedem Klick); schnelle Klicks tragen nur den letzten Stand ein.</summary>
     private async void SaveSchedule()
     {
         Settings.Save();
@@ -1024,11 +979,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(NextRunText));
     }
 
-    /// <summary>
-    /// Die Windows-Aufgabe mit den Einstellungen abgleichen und bei Abweichung neu eintragen (z. B. noch täglich und zur ersten
-    /// Uhrzeit, obwohl „monatlich“ eingestellt ist, oder ein alter Programmpfad). Läuft im Hintergrund, beim Start und nach
-    /// einem nicht fälligen Start der Aufgabe.
-    /// </summary>
+    /// <summary>Windows-Aufgabe mit den Einstellungen abgleichen und bei Abweichung (Häufigkeit, Uhrzeit, alter Programmpfad) neu eintragen.</summary>
     public async Task VerifyScheduleAsync()
     {
         // unlesbare Einstellungen: der Abgleich mit Standardwerten (Zeitplan aus) würde die Aufgabe des Nutzers löschen
@@ -1046,7 +997,7 @@ public sealed partial class MainViewModel
             {
                 TurnScheduleOff();
                 ScheduleStatus = L.T("Zeitplan ausgeschaltet: ", "Schedule turned off: ") + err;
-                // wie beim Autostart melden: sonst hört die Pflege still auf
+                // melden, sonst hört die Pflege still auf
                 Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Zeitplan ausgeschaltet", "Schedule turned off"), err));
             }
             else if (err != null)
@@ -1091,8 +1042,7 @@ public sealed partial class MainViewModel
         bool exists;
         try { exists = await Task.Run(() => WindowsTasks.Exists(WindowsTasks.ScheduleName)); }
         catch (Exception ex) { Debug.WriteLine(ex); return; }
-        // gelöscht (von Hand, Aufräum-Programm), während Gimbo läuft: neu eintragen oder Bescheid geben, statt still weiter
-        // einen nächsten Lauf anzuzeigen
+        // gelöscht, während Gimbo läuft: neu eintragen oder Bescheid geben, statt still einen nächsten Lauf anzuzeigen
         if (!exists)
         {
             await VerifyScheduleAsync();
@@ -1146,8 +1096,7 @@ public sealed partial class MainViewModel
             else Undo();
             return;
         }
-        // alle angehakt heißt gespeichert „alle“ (leere Liste, auch künftige Laufwerke); ein angehakter Wechseldatenträger
-        // braucht aber die ausdrückliche Liste, sonst würde er still wieder übergangen
+        // alle angehakt = „alle“ (leere Liste); ein angehakter Wechseldatenträger braucht die ausdrückliche Liste, sonst fiele er still heraus
         bool removableOn = AutoDriveChoices.Any(c => c.IsOn && Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
         // gerade nicht angeschlossene, ausdrücklich gewählte Laufwerke (z. B. USB-Platte) behalten, sonst fielen sie still heraus
         var missing = Settings.AutoDrives.Where(l => !AutoDriveChoices.Any(c => c.Letter.TrimEnd('\\').Equals(l.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))).ToList();
@@ -1160,8 +1109,6 @@ public sealed partial class MainViewModel
     // RunAutomaticAsync meldet den neuen Zeitpunkt selbst (LastAutoRunText)
     [RelayCommand]
     private Task RunAutomaticNowAsync() => RunAutomaticAsync("manual");
-
-    // ---------------- Verlauf ----------------
 
     /// <summary>Gezeigter Zeitraum im Verlauf: alle, 7, 30, 90 oder 365 Tage.</summary>
     [ObservableProperty] private int _historyRangeIndex;
@@ -1248,8 +1195,6 @@ public sealed partial class MainViewModel
         LoadHistory();
     }
 
-    // ---------------- Sichern und Wiederherstellen ----------------
-
     [RelayCommand]
     private void ExportSettings()
     {
@@ -1310,8 +1255,6 @@ public sealed partial class MainViewModel
         }
         RestartApp?.Invoke();
     }
-
-    // ---------------- Update ----------------
 
     [RelayCommand]
     private async Task CheckUpdateNowAsync()

@@ -14,8 +14,8 @@
 
 ## 3.0.4
 
-- **Berichtsfenster abgeschottet:** Seine Browserdaten liegen jetzt in einem Ordner nur für Administratoren, und es lädt nur noch den Bericht selbst, nichts aus dem Internet
-- **Bericht und Danach-Aktion passen zusammen:** Soll der PC nach dem Lauf schlafen oder ausgehen, bleiben die Berichte zu; kommt es nicht dazu, etwa weil jemand am PC arbeitet, gehen sie doch auf. Ein Update mitten im Lauf vergisst die gewählte Danach-Aktion nicht mehr
+- **Berichtsfenster abgeschottet:** Browserdaten nur für Administratoren, lädt nichts aus dem Internet
+- **Bericht passend zur Danach-Aktion:** Schlafen oder Ausschalten lässt Berichte zu, ein Update behält die Aktion
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-14.svg" alt="14 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -43,27 +43,26 @@
 
 ## 3.0.3
 
-- **Bericht nach dem Lauf:** Sind „Nach jedem Lauf speichern“ und „Nach dem Erstellen öffnen“ an, öffnet Gimbo nach einem selbst gestarteten Lauf gleich den Bericht jedes fertigen Laufwerks; nach Zeitplan, Leerlauf, Fortsetzen und `--exit` bleibt er zu, damit nachts nichts aufspringt
-- **Updates selbst installieren** nennt jetzt die Gimbo-Signatur, die vor jedem Update geprüft wird
+- **Bericht nach dem Lauf:** Öffnet nach selbst gestarteten Läufen, nicht nach Zeitplan, Leerlauf oder `--exit`
 
 ## 3.0.2
 
-- **Neuerungen beim Update:** Findet Gimbo eine neue Version, zeigt *Einstellungen → Über* gleich ihre wichtigsten Neuerungen und wie viele Fehler sie behebt
-- **Changelog in der App:** *Einstellungen → Über → Changelog* listet alle Versionen zum Aufklappen, mit allen Neuerungen und Fehlerbehebungen, auch ohne Internet
-- **Icon ohne G:** App-Icon, Berichte und README zeigen das Gimbo-Symbol jetzt ohne das kleine G, ruhiger und auf einen Blick zu erkennen
+- **Neuerungen beim Update:** *Einstellungen → Über* zeigt die Hauptneuerungen und wie viele Fehler behoben sind
+- **Changelog in der App:** Alle Versionen zum Aufklappen unter *Einstellungen → Über*, auch ohne Internet
+- **Icon ohne G:** Das Gimbo-Symbol ist ruhiger und auf einen Blick zu erkennen
 
 ## 3.0.1
 
-- **Signierte Updates:** Jedes Release ist mit dem Gimbo-Schlüssel signiert, der nur auf dem PC des Entwicklers liegt. Gimbo installiert ein Update nur, wenn die Signatur zu Paket und Prüfsumme passt; ein übernommenes GitHub-Konto allein kann so kein falsches Update verteilen. Das Update auf 3.0.1 selbst läuft noch ohne diese Prüfung
+- **Signierte Updates:** Gimbo installiert nur Updates, deren Signatur zum Gimbo-Schlüssel des Entwicklers passt
 
 ## 3.0.0
 
-- **Gründlich überprüft:** Der ganze Code wurde in vielen Runden Zeile für Zeile geprüft, über 100 Fehler sind behoben, die Tests sind von 215 auf 250 gewachsen
-- **Sicherer mit Administratorrechten:** Aufträge laufen über eine Verbindung, die nur Programme mit Adminrechten erreichen; Gimbo schreibt und löscht in seinen Ordnern nie über Verknüpfungen, und Zeitplan, Autostart und Fortsetzen starten nur noch eine Gimbo-Datei unter „Programme“
-- **Portable Version ohne Zeitplan:** Zeitplan, Start mit Windows und Fortsetzen nach einem Neustart gibt es nur noch mit dem Setup, weil andere Programme die portable EXE austauschen könnten. Wer die portable Version so genutzt hat, sieht nach dem Update einen Hinweis und installiert am besten das Setup
-- **Große, alte Dateien bleiben hinten:** Lücken schließen, Defragmentieren und Boot-Optimierung holen sie nicht mehr nach vorn, damit das nächste Optimieren sie nicht wieder zurückschieben muss
-- **Ein Maß für die Fragmentierung:** Automatik, Empfehlung, Verlauf, Prognose und Berichte messen nur noch, was sich beheben lässt; ausgeschlossene, gesperrte und komprimierte Dateien lösen keine Pflege mehr aus
-- **Befehlszeile mit `--exit` für eigene Aufgaben:** keine Rückfragen mehr, im Zweifel bleibt das Laufwerk unangetastet und Gimbo meldet es per Benachrichtigung
+- **Gründlich überprüft:** Über 100 Fehler behoben, 250 Tests
+- **Sicherer mit Adminrechten:** Geschützte Aufträge, Zeitplan und Autostart starten nur Gimbo unter „Programme“
+- **Portable Version ohne Zeitplan:** Zeitplan, Autostart und Fortsetzen gibt es nur noch mit dem Setup
+- **Große, alte Dateien bleiben hinten:** Lücken schließen und Defragmentieren holen sie nicht mehr nach vorn
+- **Ein Maß für die Fragmentierung:** Gezählt wird nur, was sich beheben lässt
+- **Befehlszeile mit `--exit`:** Keine Rückfragen, im Zweifel bleibt das Laufwerk unangetastet
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -107,8 +106,8 @@
 
 ## 2.3.4
 
-- **Update und Zeitplan ohne Dateien im Temp-Ordner:** Das Update über winget und das Eintragen von Zeitplan, Autostart und Fortsetzen laufen nicht mehr über Dateien, die andere Programme ohne Adminrechte ändern könnten
-- **Aufträge nur von Gimbo selbst:** Weitergereichte Aufträge (Befehlszeile, Explorer) nimmt Gimbo nur noch an, wenn ein Programm mit Adminrechten sie angelegt hat
+- **Update und Zeitplan ohne Temp-Dateien:** Nichts läuft mehr über Dateien, die andere Programme ändern könnten
+- **Aufträge nur von Gimbo selbst:** Sie zählen nur, wenn ein Programm mit Adminrechten sie angelegt hat
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-13.svg" alt="13 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -135,8 +134,8 @@
 
 ## 2.3.3
 
-- **Wiederherstellen sicherer:** Eine Sicherung wird so geprüft, wie Gimbo sie beim Start liest; ein beschädigter Verlauf darin verhindert das Wiederherstellen nicht mehr, und eine liegen gebliebene Wiederherstellung überschreibt nie später neuere Einstellungen oder Verlauf
-- **Berichtsfenster ohne Skripte:** Fremde HTML-Dateien im Berichtsordner können im Programm nichts ausführen und keine Websites öffnen
+- **Wiederherstellen sicherer:** Beschädigter Verlauf stört nicht, neuere Einstellungen werden nie überschrieben
+- **Berichtsfenster ohne Skripte:** Fremde HTML-Dateien können nichts ausführen und keine Websites öffnen
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-10.svg" alt="10 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -160,41 +159,38 @@
 
 ## 2.3.2
 
-- **Helles Design mit mehr Kontrast:** Schrift deutlich dunkler, Karten deckend weiß mit klarem Rand, sichtbare Trennlinien, gewähltes Laufwerk und Kennzahlen grau hinterlegt
-- Freier Platz auf der Laufwerkskarte hebt sich im hellen Design besser vom Kartengrund ab
-- Schärfere kleine Schrift in allen Fenstern
+- **Helles Design mit mehr Kontrast:** Dunklere Schrift, klare Ränder, freier Platz auf der Karte besser sichtbar
+- **Schärfere Schrift:** Kleine Schrift ist in allen Fenstern schärfer
 
 ## 2.3.1
 
-- Das Update auf 2.3.0 schlug fehl („nicht die erwartete Version“), weil sich das Programm noch als 2.2.3 meldete; 2.3.1 enthält alle Neuerungen von 2.3.0
+- **Update repariert:** Das Update auf 2.3.0 schlug fehl; 2.3.1 enthält alle Neuerungen von 2.3.0
 
 ## 2.3.0
 
-- **Einstellungen sichern und wiederherstellen** unter *Einstellungen → Erweitert → Daten*: Einstellungen, Zeitplan, Laufwerksregeln und Verlauf in einer Datei, etwa für einen neuen PC; beim Wiederherstellen startet Gimbo neu und übernimmt alles
-- **Berichte im eigenen Fenster** in Gimbo: Suche mit Trefferzähler, Zoom, Drucken und PDF; auf der Berichte-Seite abschaltbar, dann öffnen sie wie bisher im Browser
-- Berichte liegen jetzt bei den übrigen Daten unter `%APPDATA%\GimboDefragger\reports`; vorhandene Berichte aus „Dokumente“ ziehen beim ersten Öffnen der Berichte-Seite von selbst um
+- **Einstellungen sichern und wiederherstellen:** Einstellungen, Zeitplan, Regeln und Verlauf in einer Datei
+- **Berichte im eigenen Fenster:** Mit Suche, Zoom, Drucken und PDF; abschaltbar für den Browser
+- **Berichte bei den übrigen Daten:** Jetzt unter `%APPDATA%\GimboDefragger\reports`, alte ziehen selbst um
 
 ## 2.2.3
 
-- Nach einem Update zeigen Startmenü und angeheftete Taskleisten-Symbole das neue Icon sofort, statt das alte von Windows zwischengespeicherte
+- **Neues Icon sofort sichtbar:** Startmenü und Taskleiste zeigen nach einem Update gleich das neue Icon
 
 ## 2.2.2
 
-- Neues App-Icon in Gold mit großer Cluster-Karte: neben den anderen Gimbo-Apps jetzt auf einen Blick zu unterscheiden (jede App hat ihre eigene Farbe und ihr eigenes Motiv)
-- In Taskleiste und Infobereich eine eigene, pixelgenau gezeichnete kleine Fassung ohne „G“, damit das Symbol auch bei 16 Pixeln klar erkennbar bleibt
-- README-Banner in den neuen Farben
+- **Neues App-Icon:** Gold mit großer Cluster-Karte, auf einen Blick von den anderen Gimbo-Apps zu unterscheiden
+- **Kleines Symbol ohne „G“:** Pixelgenau für Taskleiste und Infobereich, klar auch bei 16 Pixeln
 
 ## 2.2.1
 
-- Setup repariert: „Gimbo Defragger starten“ am Ende der Installation schlug fehl, weil das Programm ohne Administratorrechte gestartet wurde; jetzt startet es gleich
+- **Setup repariert:** „Gimbo Defragger starten“ am Ende der Installation funktioniert jetzt
 
 ## 2.2.0
 
-- Neu als Hauptdownload: ein **Setup**, das Gimbo Defragger unter „Programme“ installiert, mit Startmenü-Eintrag, wahlweise Desktop-Symbol und Eintrag unter „Apps“ zum Entfernen
-- Die **portable Fassung** bleibt: dieselbe ZIP wie bisher, entpacken und starten, ohne Installation
-- **winget** installiert künftig das Setup (`winget install Hiarni.GimboDefragger`); `gimbo-defragger` funktioniert nach der Installation weiter über Win+R
-- Beim **Deinstallieren** räumt Gimbo auf: ein laufendes Gimbo hält seine Läufe sicher an, Zeitplan, Autostart und Explorer-Menü verschwinden, und die Laufwerksoptimierung von Windows wird wieder eingeschaltet; Einstellungen und Verlauf bleiben für später
-- Ein Update aus dem Programm heraus trägt die neue Version auch unter „Apps“ ein, damit Windows und winget den richtigen Stand sehen
+- **Setup als Hauptdownload:** Installiert unter „Programme“, mit Startmenü und Eintrag unter „Apps“
+- **Portable Fassung bleibt:** Dieselbe ZIP wie bisher, entpacken und starten
+- **winget installiert das Setup:** `winget install Hiarni.GimboDefragger`
+- **Sauberes Deinstallieren:** Zeitplan, Autostart und Explorer-Menü verschwinden, Windows-Optimierung wieder an
 
 ## 2.1.5
 
@@ -256,7 +252,7 @@
 
 ## 2.1.3
 
-- Der Dialog „Regeln für dieses Laufwerk“ im selben ruhigen Stil wie die Einstellungen: ein Kasten mit Trennlinien und grauen Symbolen
+- **Laufwerksregeln im neuen Stil:** Der Dialog „Regeln für dieses Laufwerk“ sieht aus wie die Einstellungen
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
@@ -271,15 +267,13 @@
 
 ## 2.1.1
 
-- Neuer Knopf „Ursprüngliche Größe“ unter *Einstellungen → Allgemein → Start und Fenster*: setzt das Fenster wieder auf 1320 × 860 und mittig auf den Bildschirm, auf dem es gerade liegt, auch aus dem maximierten Zustand
+- **Knopf „Ursprüngliche Größe“:** Setzt das Fenster auf 1320 × 860 und mittig auf den Bildschirm
 
 ## 2.1.0
 
-- Einstellungen aufgeräumt: fünf Reiter (Allgemein, Optimieren, Sicherheit, Erweitert, Über), Gimbo merkt sich den zuletzt geöffneten
-- Optionen stehen in ruhigen Gruppenkästen mit je einem kurzen Satz; die ausführliche Erklärung erscheint, wenn die Maus über der Zeile steht (kleines ⓘ)
-- Abhängige Optionen sind eingerückt und ausgegraut, solange ihr Schalter aus ist; „Schnelle Ordner“ und „Nie verschieben“ sind zugeklappt und zeigen die Anzahl
-- Zeitplan und Automatik im selben Stil
-- Alle Seiten wachsen nur bis zu einer Höchstbreite mit und stehen auf großen und Breitbild-Monitoren mittig, wie im Gimbo Backup
+- **Einstellungen in fünf Reitern:** Gimbo merkt sich den zuletzt geöffneten
+- **Ruhigere Optionen:** Gruppenkästen mit kurzem Satz, Details beim Zeigen, abhängige Optionen ausgegraut
+- **Höchstbreite für alle Seiten:** Auf Breitbild-Monitoren stehen sie mittig
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -295,9 +289,9 @@
 
 ## 2.0.2
 
-- Pflege im Leerlauf wahlweise höchstens einmal am Tag, pro Woche oder im Monat, gezählt ab dem letzten automatischen Lauf
-- Der Verlauf zeigt, ob ein automatischer Lauf vom Zeitplan oder vom Leerlauf kam, ebenso „Letzter automatischer Lauf“ unter Zeitplan
-- Optimiert die Automatik eine HDD unter der eingestellten Fragmentierung, weil der freie Platz stark zersplittert ist, nennen Verlauf und Ergebnis diesen Grund
+- **Leerlauf-Pflege seltener:** Wahlweise höchstens einmal am Tag, pro Woche oder im Monat
+- **Herkunft im Verlauf:** Zeigt, ob ein automatischer Lauf vom Zeitplan oder vom Leerlauf kam
+- **Grund bei zersplittertem freiem Platz:** Verlauf und Ergebnis nennen, warum eine HDD trotzdem optimiert wurde
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -315,9 +309,9 @@
 
 ## 2.0.1
 
-- Der Schalter für die Windows-Laufwerksoptimierung steht nur noch unter Zeitplan, zeigt „läuft“ oder „abgeschaltet“ und erklärt passend zu Gimbos Automatik, wer gerade pflegt
-- Neue Warnung, wenn nach dem Abschalten von Windows kein Laufwerk mehr automatisch gepflegt wird oder SSDs kein regelmäßiges TRIM mehr bekommen
-- Alle Beschreibungen unter Einstellungen und Zeitplan neu geschrieben: zuerst, was die Option tut, in klaren Worten statt Fachbegriffen
+- **Windows-Optimierung unter Zeitplan:** Der Schalter zeigt, ob sie läuft und wer gerade pflegt
+- **Neue Warnung:** Wenn kein Laufwerk mehr automatisch gepflegt wird oder SSDs kein TRIM bekommen
+- **Klarere Beschreibungen:** Einstellungen und Zeitplan in klaren Worten statt Fachbegriffen
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-6.svg" alt="6 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -337,13 +331,10 @@
 
 ## 2.0.0
 
-- Neue, klarere Kartenfarben: „Optimiert“ hebt sich deutlich von „Große Dateien“ ab, dazu unter Einstellungen wahlweise eine farbenblind-freundliche Palette
-- Legende nach Dateien, System und freiem Platz gruppiert: Zeigen auf einen Eintrag hebt diese Art in der Karte hervor, ein Klick hält die Hervorhebung fest
-- Kopfzeile mit Überblick: Laufwerke mit Gesundheitswarnung auf einen Klick und der nächste geplante Lauf, der direkt zum Zeitplan führt
-- Ergebnis als übersichtliche Leiste mit Fragmentierung vorher → nachher, Dateien, Dauer und Übersprungenen, mit Knopf zum Schließen
-- Laufwerksliste aufgeräumt: Gesundheitspunkt am Laufwerkssymbol, Belegung als Text, „Alle analysieren“ ohne Auswahl und „Ausgewählte (n) pflegen“ nur bei Auswahl
-- Rechte Spalte aufgeräumt: Gesundheit direkt unter der Empfehlung, Wiederherstellungspunkte als kurze Zeile mit Details beim Zeigen, besser lesbare Kacheln und „Weitere Aktionen“
-- Verlauf mit Spalten für Fragmentierung vorher → nachher, Verschoben, Dauer und Hinweis sowie Filtern nach Art (Alle, Automatisch, Probleme) und Laufwerk
+- **Neue Kartenfarben:** Klarer unterscheidbar, wahlweise farbenblind-freundlich; die Legende hebt Arten hervor
+- **Kopfzeile mit Überblick:** Gesundheitswarnungen und nächster geplanter Lauf auf einen Klick
+- **Ergebnis als Leiste:** Fragmentierung vorher → nachher, Dateien, Dauer und Übersprungene
+- **Aufgeräumte Listen:** Laufwerksliste, rechte Spalte und Verlauf mit Spalten und Filtern
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-9.svg" alt="9 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -366,12 +357,10 @@
 
 ## 1.2.0
 
-- Zeitplan geschützt: Gimbo pflegt nach Zeitplan nur noch, wenn laut Einstellungen wirklich ein Termin fällig ist, und trägt eine veraltete Windows-Aufgabe (andere Häufigkeit, Uhrzeit oder Programmpfad) von selbst neu ein
-- Neue Option unter Zeitplan: Die Automatik pflegt auf Wunsch auch Laufwerke mit auffälligen Gesundheitswerten, statt sie jedes Mal zu überspringen; kritische Laufwerke bleiben immer ausgenommen
-- Verlauf mit wählbarem Zeitraum (7, 30, 90, 365 Tage oder alle Läufe) und auf Wunsch automatisch gelöscht nach einer einstellbaren Zahl von Tagen
-- Sparsamer im Hintergrund: Im Infobereich tickt Gimbo nur noch selten, die Karte zeichnet nur bei Änderungen neu, und der Arbeitsspeicher geht an Windows zurück
-- Tiefe Prüfung aller Teile mit vielen Fehlerbehebungen, unter anderem beim Fortsetzen unterbrochener Läufe, bei der Danach-Aktion und beim Optimieren von SSDs
-- Unter „Über und Rechtliches“ führt eine neue Karte direkt zum Projekt auf GitHub
+- **Zeitplan geschützt:** Pflegt nur bei fälligem Termin und trägt eine veraltete Windows-Aufgabe neu ein
+- **Automatik bei Gesundheitswarnungen:** Wahlweise auch auffällige Laufwerke pflegen, kritische nie
+- **Verlauf mit Zeitraum:** 7 bis 365 Tage oder alle Läufe, auf Wunsch automatisch gelöscht
+- **Sparsamer im Hintergrund:** Weniger Rechenarbeit im Infobereich, Arbeitsspeicher geht an Windows zurück
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-141.svg" alt="141 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -526,9 +515,8 @@
 
 ## 1.1.4
 
-- Wiederherstellungspunkte schonen ist strenger: Optimieren fügt dort nur noch zersplitterte Dateien zusammen und sortiert nichts um, auch keine Startdateien oder schnellen Ordner nach vorn
-- Vor dem Lauf zeigt der Hinweis beim Laufwerk, um wie viel die Wiederherstellungspunkte etwa wachsen werden (jetzt auch bei SSDs); reicht ihr Speicher dafür nicht, fragt Gimbo vor dem Start nach
-- Nach dem Lauf steht im Ergebnis und im Verlauf, wie viel sie tatsächlich gewachsen sind und ob Windows dabei ältere Punkte gelöscht hat
+- **Wiederherstellungspunkte strenger geschont:** Optimieren fügt dort nur noch zersplitterte Dateien zusammen
+- **Wachstum der Punkte:** Schätzung vor dem Lauf, Rückfrage bei zu wenig Speicher, Ergebnis im Verlauf
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -545,7 +533,7 @@
 
 ## 1.1.3
 
-- Ausführliche Laufwerksliste: Modell, freier Platz und Gesundheitswerte brechen sauber um statt abgeschnitten zu werden; zusammengehörige Angaben wie „6 120 h“ bleiben dabei beisammen
+- **Ausführliche Laufwerksliste:** Modell, freier Platz und Gesundheitswerte brechen sauber um
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
@@ -560,9 +548,9 @@
 
 ## 1.1.2
 
-- Pause hält jetzt auch „Laufwerk prüfen“ an; der Knopf zeigt „Fortsetzen“ und die Laufzeit steht in der Pause still. TRIM und die Windows-Optimierung lassen sich nur stoppen, der Knopf sagt das dann
-- Eingesteckte oder entfernte Laufwerke erscheinen sofort, auch während eines Laufs; neue lassen sich gleich starten oder einreihen
-- Die Info zu einem Kästchen der Karte wandert mit der Maus mit, mit etwas Abstand, damit das Kästchen sichtbar bleibt
+- **Pause auch beim Prüfen:** „Laufwerk prüfen“ lässt sich anhalten, die Laufzeit steht dann still
+- **Laufwerke sofort erkannt:** Eingesteckte oder entfernte Laufwerke erscheinen auch während eines Laufs
+- **Info folgt der Maus:** Die Info zu einem Kästchen der Karte wandert mit etwas Abstand mit
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-5.svg" alt="5 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -581,7 +569,7 @@
 
 ## 1.1.1
 
-- „Laufwerk prüfen“ zeigt jetzt, wie lange es schon läuft und in welchem Schritt es ist; auf großen USB-Festplatten kann die Prüfung länger dauern
+- **Fortschritt beim Prüfen:** „Laufwerk prüfen“ zeigt Laufzeit und aktuellen Schritt
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -597,17 +585,10 @@
 
 ## 1.1.0
 
-- Erste fertige Version: Gimbo Defragger ist keine Beta mehr
-- Unterbrochene Läufe gehen weiter: Endet ein Lauf durch Herunterfahren, Neustart, Update oder Absturz, macht Gimbo beim nächsten Start dort weiter. Ein Update ist jetzt auch während eines laufenden oder pausierten Laufs möglich
-- Wiederherstellungspunkte: Gimbo zeigt sie auf der Karte und optimiert solche Laufwerke schonend (ohne Lücken-Schließen), damit Windows sie nicht löscht
-- Laufwerk prüfen (unter „Mehr …“): prüft das Dateisystem mit `chkdsk /scan`, auf Wunsch einmal vor dem ersten Optimieren
-- Einzelne Dateien und Ordner zusammenfügen: ins Fenster ziehen oder im Explorer per Rechtsklick (Schalter in den Einstellungen)
-- Klick auf ein Kästchen der Karte zeigt die Dateien darin: im Explorer zeigen, zusammenfügen, Ordner nach vorn holen oder nie verschieben
-- Schnelle Ordner (Festplatten): Spiele oder Programme, die schnell laden sollen, kommen an den schnellen Anfang der Platte
-- Fragmentierung im Verlauf: Diagramm je Festplatte mit allen Optimierungen und einer Prognose, wann es sich wieder lohnt
-- SMART-Verlauf: Gimbo merkt sich die Werte täglich und warnt einmal, wenn neue defekte Sektoren oder Hitze dazukommen; bei NVMe-SSDs zählen auch die Minuten über der Warntemperatur
-- Regeln je Laufwerk (unter „Mehr …“): eigene Einstellungen und Ausschlüsse nur für dieses Laufwerk
-- Befehlszeile: z. B. `"Gimbo Defragger.exe" --optimize D: --exit`, Hilfe mit `/?`; läuft Gimbo schon, übernimmt das offene Fenster den Auftrag
+- **Erste fertige Version:** Gimbo Defragger ist keine Beta mehr
+- **Unterbrochene Läufe gehen weiter:** Nach Neustart, Update oder Absturz macht Gimbo dort weiter
+- **Neue Werkzeuge:** Laufwerk prüfen, Dateien zusammenfügen, schnelle Ordner, Regeln je Laufwerk, Befehlszeile
+- **Mehr im Blick:** Wiederherstellungspunkte, Fragmentierung mit Prognose und SMART-Verlauf mit Warnungen
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -625,9 +606,8 @@
 
 ## 1.0.3-beta
 
-- Laufwerke werden nicht mehr bei jedem Start eingelesen, sondern erst auf Knopfdruck: schont schlafende Festplatten und den Windows-Start
-- Die Liste zeigt bis dahin den letzten bekannten Stand („24,1 % fragmentiert · Stand 29.11.“), die Karte einen Knopf „Analysieren“
-- Neuer Schalter „Beim Start alle Laufwerke analysieren“ (Einstellungen, standardmäßig aus); Zeitplan, Leerlauf und Optimieren analysieren weiterhin selbst
+- **Analyse erst auf Knopfdruck:** Schont schlafende Festplatten, bis dahin zeigt die Liste den letzten Stand
+- **Neuer Schalter:** „Beim Start alle Laufwerke analysieren“, standardmäßig aus
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -643,8 +623,8 @@
 
 ## 1.0.2-beta
 
-- Symbol im Infobereich: Die Karte mit dem Fortschritt erscheint erst per Linksklick statt beim Darüberfahren, ein Doppelklick öffnet das Fenster; beim Darüberfahren zeigt Windows nur den kurzen Tooltip
-- Fokusrahmen nur noch an Bedienelementen und überall im runden Windows-11-Stil
+- **Infobereich per Klick:** Die Fortschrittskarte erscheint per Linksklick, Doppelklick öffnet das Fenster
+- **Fokusrahmen:** Nur an Bedienelementen und im runden Windows-11-Stil
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -661,7 +641,7 @@
 
 ## 1.0.1-beta
 
-- Die Seite „Zeitplan und Automatik“ nutzt jetzt wie die Einstellungen die ganze Breite: links, wann gepflegt wird, rechts, was die Automatik dabei tut
+- **Zeitplan in voller Breite:** Links, wann gepflegt wird, rechts, was die Automatik tut
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -679,20 +659,14 @@
 
 ## 1.0.0-beta
 
-- Version 1.0 als Beta: ab jetzt erscheint jede Version als reguläres Release auf GitHub
-- Enthält alles aus 0.9.1-beta: gründlich durchgeprüft, 30 Fehler behoben, schnelleres Optimieren und Analysieren, Seite „Berichte“
+- **Version 1.0 als Beta:** Ab jetzt jede Version als Release auf GitHub, mit allem aus 0.9.1-beta
 
 ## 0.9.1-beta
 
-- Erste Beta: das ganze Programm gründlich durchgeprüft, 30 Fehler behoben
-- Optimieren plant auf Laufwerken mit sehr vielen Dateien um ein Vielfaches schneller (Lücken schließen: Rechenzeit von Minuten auf Sekundenbruchteile)
-- Große Dateien, für die keine passende Lücke frei ist, werden in wenige große Stücke zusammengelegt statt übersprungen
-- Schnellere Analyse: kleine Dateien, die ganz in der MFT liegen, werden beim Einlesen gleich übersprungen; versteckt im Infobereich rechnet und zeichnet Gimbo deutlich weniger
-- Neue Seite „Berichte“ in der Seitenleiste: Gesamtbericht über alle Laufwerke, Laufwerksbericht und Laufbericht für einen Zeitraum (heute bis alle Läufe)
-- Gespeicherte Berichte in einer Liste: öffnen, im Ordner zeigen oder in den Papierkorb legen, Speicherort frei wählbar
-- Auf Wunsch nach jedem Lauf automatisch einen Bericht je Laufwerk speichern, auch bei Zeitplan und Leerlauf
-- Berichte zeigen Empfehlung, MFT-Teile und farbige Kennzahlen; im Gesamtbericht alle Karten kompakt nebeneinander
-- Eigenes Symbol im Infobereich, in Windows-Benachrichtigungen und Hinweisfenstern: die Kachel mit den Kästchen aus dem Icon, gut erkennbar und nicht mit anderen Gimbo-Programmen zu verwechseln
+- **Erste Beta:** Gründlich durchgeprüft, 30 Fehler behoben
+- **Schneller:** Optimieren plant um ein Vielfaches schneller, die Analyse überspringt kleine MFT-Dateien
+- **Neue Seite „Berichte“:** Gesamt-, Laufwerks- und Laufbericht, gespeicherte Berichte in einer Liste
+- **Bericht nach jedem Lauf:** Auf Wunsch automatisch je Laufwerk, auch bei Zeitplan und Leerlauf
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -736,14 +710,7 @@
 
 ## 0.9.0-alpha
 
-- Erste Alpha-Version: Kästchen-Karte in Farben nach Kategorien, die sich während des Laufs live mitbewegt, mit Infos beim Darüberfahren und fünf wählbaren Stilen (Standard flach)
-- Optimieren für HDDs: Defragmentieren, Startdateien und Ordner nach vorn, große selten genutzte Dateien nach hinten, Lücken schließen
-- Weitere Aktionen: nur defragmentieren, freien Platz zusammenfassen, Boot-Optimierung in Ladereihenfolge und MFT optimieren
-- SSDs: TRIM über Windows, Defragmentieren nur bei sehr zersplitterten Dateien; von Windows gesperrte Laufwerke (z. B. Xbox) über die Windows-Laufwerksoptimierung
-- Mehrere Laufwerke in einer Liste (kompakt, normal, ausführlich), einzeln oder gemeinsam pflegen, verschiedene Platten gleichzeitig
-- Fortschritt mit Laufzeit, Tempo und geschätzter Restzeit, Pause und Stopp, wählbar was danach passiert (beenden, Energie sparen, Ruhezustand, Herunterfahren)
-- Gesundheit (SMART) mit allen Werten für SATA und NVMe, jeder Wert mit Erklärung beim Darüberfahren, Rückfrage vor dem Optimieren bei auffälligen Werten
-- Zeitplan über die Windows-Aufgabenplanung und Pflege im Leerlauf, mit Pause bei PC-Nutzung, schonender Hintergrund-Priorität und wählbarer Prozesspriorität
-- Windows-eigene Laufwerksoptimierung und andere Defragmentierer lassen sich abschalten, damit nur noch Gimbo pflegt
-- Bericht je Laufwerk als HTML mit Karte, Kennzahlen, SMART-Werten und den am stärksten zersplitterten Dateien
-- Infobereich mit Karte und Menü, Start mit Windows, Windows-Benachrichtigungen, Verlauf, Update von GitHub oder über winget, helles und dunkles Design, Deutsch und Englisch, Lizenzen im Programm einsehbar
+- **Erste Alpha:** Live-Kästchen-Karte nach Kategorien, Optimieren für HDDs, TRIM für SSDs
+- **Mehrere Laufwerke:** Einzeln oder gemeinsam pflegen, mit Fortschritt, Pause und Danach-Aktion
+- **Gesundheit und Zeitplan:** SMART-Werte für SATA und NVMe, Zeitplan und Pflege im Leerlauf
+- **Berichte und mehr:** HTML-Bericht je Laufwerk, Verlauf, Updates, helles und dunkles Design, zweisprachig

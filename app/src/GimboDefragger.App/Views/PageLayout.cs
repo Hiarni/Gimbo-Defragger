@@ -5,18 +5,11 @@ using System.Windows.Data;
 
 namespace GimboDefragger.App.Views;
 
-/// <summary>
-/// Gemeinsames Verhalten der Einstellungsseiten (Einstellungen, Zeitplan):
-/// dynamisch eine oder zwei Spalten über die ganze Breite und sofortiges Speichern.
-/// </summary>
+/// <summary>Gemeinsames Verhalten der Einstellungsseiten: dynamisch eine oder zwei Spalten und sofortiges Speichern.</summary>
 public static class PageLayout
 {
-    /// <summary>
-    /// Textfelder mit „beim Verlassen übernehmen“ auch bei Enter und beim Verlust des Tastaturfokus übernehmen (Fenster in den
-    /// Infobereich, anderes Programm). Sonst ging z. B. eine neu getippte Uhrzeit des Zeitplans verloren, wenn das Fenster
-    /// geschlossen wurde, ohne das Feld vorher zu verlassen. Mehrzeilige Felder nur beim Fokusverlust (Enter ist dort eine
-    /// neue Zeile). <paramref name="committed"/>: nach dem Übernehmen (zum Speichern).
-    /// </summary>
+    /// <summary>Textfelder mit „beim Verlassen übernehmen“ auch bei Enter und Fokusverlust übernehmen (Fenster in den Infobereich), sonst geht
+    /// z. B. eine neu getippte Uhrzeit beim Schließen verloren; mehrzeilige nur bei Fokusverlust. <paramref name="committed"/>: danach (zum Speichern).</summary>
     private static void CommitTextBoxes(FrameworkElement page, Action<TextBox> committed)
     {
         void Commit(object source, bool enter)
@@ -41,10 +34,7 @@ public static class PageLayout
     /// <summary>Breiter wird der Inhalt nicht, darüber steht er mittig.</summary>
     public const double MaxContentWidth = 1480;
 
-    /// <summary>
-    /// Schmal: eine Spalte über die ganze Breite, die rechte Spalte rutscht darunter (Zeile 2).
-    /// Breit: zwei gleich breite Spalten. Über <see cref="MaxContentWidth"/> bleibt der Inhalt mittig.
-    /// </summary>
+    /// <summary>Schmal eine Spalte (die rechte rutscht in Zeile 2), breit zwei gleich breite; über <see cref="MaxContentWidth"/> mittig.</summary>
     public static void TwoColumns(ScrollViewer scroller, Grid layout, ColumnDefinition gap, ColumnDefinition right, FrameworkElement rightCol)
     {
         bool? current = null;
@@ -69,10 +59,7 @@ public static class PageLayout
         scroller.Loaded += (_, _) => Apply();
     }
 
-    /// <summary>
-    /// Schalter und Felder, die direkt an die Einstellungen binden, nach jeder Änderung sofort sichern
-    /// (gebündelt, erst nachdem die Bindung den Wert zurückgeschrieben hat).
-    /// </summary>
+    /// <summary>Direkt gebundene Schalter und Felder nach jeder Änderung sichern (gebündelt, erst nachdem die Bindung zurückgeschrieben hat).</summary>
     public static void AutoSave(FrameworkElement page)
     {
         bool pending = false;

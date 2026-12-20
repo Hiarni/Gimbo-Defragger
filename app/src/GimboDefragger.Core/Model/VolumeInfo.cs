@@ -9,7 +9,6 @@ public enum MediaKind
     Ssd,
 }
 
-/// <summary>Eckdaten eines Laufwerks.</summary>
 public sealed record VolumeInfo
 {
     /// <summary>"C:\"</summary>

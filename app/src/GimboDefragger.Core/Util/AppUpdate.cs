@@ -7,9 +7,8 @@ using System.Text.RegularExpressions;
 
 namespace GimboDefragger.Core.Util;
 
-/// <summary>Ein gefundenes Update. Stage: Vorabstufe (alpha &lt; beta &lt; rc &lt; fertige Version), wichtig bei gleicher Nummer.
-/// LocalFile: Update aus einer lokalen Datei statt eines Downloads (für die Tests von <see cref="AppUpdate.PrepareAsync"/>).
-/// Signed: die Prüfsumme des Pakets trägt die Gimbo-Signatur (ohne sie wird ein Download nicht installiert). Notes: Release-Notizen.</summary>
+/// <summary>Stage: alpha &lt; beta &lt; rc &lt; fertig, wichtig bei gleicher Nummer. LocalFile: statt Download (Tests von <see cref="AppUpdate.PrepareAsync"/>).
+/// Signed: Prüfsumme trägt die Gimbo-Signatur, ohne sie wird ein Download nicht installiert.</summary>
 public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final,
     bool Signed = false, string? Notes = null)
 {
@@ -39,7 +38,7 @@ public static partial class AppUpdate
     [GeneratedRegex(@"\d+\.\d+(?:\.\d+)?-(?<s>alpha|beta|rc|pre|preview)", RegexOptions.IgnoreCase)]
     private static partial Regex StageRx();
 
-    /// <summary>Vorabstufe aus einem Versionstext ("0.9.1-beta+abc" → Beta); ohne Zusatz die fertige Version.</summary>
+    /// <summary>"0.9.1-beta+abc" → Beta; ohne Zusatz die fertige Version.</summary>
     public static int ParseStage(string? text)
     {
         var m = StageRx().Match(text ?? "");
@@ -61,7 +60,7 @@ public static partial class AppUpdate
         _ => "",
     };
 
-    /// <summary>Ist (v, stage) neuer als (current, currentStage)? Bei gleicher Nummer zählt die Stufe: 0.9.1 &gt; 0.9.1-beta &gt; 0.9.1-alpha.</summary>
+    /// <summary>Bei gleicher Nummer zählt die Stufe: 0.9.1 &gt; 0.9.1-beta &gt; 0.9.1-alpha.</summary>
     public static bool IsNewer(Version v, int stage, Version current, int currentStage)
     {
         int c = Norm(v).CompareTo(Norm(current));
@@ -76,10 +75,10 @@ public static partial class AppUpdate
         return http;
     }
 
-    /// <summary>Alle Releases (auch Vorabversionen wie Alpha/Beta): solange das Programm selbst eine Vorabversion ist, sollen Updates ankommen.</summary>
+    /// <summary>Auch Vorabversionen: solange das Programm selbst eine ist, sollen Updates ankommen.</summary>
     public static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repo}/releases?per_page=15");
 
-    /// <summary>So lange darf die Update-Suche dauern; der Client selbst wartet für Downloads bis zu 15 Minuten.</summary>
+    /// <summary>Nur die Suche; der Client wartet für Downloads bis zu 15 Minuten.</summary>
     public static TimeSpan CheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     public static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default, bool includePrerelease = true)
@@ -115,7 +114,7 @@ public static partial class AppUpdate
 
     private static string TimeoutText => L.T("GitHub antwortet nicht (Zeitüberschreitung).", "GitHub does not respond (timeout).");
 
-    /// <summary>Ab wann GitHub wieder Anfragen annimmt (Kopfzeile X-RateLimit-Reset, Unix-Zeit), in Ortszeit.</summary>
+    /// <summary>X-RateLimit-Reset (Unix-Zeit) in Ortszeit.</summary>
     private static DateTime? ResetTime(HttpResponseMessage resp)
     {
         if (resp.Headers.TryGetValues("X-RateLimit-Reset", out var values)
@@ -131,8 +130,7 @@ public static partial class AppUpdate
         : L.T("GitHub-Abfragegrenze erreicht, bitte in einer Stunde erneut versuchen.",
               "GitHub request limit reached, please try again in an hour.");
 
-    /// <summary>Verständliche, zweisprachige Meldung für Fehler bei Update-Suche und Download statt der englischen .NET-Texte.
-    /// ct: das Abbruch-Token des Aufrufers; ein Abbruch durch den Nutzer gilt nicht als Zeitüberschreitung.</summary>
+    /// <summary>Zweisprachig statt der englischen .NET-Texte; ct: ein Abbruch durch den Nutzer gilt nicht als Zeitüberschreitung.</summary>
     public static string Describe(Exception ex, CancellationToken ct = default)
     {
         if (ex is AggregateException { InnerExceptions.Count: 1 } agg) ex = agg.InnerExceptions[0];
@@ -148,15 +146,15 @@ public static partial class AppUpdate
     }
 
     /// <summary>
-    /// Öffentliche Hälfte des Gimbo-Release-Schlüssels (ECDSA P-256, für alle Gimbo-Apps). Die private bleibt auf dem PC des
-    /// Maintainers: Ein übernommenes GitHub-Konto allein kann so kein Update verteilen, seiner Prüfsumme fehlte die Signatur.
+    /// ECDSA P-256, für alle Gimbo-Apps. Der private Schlüssel bleibt beim Maintainer: ein übernommenes GitHub-Konto allein
+    /// kann so kein Update verteilen.
     /// </summary>
     internal const string ReleasePublicKey =
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY17IkfehibhVpfmGC4h0kt1b6QXaCzVynZzdr0Ibz7iSvvnkT+8VSGMuR5zUBccxXTsyIMCxtP+lw90BXVDVWg==";
 
     /// <summary>
-    /// Die Release-Notizen enden mit einem unsichtbaren Block, je Paket eine Zeile „&lt;Name&gt; &lt;Signatur base64&gt;“,
-    /// signiert über „&lt;Name&gt;\n&lt;sha256 klein&gt;“ (Werkzeug GitHub-Tools\release-signing, wie Gimbo Wall).
+    /// Unsichtbarer Block am Ende der Release-Notizen, je Paket „&lt;Name&gt; &lt;Signatur base64&gt;“,
+    /// signiert über „&lt;Name&gt;\n&lt;sha256 klein&gt;“.
     /// </summary>
     internal static bool IsSigned(string? notes, string assetName, string sha256, string publicKey)
     {
@@ -193,8 +191,8 @@ public static partial class AppUpdate
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
-            // nur ein Paket genau dieser Version: eine alte, gültig signierte ZIP unter neuem Tag zählt nicht, auch keine Vorabversion
-            // derselben Nummer („…-v3.1.0-beta.zip“ unter „v3.1.0“), deren EXE sich ebenfalls als 3.1.0 meldet
+            // nur ein Paket genau dieser Version: keine alte signierte ZIP unter neuem Tag, keine Vorabversion derselben Nummer
+            // („…-v3.1.0-beta.zip“ unter „v3.1.0“), deren EXE sich ebenfalls als 3.1.0 meldet
             var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
             bool signed = sha is { Length: 64 } && name.Equals($"Gimbo-Defragger-{tagName}.zip", StringComparison.OrdinalIgnoreCase)
                           && IsSigned(notes, name, sha, publicKey);
@@ -250,7 +248,7 @@ public static partial class AppUpdate
                 throw new InvalidOperationException(L.T("Keine Quelle für das Update.", "No source for the update."));
             }
 
-            // Lokale Datei: liegt neben der ZIP eine Prüfsumme (.sha256), muss sie passen. Fehlt sie, entscheidet die Versionsprüfung unten.
+            // lokale Datei: eine .sha256 daneben muss passen; fehlt sie, entscheidet die Versionsprüfung unten
             if ((release.Sha256 ?? (release.LocalFile is { } lf ? SidecarSha256(lf) : null)) is { Length: 64 } expected)
             {
                 string actual;
@@ -264,7 +262,7 @@ public static partial class AppUpdate
             if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 using var zip = ZipFile.OpenRead(source);
-                // Nur das Programm selbst; eine beliebige andere .exe im Paket (z. B. tools/vc_redist.exe) wäre das falsche.
+                // nur das Programm selbst, keine beliebige andere .exe im Paket
                 var entry = zip.Entries.FirstOrDefault(e => e.Name.Equals(ExeName, StringComparison.OrdinalIgnoreCase))
                             ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(OldExeName, StringComparison.OrdinalIgnoreCase))
                             ?? throw new InvalidOperationException(L.T("Im Update fehlt das Programm.", "The update does not contain the program."));
@@ -274,7 +272,7 @@ public static partial class AppUpdate
             {
                 File.Copy(source, newExe);
             }
-            // Eine schreibgeschützte Quelle vererbt das Attribut; als EXE ließe sie sich beim nächsten Update nicht mehr löschen.
+            // eine schreibgeschützte Quelle vererbt das Attribut; die EXE ließe sich beim nächsten Update nicht löschen
             ClearReadOnly(newExe);
 
             CheckExe(newExe);
@@ -296,8 +294,7 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Prüfsumme aus „&lt;Datei&gt;.sha256“ oder „&lt;Name&gt;.sha256“ neben der Datei (erstes Wort aus 64 Hex-Zeichen).
-    /// null, wenn keine solche Datei daneben liegt; liegt eine da, die keine Prüfsumme enthält, gilt das Update als beschädigt.</summary>
+    /// <summary>„&lt;Datei&gt;.sha256“ oder „&lt;Name&gt;.sha256“, erstes Wort aus 64 Hex-Zeichen; null ohne solche Datei, ohne Prüfsumme darin gilt das Update als beschädigt.</summary>
     public static string? SidecarSha256(string file)
     {
         foreach (var side in new[] { file + ".sha256", Path.ChangeExtension(file, ".sha256") })
@@ -324,7 +321,7 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Löscht auch schreibgeschützte Dateien (sonst bliebe z. B. eine .exe.old liegen, und jedes weitere Update scheiterte).</summary>
+    /// <summary>Auch schreibgeschützte (sonst bliebe eine .exe.old liegen, und jedes weitere Update scheiterte).</summary>
     private static void DeleteFile(string file)
     {
         if (!File.Exists(file)) return;
@@ -358,9 +355,8 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Eine liegen gebliebene .old wegräumen. Lässt sie sich nicht löschen (z. B. läuft die alte Version noch oder ein
-    /// Virenscanner hält sie), wird sie auf einen eindeutigen Namen umbenannt, denn eine laufende EXE lässt sich umbenennen.
-    /// Sonst scheiterte jedes weitere Update an ihr. <see cref="CleanupOld"/> räumt solche Reste später weg.</summary>
+    /// <summary>Nicht löschbar (läuft noch, Virenscanner): eindeutig umbenennen, das geht auch bei laufender EXE; sonst scheiterte jedes
+    /// weitere Update. <see cref="CleanupOld"/> räumt später auf.</summary>
     private static void MoveAsideOld(string old)
     {
         try
@@ -373,9 +369,7 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Macht <see cref="Swap"/> rückgängig: die neue Datei wird wieder zu .new, die alte (laufende) wieder zur EXE.
-    /// Scheitert der zweite Schritt, kommt die neue Datei zurück an den Platz der EXE, damit nie gar keine EXE dasteht;
-    /// die Ausnahme wird danach weitergereicht (Zustand dann wie nach <see cref="Swap"/>).</summary>
+    /// <summary>Macht <see cref="Swap"/> rückgängig; scheitert der zweite Schritt, kommt die neue Datei zurück, damit nie gar keine EXE dasteht.</summary>
     public static void Unswap(string exePath)
     {
         var old = exePath + ".old";
@@ -389,7 +383,7 @@ public static partial class AppUpdate
         }
         catch
         {
-            // Ohne diese Rücknahme fehlte die EXE, und nach dem Beenden startete nichts mehr.
+            // sonst fehlte die EXE, und nach dem Beenden startete nichts mehr
             try { MoveWithRetry(newExe, exePath); } catch { }
             throw;
         }
@@ -407,7 +401,7 @@ public static partial class AppUpdate
             }
             catch (Exception ex) when (i < attempts && ex is IOException or UnauthorizedAccessException)
             {
-                // Virenscanner oder Explorer halten die Datei oft nur kurz fest.
+                // Virenscanner oder Explorer halten die Datei oft nur kurz fest
                 Thread.Sleep(150 * i);
             }
         }
@@ -419,10 +413,9 @@ public static partial class AppUpdate
         {
             try { DeleteFile(f); } catch { }
         }
-        // Reste abgebrochener Downloads (Absturz, Beenden während des Ladens). Eine gerade geschriebene Datei ist gesperrt und bleibt.
+        // Reste abgebrochener Downloads und umbenannte alte Versionen („<exe>.old.xxxxxx“); eine gerade geschriebene Datei ist gesperrt und bleibt
         try
         {
-            // dazu umbenannte alte Versionen („<exe>.old.xxxxxx“, siehe Swap), die damals noch gesperrt waren
             if (Path.GetDirectoryName(exePath) is { Length: > 0 } dir && Directory.Exists(dir))
                 foreach (var f in Directory.GetFiles(dir, ".gimbo-update-*").Concat(Directory.GetFiles(dir, ".gimbo-schreibtest-*"))
                                            .Concat(Directory.GetFiles(dir, Path.GetFileName(exePath) + ".old.*")))

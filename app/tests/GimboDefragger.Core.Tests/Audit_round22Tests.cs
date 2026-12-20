@@ -5,7 +5,7 @@ using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Prüfrunde 22: geschützter Datenordner des Berichtsfensters, Aufteilung an der MFT-Reserve.</summary>
+/// <summary>Geschützter Datenordner des Berichtsfensters, Aufteilung an der MFT-Reserve.</summary>
 public class Audit_round22Tests
 {
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
@@ -50,8 +50,7 @@ public class Audit_round22Tests
     [Fact]
     public void Discarding_a_staged_restore_never_deletes_into_subfolders()
     {
-        // der Ordner liegt, wo jedes Programm schreiben darf: ein untergeschobener Unterordner (später eine Verknüpfung)
-        // darf das Löschen mit Adminrechten nicht nach innen führen
+        // Ordner, in den jedes Programm schreiben darf: ein untergeschobener Unterordner (später eine Verknüpfung) darf das Löschen mit Adminrechten nicht nach innen führen
         string dir = Path.Combine(Path.GetTempPath(), $"gimbo-flat-{Guid.NewGuid():N}");
         string pending = Path.Combine(dir, "restore-pending");
         try

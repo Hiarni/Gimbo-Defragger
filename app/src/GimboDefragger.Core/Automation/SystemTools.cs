@@ -5,25 +5,20 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Automation;
 
-/// <summary>Eine geplante Aufgabe oder ein Dienst eines anderen Defragmentierers.</summary>
 public sealed record ForeignDefragger(string Kind, string Name, string Display, bool Enabled)
 {
     public bool IsWindows => Name.Equals(SystemTools.WindowsDefragTask, StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>
-/// Windows-Werkzeuge rund ums Defragmentieren: geplante Laufwerksoptimierung von Windows und anderer Programme
-/// abschalten, Start-Layout neu erstellen lassen, MFT-Reserve einstellen.
-/// </summary>
 public static partial class SystemTools
 {
-    /// <summary>Geplante Aufgabe hinter "Laufwerke optimieren" (defragmentiert HDDs, TRIM für SSDs).</summary>
+    /// <summary>Aufgabe hinter "Laufwerke optimieren".</summary>
     public const string WindowsDefragTask = @"\Microsoft\Windows\Defrag\ScheduledDefrag";
 
     private static bool IsDisabledText(string status) =>
         status.Contains("Deaktiviert", StringComparison.OrdinalIgnoreCase) || status.Contains("Disabled", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Ist die geplante Laufwerksoptimierung von Windows aktiv? null = nicht gefunden.</summary>
+    /// <summary>null = nicht gefunden.</summary>
     public static bool? WindowsDefragEnabled()
     {
         if (TaskEnabled(WindowsDefragTask) is { } on) return on;
@@ -32,13 +27,10 @@ public static partial class SystemTools
         return !IsDisabledText(o);
     }
 
-    /// <summary>
-    /// Ist eine geplante Aufgabe eingeschaltet? Liest das XML der Aufgabe, weil die Status-Spalte von schtasks in der
-    /// Sprache von Windows steht (nur „Deaktiviert“/„Disabled“ wären erkennbar). null = nicht lesbar.
-    /// </summary>
+    /// <summary>Aus dem XML, weil die Status-Spalte von schtasks übersetzt ist; null = nicht lesbar.</summary>
     public static bool? TaskEnabled(string name) => ScheduleCheck.ReadTask(name) is { } xml ? EnabledInXml(xml) : null;
 
-    /// <summary>&lt;Settings&gt;&lt;Enabled&gt; aus dem XML einer Aufgabe; fehlt das Element, ist die Aufgabe an.</summary>
+    /// <summary>&lt;Settings&gt;&lt;Enabled&gt;; fehlt das Element, ist die Aufgabe an.</summary>
     internal static bool? EnabledInXml(string xml)
     {
         try
@@ -56,7 +48,7 @@ public static partial class SystemTools
         }
     }
 
-    /// <summary>Geplante Aufgabe an- oder abschalten. Rückgabe: Fehlertext oder null.</summary>
+    /// <summary>Rückgabe: Fehlertext oder null.</summary>
     public static string? SetTask(string name, bool enabled)
     {
         var (code, o) = ConsoleTool.Run("schtasks.exe", $"/Change /TN \"{name}\" {(enabled ? "/ENABLE" : "/DISABLE")}");
@@ -64,9 +56,8 @@ public static partial class SystemTools
     }
 
     /// <summary>
-    /// Dienst abschalten (deaktiviert und angehalten) bzw. wieder einschalten. startType: der Starttyp von vor dem Abschalten
-    /// (<see cref="ServiceStartType"/>: "auto", "delayed-auto" oder "demand"), ohne Angabe "demand" (manuell). Startet der
-    /// Dienst wieder automatisch, wird er auch gleich gestartet statt erst nach dem nächsten Neustart.
+    /// startType: Starttyp von vor dem Abschalten (<see cref="ServiceStartType"/>), sonst "demand".
+    /// Ein automatischer Dienst wird gleich gestartet, nicht erst nach dem Neustart.
     /// </summary>
     public static string? SetService(string name, bool enabled, string? startType = null)
     {
@@ -77,7 +68,7 @@ public static partial class SystemTools
         return code == 0 ? null : o.Trim();
     }
 
-    /// <summary>Starttyp eines Dienstes ("auto", "delayed-auto", "demand", "disabled"), null wenn unbekannt. Vor dem Abschalten merken.</summary>
+    /// <summary>"auto", "delayed-auto", "demand", "disabled" oder null; vor dem Abschalten merken.</summary>
     public static string? ServiceStartType(string name)
     {
         var (code, o) = ConsoleTool.Run("sc.exe", $"qc \"{name}\"");
@@ -87,7 +78,7 @@ public static partial class SystemTools
     [GeneratedRegex(@"\b(\d)\s+(?:BOOT_START|SYSTEM_START|AUTO_START|DEMAND_START|DISABLED)\b(.*)", RegexOptions.IgnoreCase)]
     private static partial Regex StartTypeRx();
 
-    /// <summary>Starttyp aus der Ausgabe von „sc qc“: die Zahl ist unabhängig von der Sprache (2 automatisch, 3 manuell, 4 deaktiviert).</summary>
+    /// <summary>Die Zahl in „sc qc“ ist sprachunabhängig (2 automatisch, 3 manuell, 4 deaktiviert).</summary>
     internal static string? ParseStartType(string scQcOutput)
     {
         var m = StartTypeRx().Match(scQcOutput);
@@ -103,7 +94,7 @@ public static partial class SystemTools
         };
     }
 
-    /// <summary>Andere Defragmentierer: geplante Aufgaben und Dienste mit "defrag" im Namen (ohne Windows-Dienst und Gimbo).</summary>
+    /// <summary>Aufgaben und Dienste mit "defrag" im Namen, ohne Windows-Dienst und Gimbo.</summary>
     public static List<ForeignDefragger> FindOthers()
     {
         var list = new List<ForeignDefragger>();
@@ -122,7 +113,7 @@ public static partial class SystemTools
                 string display = name.Equals(WindowsDefragTask, StringComparison.OrdinalIgnoreCase)
                     ? L.T("Windows: Laufwerke optimieren (Zeitplan)", "Windows: Optimize drives (schedule)")
                     : name.TrimStart('\\');
-                // Status-Spalte ist übersetzt: wenn möglich den Zustand aus dem XML der Aufgabe lesen
+                // Status-Spalte ist übersetzt: wenn möglich aus dem XML lesen
                 list.Add(new ForeignDefragger("task", name, display, TaskEnabled(name) ?? !IsDisabledText(status)));
             }
         }
@@ -137,7 +128,7 @@ public static partial class SystemTools
                 else if (svc != null && line.StartsWith("DISPLAY_NAME:", StringComparison.OrdinalIgnoreCase))
                 {
                     string disp = line[13..].Trim();
-                    // defragsvc ist Windows' eigener Optimierungsdienst: wird für TRIM gebraucht und bleibt
+                    // defragsvc ist der Windows-Dienst: wird für TRIM gebraucht und bleibt
                     if ((svc.Contains("defrag", StringComparison.OrdinalIgnoreCase) || disp.Contains("defrag", StringComparison.OrdinalIgnoreCase))
                         && !svc.Equals("defragsvc", StringComparison.OrdinalIgnoreCase))
                         list.Add(new ForeignDefragger("service", svc, disp, ServiceEnabled(svc)));
@@ -169,10 +160,7 @@ public static partial class SystemTools
         return res;
     }
 
-    /// <summary>
-    /// Windows das Start-Layout (Prefetch\Layout.ini) neu erstellen lassen: führt die anstehenden Leerlaufaufgaben sofort aus.
-    /// Kann einige Minuten dauern.
-    /// </summary>
+    /// <summary>Prefetch\Layout.ini über die anstehenden Leerlaufaufgaben neu erstellen; kann einige Minuten dauern.</summary>
     public static Task RefreshBootLayoutAsync(CancellationToken ct) => Task.Run(() =>
     {
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "advapi32.dll,ProcessIdleTasks") { UseShellExecute = false, CreateNoWindow = true };
@@ -181,10 +169,7 @@ public static partial class SystemTools
             if (ct.IsCancellationRequested) { try { p.Kill(); } catch { } return; }
     }, ct);
 
-    /// <summary>
-    /// MFT-Reserve in Schritten zu etwa 200 MB (1 = 200 MB Standard … 4 = 800 MB; Startgröße von MFT plus Reserve, gilt je
-    /// Laufwerk beim Einbinden), null wenn unbekannt oder ein anderer Wert gesetzt ist.
-    /// </summary>
+    /// <summary>MFT-Reserve in Schritten zu etwa 200 MB (1 = Standard … 4 = 800 MB, gilt beim Einbinden); null wenn unbekannt oder anderer Wert.</summary>
     public static int? MftZone()
     {
         var (code, o) = ConsoleTool.Run("fsutil.exe", "behavior query mftzone");
@@ -197,7 +182,7 @@ public static partial class SystemTools
     [GeneratedRegex(@"\b(\d+)\b")]
     private static partial Regex NumberRx();
 
-    /// <summary>Wert aus „MftZone = 2“ als ganze Zahl (nicht nur die erste Ziffer: 10 ist nicht 1).</summary>
+    /// <summary>Ganze Zahl aus „MftZone = 2“, nicht nur die erste Ziffer (10 ist nicht 1).</summary>
     internal static int? ParseMftZone(string output)
     {
         var m = AssignedNumberRx().Match(output);
@@ -206,7 +191,7 @@ public static partial class SystemTools
         return v is >= 0 and <= 4 ? Math.Max(1, v) : null; // 0 = nicht gesetzt, also Standard
     }
 
-    /// <summary>MFT-Reserve setzen (wirkt nach dem nächsten Neustart). Rückgabe: Fehlertext oder null.</summary>
+    /// <summary>Wirkt nach dem nächsten Neustart; Rückgabe: Fehlertext oder null.</summary>
     public static string? SetMftZone(int value)
     {
         var (code, o) = ConsoleTool.Run("fsutil.exe", $"behavior set mftzone {Math.Clamp(value, 1, 4)}");

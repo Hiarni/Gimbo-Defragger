@@ -10,7 +10,6 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.App.ViewModels;
 
-/// <summary>Ein gespeicherter Bericht in der Liste der Berichte-Seite.</summary>
 public sealed record ReportRow(ReportFile File)
 {
     public string Title => File.Subject;
@@ -46,7 +45,6 @@ public sealed record ReportRow(ReportFile File)
     public string Detail => $"{Time} · {Fmt.Bytes(File.Size)} · {File.FileName}";
 }
 
-/// <summary>Zeitraum für den Laufbericht.</summary>
 public sealed record RunRange(int Days, string Text)
 {
     public override string ToString() => Text;
@@ -122,7 +120,7 @@ public sealed partial class MainViewModel
 
     public void LoadReports()
     {
-        // Berichte aus „Dokumente“ (bis 2.2.3) einmal in den neuen Standardordner holen
+        // alte Berichte aus „Dokumente“ einmal in den Standardordner holen
         if (!_oldReportsMoved && !Demo && ReportFolderIsDefault)
         {
             _oldReportsMoved = true;
@@ -138,7 +136,6 @@ public sealed partial class MainViewModel
 
     private List<HistoryEntry> AllHistory() => RunHistory.Load();
 
-    /// <summary>Bericht schreiben, Liste auffrischen und je nach Einstellung öffnen.</summary>
     private void CreateReport(Func<string> write)
     {
         try
@@ -251,7 +248,7 @@ public sealed partial class MainViewModel
         LoadReports();
     }
 
-    /// <summary>Nach einem Durchgang: je fertigem Laufwerk einen Bericht ablegen. Gibt die geschriebenen Berichte zurück.</summary>
+    /// <summary>Nach einem Durchgang je fertigem Laufwerk einen Bericht ablegen; gibt die geschriebenen zurück.</summary>
     private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives)
     {
         if (!Settings.ReportAutoSave) return [];
@@ -266,9 +263,8 @@ public sealed partial class MainViewModel
                 try { written.Add(ReportWriter.WriteDrive(d, history, Settings, auto: true)); }
                 catch (Exception ex) { Debug.WriteLine(ex); first ??= ex; }
             }
-            // sonst sammeln sich je Durchgang und Laufwerk neue Dateien ohne Ende (gleiche Frist wie der Verlauf). Nur die selbst
-            // abgelegten und ohne Dialog: nachts klickt niemand, und von Hand gespeicherte bleiben
-            // ein selbst gewählter Ordner liegt außerhalb von AppData, dort prüft ThrowIfLinked nichts: Verknüpfung selbst ausschließen
+            // alte selbst abgelegte Berichte löschen (Frist wie der Verlauf), ohne Dialog, weil nachts niemand klickt; von Hand gespeicherte bleiben
+            // eigener Ordner liegt außerhalb von AppData, dort prüft ThrowIfLinked nichts: Verknüpfung selbst ausschließen
             string folder = Path.GetFullPath(ReportWriter.FolderFor(Settings));
             bool linked = ReportFiles.IsLink(folder) || Path.GetDirectoryName(folder) is { } parent && ReportFiles.IsLink(parent);
             foreach (var old in linked ? [] : ReportFiles.OldDriveReports(folder, Settings.HistoryKeepDays, DateTime.Now))
@@ -297,8 +293,7 @@ public sealed partial class MainViewModel
     /// <summary>Die Danach-Aktion steht fest: zurückgehaltene Berichte zeigen (show, etwa weil jemand am PC arbeitet) oder vergessen.</summary>
     public void ReleaseHeldReports(bool show)
     {
-        // wird noch etwas vorbereitet oder wartet die Danach-Aktion darauf, kommt sie erst später (oder mit dem nächsten
-        // Durchgang): weiter zurückhalten, sonst gingen die Berichte kurz vor dem Herunterfahren auf
+        // Vorbereitung läuft oder Danach-Aktion wartet noch: weiter zurückhalten, sonst gingen Berichte kurz vor dem Herunterfahren auf
         if (_preparing > 0 || _deferredAfter != null) return;
         var held = _heldReports;
         _heldReports = null;

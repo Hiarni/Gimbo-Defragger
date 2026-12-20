@@ -1,6 +1,5 @@
 namespace GimboDefragger.Core.Model;
 
-/// <summary>Kennzahlen eines analysierten Laufwerks.</summary>
 public sealed record VolumeStats
 {
     public long Files { get; init; }
@@ -8,10 +7,7 @@ public sealed record VolumeStats
     public long FragmentedFiles { get; init; }
     public long ExcessFragments { get; init; }
     public long FragmentedClusters { get; init; }
-    /// <summary>
-    /// Davon in Dateien, die Gimbo auch verschieben darf (nicht ausgeschlossen, gesperrt oder komprimiert).
-    /// null = unbekannt (z. B. Werte der Windows-Laufwerksoptimierung), dann gilt <see cref="FragmentedClusters"/>.
-    /// </summary>
+    /// <summary>Davon verschiebbar (nicht ausgeschlossen, gesperrt, komprimiert); null = unbekannt (Werte von Windows), dann gilt <see cref="FragmentedClusters"/>.</summary>
     public long? MovableFragmentedClusters { get; init; }
     public long FileClusters { get; init; }
     public long UsedClusters { get; init; }
@@ -27,10 +23,7 @@ public sealed record VolumeStats
     /// <summary>Anteil der Daten, die in fragmentierten Dateien liegen (0…1).</summary>
     public double Fragmentation => FileClusters > 0 ? (double)FragmentedClusters / FileClusters : 0;
 
-    /// <summary>
-    /// Anteil der Daten in fragmentierten Dateien, die sich auch verschieben lassen (0…1). Für Automatik und Empfehlung:
-    /// Ausgeschlossenes, Gesperrtes und Komprimiertes kann ein Lauf nicht verbessern. Gleicher Nenner wie <see cref="Fragmentation"/>.
-    /// </summary>
+    /// <summary>Behebbarer Anteil für Automatik und Empfehlung (nur verschiebbare Dateien), gleicher Nenner wie <see cref="Fragmentation"/>.</summary>
     public double ActionableFragmentation => FileClusters > 0 ? (double)(MovableFragmentedClusters ?? FragmentedClusters) / FileClusters : 0;
 
     /// <summary>Wie zersplittert der freie Platz ist: 0 = ein Stück, 1 = völlig verstreut. Ohne MFT-Reserve, wie die Lücken.</summary>
@@ -99,7 +92,6 @@ public sealed class VolumeModel
 
     public const long RootIndex = 5;
 
-    /// <summary>Vollständiger Pfad einer Datei.</summary>
     public string PathOf(FileItem f)
     {
         if (f.Path != null) return f.Path;
@@ -157,7 +149,6 @@ public sealed class VolumeModel
         }
     }
 
-    /// <summary>Die am stärksten fragmentierten Dateien.</summary>
     public List<FileItem> MostFragmented(int count)
     {
         lock (Sync)
@@ -207,8 +198,7 @@ public sealed class VolumeModel
             Bitmap.Set(r.Lcn, r.Length, false);
             ReleaseOutsideZone(r);
         }
-        // Normalfall: die neuen Cluster waren frei. Beim Abgleich mit der Wirklichkeit (Änderung von außen) können sie laut Modell
-        // aber noch belegt sein, etwa von einer inzwischen gelöschten Datei. Die dürfen in der Karte nicht von „frei“ abgehen.
+        // nach Änderung von außen können neue Cluster laut Modell noch belegt sein (gelöschte Datei): nicht von „frei“ abziehen
         var takenFree = new List<LcnRange>(taken.Count);
         List<LcnRange>? takenUsed = null;
         foreach (var r in taken)
@@ -237,10 +227,7 @@ public sealed class VolumeModel
         if (after.Length > 0) Free.Release(after.Lcn, after.Length);
     }
 
-    /// <summary>
-    /// Ein laut Modell freier Bereich ist in Wirklichkeit belegt. Teile, die das Modell schon als belegt führt, bleiben, wie sie
-    /// sind; sonst würden sie in der Karte doppelt gezählt.
-    /// </summary>
+    /// <summary>Laut Modell frei, in Wirklichkeit belegt; schon als belegt geführte Teile bleiben (sonst doppelt in der Karte).</summary>
     internal void MarkForeign(LcnRange r)
     {
         foreach (var (part, used) in Bitmap.Runs(r.Lcn, r.Length).ToList())

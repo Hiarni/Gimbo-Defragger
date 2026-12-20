@@ -20,7 +20,7 @@ public enum ThemeChoice
     Dark,
 }
 
-/// <summary>Wie oft die Pflege im Leerlauf höchstens läuft (gezählt ab dem letzten automatischen Lauf).</summary>
+/// <summary>Gezählt ab dem letzten automatischen Lauf.</summary>
 public enum IdleFrequency
 {
     Daily,
@@ -35,55 +35,48 @@ public enum ScheduleFrequency
     Monthly,
 }
 
-/// <summary>Ergebnis der letzten Analyse eines Laufwerks. <see cref="TotalBytes"/> erkennt, ob unter dem Buchstaben noch dasselbe Laufwerk steckt.</summary>
-/// <param name="Actionable">Behebbarer Anteil (wie <see cref="Model.VolumeStats.ActionableFragmentation"/>), null bei älteren Einträgen.</param>
+/// <summary><see cref="TotalBytes"/> erkennt, ob unter dem Buchstaben noch dasselbe Laufwerk steckt.</summary>
+/// <param name="Actionable">Wie <see cref="Model.VolumeStats.ActionableFragmentation"/>; null bei älteren Einträgen.</param>
 public sealed record KnownDrive(double Fragmentation, DateTime Time, long TotalBytes, double? Actionable = null)
 {
-    /// <summary>Wert für den Vergleich mit der Grenze der Automatik.</summary>
     public double ForLimit => Actionable ?? Fragmentation;
 }
 
-/// <summary>Eigene Regeln eines Laufwerks; null heißt „wie in den allgemeinen Einstellungen“.</summary>
+/// <summary>null heißt „wie in den allgemeinen Einstellungen“.</summary>
 public sealed class DriveRule
 {
     public bool? BootFilesFront { get; set; }
     public bool? LargeToEnd { get; set; }
     public bool? Consolidate { get; set; }
-    /// <summary>Zusätzliche Ausschlüsse nur für dieses Laufwerk.</summary>
+    /// <summary>Zusätzlich zu den allgemeinen Ausschlüssen.</summary>
     public List<string> Exclusions { get; set; } = new();
 
     [JsonIgnore]
     public bool IsEmpty => BootFilesFront == null && LargeToEnd == null && Consolidate == null && Exclusions.Count == 0;
 }
 
-/// <summary>Ein Lauf, der beim Herunterfahren oder Abbrechen des Programms noch nicht fertig war.</summary>
+/// <summary>Lauf, der beim Beenden des Programms noch nicht fertig war.</summary>
 public sealed record PendingRun
 {
     public string Drive { get; init; } = "";
     public Engine.JobKind Job { get; init; }
     public bool Automatic { get; init; }
     public DateTime Started { get; init; }
-    /// <summary>Für <see cref="Engine.JobKind.Files"/>: die gewählten Dateien und Ordner.</summary>
+    /// <summary>Nur für <see cref="Engine.JobKind.Files"/>.</summary>
     public List<string>? Paths { get; init; }
 
-    /// <summary>Größe des Laufwerks beim Start (0 = unbekannt, ältere Einträge): erkennt ein anderes Laufwerk mit demselben Buchstaben.</summary>
+    /// <summary>0 = unbekannt (ältere Einträge); erkennt ein anderes Laufwerk mit demselben Buchstaben.</summary>
     public long TotalBytes { get; init; }
 
-    /// <summary>Kennung des Laufwerks beim Start (leer = unbekannt, ältere Einträge).</summary>
+    /// <summary>Leer = unbekannt (ältere Einträge).</summary>
     public string VolumeId { get; init; } = "";
 
-    /// <summary>
-    /// Gehört der Eintrag zu diesem Laufwerk? Größe und, wo beide bekannt, die Kennung müssen passen (zwei baugleiche Platten
-    /// unter demselben Buchstaben); ohne bekannte Angaben (alter Eintrag) zählt nur der Buchstabe.
-    /// </summary>
+    /// <summary>Größe und, wo bekannt, Kennung müssen passen (baugleiche Platten unter demselben Buchstaben); sonst zählt nur der Buchstabe.</summary>
     public bool SameDisk(Model.VolumeInfo info) =>
         (TotalBytes == 0 || TotalBytes == info.TotalBytes)
         && (VolumeId.Length == 0 || info.VolumeId.Length == 0 || VolumeId.Equals(info.VolumeId, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// Abgelaufen: älter als drei Tage seit dem ersten Start, oder die Uhr wurde seither zurückgestellt. In Weltzeit, sonst sähe
-    /// ein Lauf aus der Stunde vor dem Zurückstellen auf Winterzeit wie aus der Zukunft aus.
-    /// </summary>
+    /// <summary>Älter als drei Tage oder Uhr zurückgestellt; in Weltzeit, sonst sähe ein Lauf vor der Winterzeit-Umstellung wie aus der Zukunft aus.</summary>
     public bool Expired(DateTime now)
     {
         DateTime s = Started.ToUniversalTime(), n = now.ToUniversalTime();
@@ -97,114 +90,90 @@ public sealed class AppSettings
 
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
 
-    // ---------------- Start und Infobereich ----------------
-
-    /// <summary>Mit Windows starten (Aufgabe in der Aufgabenplanung, damit keine UAC-Abfrage kommt).</summary>
+    /// <summary>Über die Aufgabenplanung, damit keine UAC-Abfrage kommt.</summary>
     public bool StartWithWindows { get; set; }
 
     /// <summary>Beim Start mit Windows nur im Infobereich.</summary>
     public bool StartMinimized { get; set; } = true;
 
-    /// <summary>Schließen-Knopf versteckt das Fenster im Infobereich statt das Programm zu beenden.</summary>
     public bool CloseToTray { get; set; } = true;
 
-    /// <summary>Symbol im Infobereich zeigen.</summary>
     public bool TrayIcon { get; set; } = true;
 
-    /// <summary>Hinweise als Windows-Benachrichtigung (Ergebnis, Warnungen, Updates).</summary>
     public bool Notifications { get; set; } = true;
 
-    // ---------------- Automatik ----------------
-
-    /// <summary>Zeitplan aktiv (Aufgabe in der Windows-Aufgabenplanung).</summary>
     public bool ScheduleEnabled { get; set; }
 
     public ScheduleFrequency ScheduleFrequency { get; set; } = ScheduleFrequency.Weekly;
 
-    /// <summary>Wochentage für "wöchentlich" (0 = Sonntag … 6 = Samstag).</summary>
+    /// <summary>0 = Sonntag … 6 = Samstag.</summary>
     public List<int> ScheduleDays { get; set; } = new() { 0 };
 
-    /// <summary>Tag im Monat für "monatlich".</summary>
     public int ScheduleMonthDay { get; set; } = 1;
 
     /// <summary>Uhrzeit "HH:mm".</summary>
     public string ScheduleTime { get; set; } = "03:00";
 
-    /// <summary>Laufwerke für Automatik ("C:", "D:" …); leer = alle unterstützten.</summary>
+    /// <summary>"C:", "D:" …; leer = alle unterstützten.</summary>
     public List<string> AutoDrives { get; set; } = new();
 
-    /// <summary>HDDs automatisch erst ab dieser Fragmentierung (Prozent) optimieren.</summary>
+    /// <summary>Prozent; HDDs automatisch erst ab diesem Wert optimieren.</summary>
     public double AutoMinFragmentation { get; set; } = 3;
 
-    /// <summary>SSDs bei der Automatik per TRIM pflegen.</summary>
     public bool AutoTrimSsd { get; set; } = true;
 
-    /// <summary>Automatisch arbeiten, wenn der PC eine Weile nicht benutzt wird (höchstens einmal am Tag).</summary>
     public bool IdleAutomation { get; set; }
 
     public int IdleMinutes { get; set; } = 10;
 
-    /// <summary>Pausieren, solange jemand am PC arbeitet (gilt für automatische Läufe).</summary>
+    /// <summary>Gilt für automatische Läufe.</summary>
     public bool PauseWhenUserActive { get; set; } = true;
 
-    /// <summary>Auch bei Spielen und Filmen im Vollbild pausieren.</summary>
     public bool PauseOnFullscreen { get; set; } = true;
 
-    /// <summary>Automatische Läufe mit niedriger Ein-/Ausgabe-Priorität (bremst andere Programme nicht).</summary>
+    /// <summary>Automatische Läufe mit niedriger Ein-/Ausgabe-Priorität.</summary>
     public bool BackgroundPriority { get; set; } = true;
 
     public DateTime LastAutoRun { get; set; }
 
-    /// <summary>Was den letzten automatischen Lauf ausgelöst hat: "schedule", "idle", "manual" oder "tray" (leer: unbekannt).</summary>
+    /// <summary>"schedule", "idle", "manual" oder "tray"; leer: unbekannt.</summary>
     public string LastAutoTrigger { get; set; } = "";
 
-    /// <summary>Pflege im Leerlauf höchstens täglich, wöchentlich oder monatlich.</summary>
     public IdleFrequency IdleFrequency { get; set; } = IdleFrequency.Daily;
 
-    /// <summary>Wann der letzte Lauf über den Zeitplan begann; schützt vor zu häufigen Starts einer veralteten Aufgabe.</summary>
+    /// <summary>Schützt vor zu häufigen Starts einer veralteten Aufgabe.</summary>
     public DateTime LastScheduledRun { get; set; }
 
-    /// <summary>Priorität des Programms: 0 niedrig, 1 unter normal, 2 normal, 3 höher als normal.</summary>
+    /// <summary>0 niedrig, 1 unter normal, 2 normal, 3 höher als normal.</summary>
     public int ProcessPriority { get; set; } = 1;
 
-    /// <summary>Auch manuelle Läufe schonend im Hintergrund (Windows-Hintergrundmodus für Ein-/Ausgabe).</summary>
+    /// <summary>Auch manuelle Läufe im Windows-Hintergrundmodus für Ein-/Ausgabe.</summary>
     public bool BackgroundPriorityManual { get; set; }
 
     /// <summary>Vor der Boot-Optimierung Windows das Start-Layout neu erstellen lassen.</summary>
     public bool RefreshBootLayout { get; set; } = true;
 
-    // ---------------- Sicherheit ----------------
-
     /// <summary>Vor dem Optimieren auf SMART-Warnungen prüfen und nachfragen.</summary>
     public bool CheckHealthFirst { get; set; } = true;
 
-    /// <summary>
-    /// Automatik (Zeitplan, Leerlauf) pflegt auch Laufwerke mit auffälligen Gesundheitswerten. Kritische Laufwerke bleiben
-    /// immer ausgenommen; von Hand fragt Gimbo weiterhin nach.
-    /// </summary>
+    /// <summary>Kritische Laufwerke bleiben immer ausgenommen; von Hand fragt Gimbo weiterhin nach.</summary>
     public bool AutoDespiteHealthWarning { get; set; }
-
-    // ---------------- Berichte ----------------
 
     /// <summary>Nach jedem Lauf einen Laufwerksbericht speichern.</summary>
     public bool ReportAutoSave { get; set; }
 
-    /// <summary>Erstellte Berichte gleich öffnen.</summary>
     public bool ReportOpenAfter { get; set; } = true;
 
-    /// <summary>Berichte im eigenen Fenster zeigen statt im Browser.</summary>
     public bool ReportInApp { get; set; } = true;
 
-    /// <summary>Ordner für Berichte; leer = %APPDATA%\GimboDefragger\reports.</summary>
+    /// <summary>Leer = %APPDATA%\GimboDefragger\reports.</summary>
     public string? ReportFolder { get; set; }
 
-    /// <summary>Zeitraum des Laufberichts in Tagen (0 = alle).</summary>
+    /// <summary>Tage, 0 = alle.</summary>
     public int ReportRunDays { get; set; } = 30;
 
-    /// <summary>Verlauf der Läufe und der Fragmentierung nach so vielen Tagen von selbst löschen (0 = nie).</summary>
+    /// <summary>Verlauf der Läufe und der Fragmentierung nach so vielen Tagen löschen (0 = nie).</summary>
     public int HistoryKeepDays { get; set; }
-
-    // ---------------- Update ----------------
 
     public bool UpdateCheck { get; set; } = true;
 
@@ -213,113 +182,102 @@ public sealed class AppSettings
     public DateTime LastUpdateCheck { get; set; }
 
 
-    /// <summary>Version, für die Windows schon gebeten wurde, die Symbole neu zu laden (nach einem Update mit neuem Icon).</summary>
+    /// <summary>Version, für die Windows die Symbole schon neu laden sollte (nach einem Update mit neuem Icon).</summary>
     public string? IconsRefreshedFor { get; set; }
 
-    /// <summary>Kantenlänge eines Kästchens der Karte in Pixeln.</summary>
+    /// <summary>Pixel.</summary>
     public int BlockSize { get; set; } = 10;
 
-    /// <summary>Aussehen der Kästchen (0 klassisch, 1 flach, 2 weich, 3 Füllstand, 4 Punkte).</summary>
+    /// <summary>0 klassisch, 1 flach, 2 weich, 3 Füllstand, 4 Punkte.</summary>
     public int MapStyle { get; set; } = 1;
 
-    /// <summary>Kartenfarben farbenblind-freundlich (Blau/Orange statt Rot/Grün).</summary>
+    /// <summary>Blau/Orange statt Rot/Grün.</summary>
     public bool ColorBlindMap { get; set; }
 
-    /// <summary>Laufwerksliste: 0 kompakt (nur Name), 1 normal, 2 ausführlich.</summary>
+    /// <summary>0 kompakt (nur Name), 1 normal, 2 ausführlich.</summary>
     public int DriveListMode { get; set; } = 1;
 
-    /// <summary>Ab dieser Größe gilt eine Datei als groß (wandert bei HDDs nach hinten).</summary>
+    /// <summary>Ab dieser Größe wandert eine Datei bei HDDs nach hinten.</summary>
     public int LargeFileMb { get; set; } = 256;
 
     /// <summary>Große Dateien, die so lange nicht geändert wurden, gelten als selten genutzt.</summary>
     public int ColdDays { get; set; } = 30;
 
-    /// <summary>HDD: Startdateien von Windows und Ordner nach vorne (schnellste Zone).</summary>
+    /// <summary>Startdateien von Windows und Ordner in die schnellste Zone.</summary>
     public bool HddBootFilesFront { get; set; } = true;
 
-    /// <summary>HDD: große, selten genutzte Dateien ans Ende.</summary>
+    /// <summary>Nur große, selten genutzte Dateien.</summary>
     public bool HddLargeToEnd { get; set; } = true;
 
-    /// <summary>HDD: Lücken schließen, freien Platz am Stück.</summary>
+    /// <summary>Lücken schließen, freien Platz am Stück.</summary>
     public bool HddConsolidate { get; set; } = true;
 
-    /// <summary>Dateien bis zu dieser Größe dürfen beim Zusammenschieben kurz ausweichen, um Lücken zu schließen.</summary>
+    /// <summary>Dateien bis zu dieser Größe dürfen kurz ausweichen, um Lücken zu schließen.</summary>
     public int ConsolidateMoveMaxMb { get; set; } = 512;
 
-    /// <summary>SSD: nur Dateien mit mindestens so vielen Fragmenten defragmentieren (schont die SSD).</summary>
+    /// <summary>Schont die SSD: nur Dateien mit mindestens so vielen Fragmenten.</summary>
     public int SsdMinFragments { get; set; } = 20;
 
-    /// <summary>Probelauf: planen und zeigen, aber nichts verschieben.</summary>
+    /// <summary>Planen und zeigen, aber nichts verschieben.</summary>
     public bool DryRun { get; set; }
 
     public bool PauseOnBattery { get; set; } = true;
 
     public AfterRunAction After { get; set; } = AfterRunAction.Nothing;
 
-    /// <summary>Ausgeschlossene Pfade oder Muster (* und ?), z. B. "D:\VMs\*" oder "*.vhdx".</summary>
+    /// <summary>Pfade oder Muster (* und ?), z. B. "D:\VMs\*" oder "*.vhdx".</summary>
     public List<string> Exclusions { get; set; } = new();
 
     public string? LastDrive { get; set; }
 
-    /// <summary>
-    /// Beim Programmstart alle Laufwerke einlesen. Aus (Standard): erst auf Knopfdruck, das schont schlafende Festplatten
-    /// und den Windows-Start. Zeitplan und Leerlauf analysieren ohnehin selbst vor dem Pflegen.
-    /// </summary>
+    /// <summary>Aus schont schlafende Festplatten und den Windows-Start; Zeitplan und Leerlauf analysieren ohnehin selbst.</summary>
     public bool AnalyzeOnStart { get; set; }
 
-    /// <summary>Letzter bekannter Stand je Laufwerk (Schlüssel: Buchstabe wie "D:"), damit die Liste ohne neue Analyse etwas zeigt.</summary>
+    /// <summary>Schlüssel "D:"; damit die Liste ohne neue Analyse etwas zeigt.</summary>
     public Dictionary<string, KnownDrive> Known { get; set; } = new();
 
-    // ---------------- Neu in 1.1 ----------------
-
-    /// <summary>Ordner, die bei HDDs an den schnellen Anfang der Platte kommen (z. B. Spiele, Projekte).</summary>
+    /// <summary>Kommen bei HDDs an den schnellen Anfang der Platte.</summary>
     public List<string> FastFolders { get; set; } = new();
 
-    /// <summary>Eigene Regeln je Laufwerk (Schlüssel "D:").</summary>
+    /// <summary>Schlüssel "D:".</summary>
     public Dictionary<string, DriveRule> DriveRules { get; set; } = new();
 
-    /// <summary>Gibt es Wiederherstellungspunkte (Schattenkopien), werden die großen Umschichtungen ausgelassen: jedes Verschieben
-    /// vergrößert sonst die Schattenkopien, und Windows löscht dafür ältere Wiederherstellungspunkte.</summary>
+    /// <summary>Bei Wiederherstellungspunkten große Umschichtungen auslassen: sie vergrößern die Schattenkopien, Windows löscht dafür ältere Punkte.</summary>
     public bool ShadowCopyGentle { get; set; } = true;
 
-    /// <summary>Vor der ersten Optimierung eines Laufwerks das Dateisystem prüfen (chkdsk /scan).</summary>
+    /// <summary>chkdsk /scan vor der ersten Optimierung eines Laufwerks.</summary>
     public bool CheckBeforeFirstOptimize { get; set; }
 
-    /// <summary>Wann ein Laufwerk zuletzt ohne Befund geprüft wurde.</summary>
+    /// <summary>Letzte Prüfung ohne Befund je Laufwerk.</summary>
     public Dictionary<string, DateTime> CheckedDrives { get; set; } = new();
 
-    /// <summary>Starttyp fremder Defrag-Dienste vor dem Abschalten durch Gimbo ("auto", "delayed-auto", "demand"),
-    /// damit sie beim Wiedereinschalten wieder so starten wie vorher, auch nach einem Neustart.</summary>
+    /// <summary>Starttyp fremder Defrag-Dienste vor dem Abschalten, damit sie beim Wiedereinschalten auch nach einem Neustart wie vorher starten.</summary>
     public Dictionary<string, string> ForeignServiceStart { get; set; } = new();
 
-    /// <summary>Warnen, wenn SMART-Zähler (Sektoren, Fehler, Hitze) seit dem letzten Mal gestiegen sind.</summary>
+    /// <summary>Warnen, wenn SMART-Zähler seit dem letzten Mal gestiegen sind.</summary>
     public bool HealthTrendWarnings { get; set; } = true;
 
-    /// <summary>Eintrag „Mit Gimbo defragmentieren“ im Kontextmenü des Explorers.</summary>
     public bool ExplorerMenu { get; set; }
 
-    /// <summary>Unterbrochene Läufe (Herunterfahren, Neustart, Absturz) beim nächsten Start fortsetzen.</summary>
+    /// <summary>Nach Herunterfahren, Neustart oder Absturz beim nächsten Start fortsetzen.</summary>
     public bool ResumeAfterRestart { get; set; } = true;
 
-    /// <summary>Läufe, die gerade laufen; bleiben stehen, wenn das Programm mittendrin endet.</summary>
+    /// <summary>Bleiben stehen, wenn das Programm mittendrin endet.</summary>
     public List<PendingRun> Pending { get; set; } = new();
 
-    /// <summary>Danach-Aktion der Läufe, die ein Update unterbrochen hat: gilt einmal für den fortgesetzten Durchgang.</summary>
+    /// <summary>Danach-Aktion der von einem Update unterbrochenen Läufe: gilt einmal für den fortgesetzten Durchgang.</summary>
     public AfterRunAction? ResumeAfter { get; set; }
 
     public double WindowLeft { get; set; } = double.NaN;
     public double WindowTop { get; set; } = double.NaN;
-    /// <summary>Ursprüngliche Fenstergröße (erster Start, „Ursprüngliche Größe“ in den Einstellungen).</summary>
+    /// <summary>Erster Start und „Ursprüngliche Größe“.</summary>
     public const double DefaultWindowWidth = 1320, DefaultWindowHeight = 860;
 
     public double WindowWidth { get; set; } = DefaultWindowWidth;
     public double WindowHeight { get; set; } = DefaultWindowHeight;
     public bool WindowMaximized { get; set; }
 
-    /// <summary>
-    /// Einstellungen für einen Lauf auf diesem Laufwerk: allgemeine Werte mit den Regeln des Laufwerks überlagert.
-    /// gentle: Wiederherstellungspunkte vorhanden, große Umschichtungen auslassen.
-    /// </summary>
+    /// <summary>Allgemeine Werte mit den Regeln des Laufwerks überlagert; gentle: Wiederherstellungspunkte vorhanden.</summary>
     public AppSettings ForDrive(string letter, bool gentle = false)
     {
         var s = (AppSettings)MemberwiseClone();
@@ -342,20 +300,18 @@ public sealed class AppSettings
         return s;
     }
 
-    // ---------------- Laden und Speichern ----------------
-
     internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         // Handbearbeitung: ein Komma am Ende oder ein Kommentar macht die Datei nicht unlesbar
         AllowTrailingCommas = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
-        // Unbekannte Enum-Namen (etwa aus einer neueren Version nach einem Downgrade) verwerfen nicht die ganze Datei
+        // unbekannte Enum-Namen (etwa nach einem Downgrade) verwerfen nicht die ganze Datei
         Converters = { new TolerantEnumConverter() },
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
-    /// <summary>Speichern aus mehreren Threads nicht ineinander laufen lassen (gemeinsame .tmp-Datei).</summary>
+    /// <summary>Mehrere Threads teilen sich die .tmp-Datei.</summary>
     private static readonly object SaveLock = new();
 
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboDefragger");
@@ -378,8 +334,7 @@ public sealed class AppSettings
         for (string? p = full; p != null && p.Length > stop.Length; p = Path.GetDirectoryName(p))
         {
             FileSystemInfo info = File.Exists(p) ? new FileInfo(p) : new DirectoryInfo(p);
-            // erst das Kennzeichen (liefert jedes Dateisystem): die Frage nach dem Ziel kann auf FAT oder manchen NAS mit einem
-            // Fehler statt „keine Verknüpfung“ antworten
+            // erst das Kennzeichen: die Frage nach dem Ziel kann auf FAT oder manchen NAS mit Fehler statt „keine Verknüpfung“ antworten
             if (!info.Exists || !info.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
             try
             {
@@ -394,35 +349,35 @@ public sealed class AppSettings
     }
 
     /// <summary>
-    /// Kopieren, ohne in eine vorhandene Zieldatei zu schreiben: erst daneben neu anlegen, dann umbenennen. Ein harter Link (kein
-    /// Analysepunkt, LinkOnPath sieht ihn nicht) auf eine fremde Datei wird so ersetzt statt mit Adminrechten überschrieben.
+    /// Erst daneben neu anlegen, dann umbenennen: ein harter Link auf eine fremde Datei (für LinkOnPath unsichtbar) wird so ersetzt
+    /// statt mit Adminrechten überschrieben.
     /// </summary>
     public static void CopyFresh(string src, string dest)
     {
         string tmp = dest + ".neu";
         File.Delete(tmp);
         File.Copy(src, tmp);
-        // die Kopie erbt den Schreibschutz der Quelle: so bliebe sie nach einem gescheiterten Umbenennen unlöschbar liegen
+        // erbt den Schreibschutz der Quelle: bliebe sonst nach gescheitertem Umbenennen unlöschbar liegen
         File.SetAttributes(tmp, FileAttributes.Normal);
         try { File.Move(tmp, dest, true); }
         catch { File.Delete(tmp); throw; }
     }
 
-    /// <summary>Neue Zwischendatei: eine vorhandene (vielleicht ein harter Link auf eine fremde Datei) nur entfernen, nie hineinschreiben.</summary>
+    /// <summary>Eine vorhandene (vielleicht harter Link auf eine fremde Datei) nur entfernen, nie hineinschreiben.</summary>
     public static FileStream CreateFresh(string path)
     {
         File.Delete(path);
         return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
     }
 
-    /// <summary>Vor dem Schreiben oder Löschen: IOException, wenn eine Verknüpfung auf dem Weg liegt.</summary>
+    /// <summary>Vor dem Schreiben oder Löschen.</summary>
     public static void ThrowIfLinked(string path)
     {
         if (LinkOnPath(path) is { } link)
             throw new IOException(L.T("Gimbo schreibt aus Sicherheitsgründen nicht durch eine Verknüpfung: ", "For safety Gimbo does not write through a link: ") + link);
     }
 
-    /// <summary>Ordner anlegen, aber nie durch eine Verknüpfung hindurch (sonst IOException).</summary>
+    /// <summary>Nie durch eine Verknüpfung hindurch (sonst IOException).</summary>
     public static string RealDir(string dir)
     {
         ThrowIfLinked(dir);
@@ -438,23 +393,22 @@ public sealed class AppSettings
 
     private static string Target => OverridePath ?? FilePath;
 
-    /// <summary>Die Datei war da, ließ sich aber nicht lesen (auch die Sicherung nicht): dann nichts an Windows-Aufgaben ändern.</summary>
+    /// <summary>Datei da, aber samt Sicherung unlesbar: dann nichts an Windows-Aufgaben ändern.</summary>
     [JsonIgnore]
     public bool LoadFailed { get; private set; }
 
-    /// <summary>Die Einstellungsdatei war unlesbar und wurde hierhin weggesichert (null: alles in Ordnung).
-    /// Damit kann die Oberfläche einmal darauf hinweisen, dass Einstellungen zurückgesetzt oder aus der Sicherung geholt wurden.</summary>
+    /// <summary>Wohin die unlesbare Datei weggesichert wurde (null: alles in Ordnung), für einen einmaligen Hinweis.</summary>
     [JsonIgnore]
     public string? BrokenCopy { get; private set; }
 
-    /// <summary>Die Einstellungen kamen aus der Sicherung (.bak), weil die eigentliche Datei unlesbar war.</summary>
+    /// <summary>Aus der .bak, weil die eigentliche Datei unlesbar war.</summary>
     [JsonIgnore]
     public bool RestoredFromBackup { get; private set; }
 
-    /// <summary>Die Zieldatei war beim Laden unlesbar: beim nächsten Speichern nicht über die (gute) Sicherung kopieren.</summary>
+    /// <summary>Beim Laden unlesbar: beim Speichern nicht über die (gute) Sicherung kopieren.</summary>
     private bool _targetUnreadable;
 
-    /// <summary>Eine unlesbare Datei ließ sich nicht wegsichern: die Sicherung in dieser Sitzung gar nicht anfassen.</summary>
+    /// <summary>Unlesbare Datei nicht weggesichert: die Sicherung in dieser Sitzung nicht anfassen.</summary>
     private bool _keepBackup;
 
     public static AppSettings Load()
@@ -502,10 +456,7 @@ public sealed class AppSettings
         };
     }
 
-    /// <summary>
-    /// Liest die Datei; hält sie gerade ein anderes Programm (Virenscanner, Synchronisierung) fest, kurz warten und erneut
-    /// versuchen, statt sie gleich als kaputt zu werten und die Einstellungen zurückzusetzen.
-    /// </summary>
+    /// <summary>Hält ein anderes Programm (Virenscanner, Synchronisierung) die Datei fest, kurz warten statt sie als kaputt zu werten.</summary>
     internal static string ReadShared(string file)
     {
         for (int i = 1; ; i++)
@@ -523,10 +474,10 @@ public sealed class AppSettings
         }
     }
 
-    /// <summary>Kopiert eine unlesbare Datei nach "&lt;Datei&gt;.defekt-&lt;Zeitstempel&gt;", außer es gibt schon eine Kopie mit gleichem Inhalt.</summary>
+    /// <summary>Nach "&lt;Datei&gt;.defekt-&lt;Zeitstempel&gt;", außer es gibt schon eine Kopie mit gleichem Inhalt.</summary>
     private static string? SaveBrokenCopy(string file)
     {
-        // eine Verknüpfung könnte auf eine nur für Admins lesbare Datei zeigen: deren Inhalt nie lesbar daneben legen
+        // eine Verknüpfung könnte auf eine nur für Admins lesbare Datei zeigen: deren Inhalt nie daneben legen
         if (LinkOnPath(file) != null) return null;
         try
         {
@@ -545,7 +496,7 @@ public sealed class AppSettings
             }
             var copy = Path.Combine(dir, $"{name}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}");
             ThrowIfLinked(copy);
-            // der Name ist vorhersagbar: ein dort angelegter harter Link auf eine fremde Datei wird ersetzt, nie beschrieben
+            // vorhersagbarer Name: ein dort angelegter harter Link auf eine fremde Datei wird ersetzt, nie beschrieben
             using (var fs = CreateFresh(copy)) fs.Write(bytes);
             return copy;
         }
@@ -556,7 +507,7 @@ public sealed class AppSettings
         }
     }
 
-    /// <summary>Unsinnige Werte (Handeingabe, alte Versionen) auf einen gültigen Bereich bringen.</summary>
+    /// <summary>Unsinnige Werte (Handeingabe, alte Versionen) in den gültigen Bereich bringen.</summary>
     public void Normalize()
     {
         LargeFileMb = Math.Clamp(LargeFileMb, 1, 1024 * 1024);
@@ -641,7 +592,7 @@ public sealed class AppSettings
         foreach (var k in dict.Where(kv => kv.Value is null).Select(kv => kv.Key).ToList()) dict.Remove(k);
     }
 
-    /// <summary>Speichern; false, wenn es nicht ging (Einstellungen sind nicht kritisch, nur wer darauf aufbaut, fragt nach).</summary>
+    /// <summary>false, wenn es nicht ging (nicht kritisch, nur wer darauf aufbaut, fragt nach).</summary>
     public bool Save()
     {
         lock (SaveLock)
@@ -655,7 +606,7 @@ public sealed class AppSettings
                 ThrowIfLinked(Target);
                 string bak = Target + ".bak";
                 ThrowIfLinked(bak);
-                // Durchschreiben: nach einem Stromausfall kurz nach dem Speichern stünde sonst eine Datei voller Nullbytes da
+                // Durchschreiben: nach einem Stromausfall stünde sonst eine Datei voller Nullbytes da
                 using (var fs = CreateFresh(tmp))
                 {
                     JsonSerializer.Serialize(fs, this, Json);
@@ -665,12 +616,12 @@ public sealed class AppSettings
                 {
                     try
                     {
-                        // letzte gute Fassung als Sicherung behalten: umbenennen statt kopieren, die alte Datei ist längst auf der Platte
+                        // letzte gute Fassung als Sicherung: umbenennen statt kopieren, sie ist längst auf der Platte
                         File.Replace(tmp, Target, bak, ignoreMetadataErrors: true);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        // z. B. gesperrte oder schreibgeschützte Sicherung: wie früher kopieren und ersetzen
+                        // z. B. gesperrte oder schreibgeschützte Sicherung: kopieren und ersetzen
                         if (File.Exists(Target))
                         {
                             try { CopyFresh(Target, bak); }
@@ -681,9 +632,8 @@ public sealed class AppSettings
                 }
                 else
                 {
-                    // Zieldatei fehlt oder war unlesbar: die (gute) Sicherung nicht mit der kaputten Datei überschreiben.
-                    // Danach ist die Zieldatei gut, und das Original liegt als .defekt-Kopie daneben.
-                    // War sie beim Laden nur länger gesperrt, fehlt die Kopie noch: jetzt nachholen, sonst geht sie verloren
+                    // fehlt oder war unlesbar: die (gute) Sicherung nicht überschreiben; das Original liegt als .defekt-Kopie daneben,
+                    // war es beim Laden nur gesperrt, fehlt die Kopie noch: jetzt nachholen
                     if (_targetUnreadable && BrokenCopy == null && File.Exists(Target)) BrokenCopy = SaveBrokenCopy(Target);
                     File.Move(tmp, Target, true);
                 }
@@ -701,9 +651,8 @@ public sealed class AppSettings
 }
 
 /// <summary>
-/// Liest Enums als Namen wie <see cref="JsonStringEnumConverter"/>, wirft bei unbekannten Namen aber nicht: dann kommt ein
-/// nicht definierter Wert heraus, den <see cref="AppSettings.Normalize"/> auf den Standard setzt bzw. verwirft.
-/// So macht ein einzelner neuer Wert (etwa nach einem Downgrade) nicht die ganze Datei unlesbar.
+/// Wie <see cref="JsonStringEnumConverter"/>, aber unbekannte Namen ergeben einen undefinierten Wert, den <see cref="AppSettings.Normalize"/>
+/// korrigiert: ein neuer Wert (etwa nach einem Downgrade) macht nicht die ganze Datei unlesbar.
 /// </summary>
 internal sealed class TolerantEnumConverter : JsonConverterFactory
 {

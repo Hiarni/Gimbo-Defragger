@@ -4,8 +4,7 @@ using System.Windows.Interop;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>Bildschirm-Helfer für die Fenster am Infobereich (Karte, Hinweis): alles in echten Pixeln, damit es bei
-/// mehreren Bildschirmen mit unterschiedlicher Skalierung passt.</summary>
+/// <summary>Bildschirm-Helfer für Karte und Hinweis, alles in echten Pixeln (mehrere Bildschirme mit unterschiedlicher Skalierung).</summary>
 public static partial class TrayNative
 {
     [StructLayout(LayoutKind.Sequential)]

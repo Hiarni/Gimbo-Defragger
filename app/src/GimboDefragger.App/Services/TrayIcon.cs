@@ -9,11 +9,7 @@ using Forms = System.Windows.Forms;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Symbol im Infobereich: Darüberfahren zeigt nur den Windows-Tooltip, ein Linksklick öffnet (und schließt) eine Karte
-/// mit dem Fortschritt, ein Doppelklick öffnet das Fenster, der Rechtsklick ein Menü im Stil des Programms.
-/// Hinweise laufen über <see cref="Notifier"/>.
-/// </summary>
+/// <summary>Symbol im Infobereich: Linksklick schaltet eine Karte mit dem Fortschritt, Doppelklick öffnet das Fenster, Rechtsklick ein Menü im Stil des Programms.</summary>
 public sealed class TrayIcon : IDisposable
 {
     /// <summary>So lange bleibt die Karte, wenn die Maus weder über Symbol noch Karte ist (sonst bis zum Klick daneben).</summary>
@@ -48,8 +44,7 @@ public sealed class TrayIcon : IDisposable
         _shell = new ShellIcon(_iconImage.Handle, App.Title, text => Debug.WriteLine(text));
         _shell.Message += OnMessage;
         _shell.AddedChanged += _ => RaiseAvailable();
-        // Skalierung geändert (ohne Abmelden): Symbol in passender Größe neu laden, sonst bleibt es unscharf.
-        // Nicht direkt in der Meldung, sondern kurz danach und gesammelt (Windows schickt oft mehrere hintereinander).
+        // Skalierung geändert: Symbol in passender Größe neu laden, sonst unscharf; kurz danach und gesammelt, Windows schickt oft mehrere Meldungen.
         _iconCheck = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _iconCheck.Tick += (_, _) => { _iconCheck.Stop(); UpdateIconSize(); };
         _shell.IconSizeMayHaveChanged += () => { _iconCheck.Stop(); _iconCheck.Start(); };
@@ -78,11 +73,9 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>Ob das Symbol gewünscht und wirklich im Infobereich ist. Nur dann darf sich das Fenster dorthin verstecken,
-    /// sonst wäre das Programm nicht mehr erreichbar (z. B. wenn der Explorer beim Windows-Start nicht antwortet).</summary>
+    /// <summary>Gewünscht und wirklich im Infobereich: nur dann darf sich das Fenster dorthin verstecken, sonst wäre das Programm nicht erreichbar.</summary>
     public bool Available => !_disposed && _visible && _shell.Added;
 
-    /// <summary><see cref="Available"/> hat sich geändert (neuer Wert).</summary>
     public event Action<bool>? AvailableChanged;
 
     private bool _lastAvailable;
@@ -151,8 +144,6 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    // ---------------- Karte ----------------
-
     private TrayNative.Rect IconRect() =>
         _shell.Bounds() ?? new TrayNative.Rect { Left = _lastPoint.X - 12, Top = _lastPoint.Y - 12, Right = _lastPoint.X + 12, Bottom = _lastPoint.Y + 12 };
 
@@ -209,10 +200,7 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>
-    /// Die Karte bleibt, bis man daneben klickt (oder das Symbol erneut anklickt) und wird jede Sekunde aufgefrischt.
-    /// Ist die Maus länger weg von Symbol und Karte, schließt sie von selbst.
-    /// </summary>
+    /// <summary>Die Karte bleibt bis zum Klick daneben (oder auf das Symbol), frischt sich jede Sekunde auf und schließt, wenn die Maus länger weg ist.</summary>
     private void Watch()
     {
         if (_card is not { IsVisible: true } card) { _watch.Stop(); return; }
@@ -232,8 +220,6 @@ public sealed class TrayIcon : IDisposable
             catch { HideCard(); }
         }
     }
-
-    // ---------------- Menü ----------------
 
     /// <summary>x, y: Lage aus WM_CONTEXTMENU (Bildschirmpixel), bei Tastatur (Win+B, Menütaste) die des Symbols.</summary>
     private void ShowMenu(int x, int y)
@@ -257,13 +243,10 @@ public sealed class TrayIcon : IDisposable
         };
         _menu = menu;
         menu.IsOpen = true;
-        // Ohne Vordergrundfenster schließt das Menü nicht, wenn man daneben klickt, und Tastatur (Pfeile, Esc) geht nicht.
-        // Vordergrund bekommt das Popup des Menüs selbst (erst nach IsOpen vorhanden), wie bei Hardcodet.NotifyIcon.
+        // Ohne Vordergrundfenster schließt das Menü beim Klick daneben nicht und Tastatur geht nicht; Vordergrund bekommt das Popup selbst (erst nach IsOpen vorhanden).
         var popup = PresentationSource.FromVisual(menu) is HwndSource source ? source.Handle : IntPtr.Zero;
         ShellIcon.TakeForeground(popup);
     }
-
-    // ---------------- Tooltip-Text (für Sprachausgabe) und Hinweise ----------------
 
     private void UpdateTip()
     {

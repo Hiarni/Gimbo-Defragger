@@ -16,7 +16,7 @@
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <!--  eine mittige Spalte (wie im Gimbo Backup): schmal füllt sie das Fenster, auf Breitbild bleibt sie lesbar breit und mittig  -->
+        <!--  eine mittige Spalte: schmal füllt sie das Fenster, auf Breitbild bleibt sie lesbar breit  -->
         <Style x:Key="Column" TargetType="StackPanel">
             <Setter Property="MaxWidth" Value="{StaticResource PageWidth.Column}" />
             <Setter Property="Margin" Value="0,0,12,24" />
@@ -39,7 +39,6 @@
 
         <TabControl x:Name="Tabs" Grid.Row="1" Padding="0,0,12,0" SelectedIndex="{Binding SettingsTab}" Style="{StaticResource UiPageTabs}" Tag="{StaticResource PageWidth.Column}">
 
-            <!-- ============ Allgemein ============ -->
             <TabItem Header="{l:T 'Allgemein', 'General'}">
                 <ScrollViewer Style="{StaticResource TabScroller}">
                     <StackPanel Style="{StaticResource Column}">
@@ -110,7 +109,6 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ============ Optimieren ============ -->
             <TabItem Header="{l:T 'Optimieren', 'Optimize'}">
                 <ScrollViewer Style="{StaticResource TabScroller}">
                     <StackPanel Style="{StaticResource Column}">
@@ -177,7 +175,6 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ============ Sicherheit ============ -->
             <TabItem Header="{l:T 'Sicherheit', 'Safety'}">
                 <ScrollViewer Style="{StaticResource TabScroller}">
                     <StackPanel Style="{StaticResource Column}">
@@ -223,7 +220,6 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ============ Erweitert ============ -->
             <TabItem Header="{l:T 'Erweitert', 'Advanced'}">
                 <ScrollViewer Style="{StaticResource TabScroller}">
                     <StackPanel Style="{StaticResource Column}">
@@ -297,7 +293,6 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ============ Über ============ -->
             <TabItem Header="{l:T 'Über', 'About'}">
                 <ScrollViewer Style="{StaticResource TabScroller}">
                     <StackPanel Style="{StaticResource Column}">
@@ -320,7 +315,7 @@
                             </c:SettingCard>
                         </c:SettingGroup>
 
-                        <!-- eingebauter Changelog (wie Gimbo Wall): installierte Version und alle früheren, je zum Aufklappen -->
+                        <!-- eingebauter Changelog: installierte Version und alle früheren, je zum Aufklappen -->
                         <TextBlock Style="{StaticResource UiGroupTitle}" Text="{l:T 'Changelog', 'Changelog'}" />
                         <StackPanel>
                             <StackPanel.Resources>

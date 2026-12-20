@@ -1,9 +1,6 @@
 namespace GimboDefragger.Core.Model;
 
-/// <summary>
-/// Sortierte Menge mit „größtes Element ≤ Schranke“ in O(log n) (Treap). SortedSet kann das nur über GetViewBetween,
-/// und das zählt bei jedem Aufruf den ganzen Bereich durch – bei Hunderttausenden Dateien und Lücken viel zu langsam.
-/// </summary>
+/// <summary>Sortierte Menge mit „größtes Element ≤ Schranke“ in O(log n) (Treap); SortedSet.GetViewBetween zählt je Aufruf durch, zu langsam.</summary>
 public sealed class OrderedIndex<T>(IComparer<T> comparer)
 {
     private sealed class Node(T value, int pri)

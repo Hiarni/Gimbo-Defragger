@@ -7,7 +7,6 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Prüfung 2.3.5: „verschoben“ gilt nur für den letzten Lauf auf demselben Modell.</summary>
 public class Audit_review4Tests
 {
     [Fact]
@@ -124,8 +123,7 @@ public class Audit_review4Tests
     [Fact]
     public void A_file_joined_by_a_later_step_does_not_count_as_skipped()
     {
-        // 40 Plätze zu 30 Clustern mit je 29 frei dahinter, am Ende 50 frei: die zweiteilige Datei (60) passt erst,
-        // nachdem „Lücken schließen“ Platz gemacht hat
+        // 40 Plätze zu 30 Clustern mit je 29 frei dahinter, am Ende 50 frei: die zweiteilige Datei (60) passt erst nach „Lücken schließen“
         var vol = new SimVolume(new VolumeInfo
         {
             Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = 39 * 59 + 30 + 50, TotalBytes = (39 * 59 + 30 + 50) * 4096L, Media = MediaKind.Hdd,
@@ -310,7 +308,7 @@ public class Audit_review4Tests
     public void Forecast_does_not_mix_old_total_points_with_new_fixable_ones()
     {
         var t = new DateTime(2026, 12, 1);
-        // drei Punkte von vor dem Update (nur Gesamtwert), dann einer mit behebbarem Anteil: die Gerade darf nicht kippen
+        // drei alte Punkte (nur Gesamtwert), dann einer mit behebbarem Anteil: die Gerade darf nicht kippen
         var pts = new List<FragPoint> { new(t, 0.080), new(t.AddDays(2), 0.082), new(t.AddDays(4), 0.084), new(t.AddDays(6), 0.086, Actionable: 0.01) };
         var f = FragHistory.Forecast(pts, 20)!;
         Assert.True(f.PerWeek > 0);

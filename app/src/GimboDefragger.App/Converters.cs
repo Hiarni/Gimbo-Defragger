@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace GimboDefragger.App;
 
-/// <summary>Textfarben nach Bedeutung im aktuellen Design (lesbar nach WCAG AA), wie beim Gimbo Converter.</summary>
+/// <summary>Textfarben nach Bedeutung im aktuellen Design (lesbar nach WCAG AA).</summary>
 public static class ThemeColors
 {
     static ThemeColors()
@@ -57,7 +57,6 @@ public sealed class NotConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => !(value is bool b && b);
 }
 
-/// <summary>Text vorhanden → sichtbar (für die übernommenen Ui-Vorlagen).</summary>
 public sealed class TextVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>

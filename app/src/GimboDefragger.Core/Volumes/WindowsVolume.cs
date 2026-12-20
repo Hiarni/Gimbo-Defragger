@@ -8,9 +8,8 @@ using Microsoft.Win32.SafeHandles;
 namespace GimboDefragger.Core.Volumes;
 
 /// <summary>
-/// Echtes Laufwerk über die Defragmentierungs-Schnittstelle von Windows. Verschoben wird ausschließlich mit
-/// FSCTL_MOVE_FILE: Das Dateisystem kopiert die Cluster selbst und schaltet erst danach um, die Daten bleiben
-/// auch bei Stromausfall gültig. Eingelesen wird bei NTFS direkt aus der MFT (sehr schnell), sonst über die Ordner.
+/// Verschoben wird nur mit FSCTL_MOVE_FILE: das Dateisystem kopiert selbst und schaltet erst danach um, die Daten bleiben
+/// auch bei Stromausfall gültig. Eingelesen wird bei NTFS direkt aus der MFT, sonst über die Ordner.
 /// </summary>
 public sealed unsafe class WindowsVolume : IVolume
 {
@@ -46,8 +45,6 @@ public sealed unsafe class WindowsVolume : IVolume
     private LcnRange MftZone => _hasNtfsData && _ntfs.MftZoneEnd > _ntfs.MftZoneStart
         ? new LcnRange(_ntfs.MftZoneStart, _ntfs.MftZoneEnd - _ntfs.MftZoneStart)
         : default;
-
-    // ---------------- Belegung ----------------
 
     public ClusterBitmap ReadBitmap(CancellationToken ct)
     {
@@ -176,12 +173,10 @@ public sealed unsafe class WindowsVolume : IVolume
         return used;
     }
 
-    // ---------------- Dateien öffnen, Lage abfragen, verschieben ----------------
-
     private SafeFileHandle OpenFile(FileItem f)
     {
-        // Verschlüsselte Dateien (EFS) lassen sich nur mit einem Handle mit Datenzugriff verschieben; mit Sicherungsrechten
-        // geht das auch ohne den Schlüssel des Besitzers. Klappt es nicht, reicht für die Lage das einfache Handle.
+        // EFS-Dateien brauchen zum Verschieben ein Handle mit Datenzugriff (mit Sicherungsrechten auch ohne Schlüssel des
+        // Besitzers); klappt es nicht, reicht für die Lage das einfache Handle
         if ((f.Flags & FileFlags.Encrypted) != 0 && (f.Flags & FileFlags.Mft) == 0)
         {
             var h = OpenFile(f, Native.FILE_READ_ATTRIBUTES | Native.FILE_READ_DATA | Native.SYNCHRONIZE);
@@ -216,8 +211,8 @@ public sealed unsafe class WindowsVolume : IVolume
         // Datei nicht erreichbar: ist das ganze Laufwerk weg, endet der Lauf mit Fehler statt alle Dateien als gesperrt zu zählen
         if (h.IsInvalid)
         {
-            // seit der Analyse gelöscht (Papierkorb geleert): keine Lage mehr, ihr Platz ist frei (wie in Move). Nur über die
-            // Datei-ID sicher; über den Pfad heißt „nicht gefunden“ oft nur „Ordner umbenannt“
+            // seit der Analyse gelöscht: keine Lage mehr, Platz frei; nur über die Datei-ID sicher, über den Pfad heißt
+            // „nicht gefunden“ oft nur „Ordner umbenannt“
             if (file.Id != 0 && Marshal.GetLastWin32Error() is Native.ERROR_FILE_NOT_FOUND or 3 /* path not found */ or Native.ERROR_INVALID_PARAMETER) return [];
             EnsureAlive();
             return null;
@@ -296,11 +291,9 @@ public sealed unsafe class WindowsVolume : IVolume
     }
 
     /// <summary>
-    /// Ordnet einen Fehler von FSCTL_MOVE_FILE einem Ergebnis zu. Ohne Belegungs-Abfrage (bitmapBlocked) ist ERROR_ACCESS_DENIED
-    /// eine Ablehnung, deren Grund offen bleibt (Refused). Sonst entscheidet die frische Belegung: Ziel belegt → TargetBusy;
-    /// Ziel frei und trotzdem verweigert → Refused: frisch freigegebene Cluster (NTFS-Prüfpunkt noch nicht durch) oder die Datei
-    /// selbst lässt sich nicht verschieben (EFS ohne Zugriff, in Benutzung …). Das entscheidet die Engine, die weiß, was sie
-    /// gerade selbst frei gemacht hat.
+    /// Ohne Belegungsabfrage ist ERROR_ACCESS_DENIED eine Ablehnung mit offenem Grund (Refused). Sonst: Ziel belegt → TargetBusy;
+    /// Ziel frei und verweigert → Refused (frisch freigegeben, Prüfpunkt noch nicht durch, oder Datei nicht verschiebbar wie EFS
+    /// ohne Zugriff); das entscheidet die Engine, die weiß, was sie selbst frei gemacht hat.
     /// </summary>
     internal static MoveResult MapMoveError(int err, bool bitmapBlocked, Func<bool> isFreeNow)
     {
@@ -308,8 +301,6 @@ public sealed unsafe class WindowsVolume : IVolume
         if (!isFreeNow()) return MoveResult.TargetBusy;
         return err == Native.ERROR_ACCESS_DENIED ? MoveResult.Refused : MoveResult.Failed;
     }
-
-    // ---------------- Einlesen ----------------
 
     /// <summary>Windows verweigert die Belegungs-Abfrage (z. B. Xbox-Spielefilter). Freie Ziele prüft NTFS dann beim Verschieben selbst.</summary>
     public bool BitmapBlocked { get; private set; }
@@ -511,10 +502,7 @@ public sealed unsafe class WindowsVolume : IVolume
     internal static bool IsSystemDir(string name) =>
         name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || name.Equals("$Extend", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Kennzeichen eines Eintrags beim Einlesen über die Ordner. underSystem: der Eintrag ist selbst ein Systemordner im Stamm
-    /// oder liegt darin. Auf FAT/exFAT bleiben Ordner, Dateien mit System-Attribut und bekannte Bootlader liegen.
-    /// </summary>
+    /// <summary>Kennzeichen beim Einlesen über die Ordner; underSystem: selbst Systemordner im Stamm oder darin.</summary>
     internal static FileFlags TreeFlags(string name, FileAttributes attr, bool isNtfs, bool atRoot, bool underSystem)
     {
         bool isDir = (attr & FileAttributes.Directory) != 0;

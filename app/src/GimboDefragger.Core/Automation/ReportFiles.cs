@@ -3,7 +3,7 @@ using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
 
-/// <summary>Art eines gespeicherten Berichts (steht als &lt;meta name="gimbo-report"&gt; in der HTML-Datei).</summary>
+/// <summary>Steht als &lt;meta name="gimbo-report"&gt; in der HTML-Datei.</summary>
 public enum ReportKind
 {
     Drive,
@@ -12,21 +12,18 @@ public enum ReportKind
     Unknown,
 }
 
-/// <summary>Ein gespeicherter Bericht im Berichtsordner.</summary>
 public sealed record ReportFile(string Path, ReportKind Kind, string Subject, DateTime Created, long Size, bool Auto = false)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
 }
 
-/// <summary>Liest den Berichtsordner: Art und Thema aus den Meta-Angaben am Anfang der Datei, neueste zuerst.</summary>
 public static partial class ReportFiles
 {
     public const string MetaKind = "gimbo-report";
     public const string MetaSubject = "gimbo-subject";
-    /// <summary>Automatisch nach einem Lauf gespeichert: nur solche räumt Gimbo selbst wieder weg.</summary>
+    /// <summary>Nur automatisch gespeicherte Berichte räumt Gimbo selbst wieder weg.</summary>
     public const string MetaAuto = "gimbo-auto";
 
-    /// <summary>Kennzeichnet einen fertigen Bericht als automatisch gespeichert.</summary>
     public static string MarkAuto(string html)
     {
         int i = html.IndexOf("<head>", StringComparison.Ordinal);
@@ -41,11 +38,10 @@ public static partial class ReportFiles
         _ => "unknown",
     };
 
-    /// <summary>Meta-Zeilen für den Kopf eines Berichts.</summary>
     public static string MetaTags(ReportKind kind, string subject) =>
         $"<meta name=\"{MetaKind}\" content=\"{KindValue(kind)}\"><meta name=\"{MetaSubject}\" content=\"{System.Net.WebUtility.HtmlEncode(subject)}\">";
 
-    /// <summary>Art und Thema aus dem Anfang einer HTML-Datei; fremde Dateien ergeben <see cref="ReportKind.Unknown"/>.</summary>
+    /// <summary>Fremde Dateien ergeben <see cref="ReportKind.Unknown"/>.</summary>
     public static (ReportKind Kind, string Subject) ParseHead(string head)
     {
         var kind = ReportKind.Unknown;
@@ -61,10 +57,7 @@ public static partial class ReportFiles
         return (kind, subject);
     }
 
-    /// <summary>
-    /// Alle Berichte von Gimbo im Ordner, neueste zuerst; der Ordner darf fehlen. Fremde HTML-Dateien (ohne Meta-Angabe, z. B.
-    /// in einem selbst gewählten Ordner wie „Dokumente“) erscheinen nicht, sonst lägen sie einen Klick vom Papierkorb entfernt.
-    /// </summary>
+    /// <summary>Neueste zuerst; fremde HTML-Dateien ohne Meta-Angabe erscheinen nicht, sonst lägen sie einen Klick vom Papierkorb entfernt.</summary>
     public static List<ReportFile> List(string folder)
     {
         var list = new List<ReportFile>();
@@ -83,7 +76,7 @@ public static partial class ReportFiles
         return list.OrderByDescending(r => r.Created).ToList();
     }
 
-    /// <summary>Angaben eines einzelnen Berichts (aus den Meta-Angaben im Kopf); null, wenn er nicht lesbar ist.</summary>
+    /// <summary>null, wenn nicht lesbar.</summary>
     public static ReportFile? Read(string file)
     {
         try
@@ -104,17 +97,13 @@ public static partial class ReportFiles
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>
-    /// Berichte aus dem früheren Standardordner in den neuen holen und die leeren alten Ordner entfernen.
-    /// Was schon da ist oder sich nicht verschieben lässt, bleibt liegen; gibt die Zahl der verschobenen Berichte zurück.
-    /// </summary>
+    /// <summary>Berichte aus dem alten Standardordner holen; Vorhandenes und nicht Verschiebbares bleibt liegen. Rückgabe: Zahl verschobener Berichte.</summary>
     public static int MoveOld(string oldRoot, string target)
     {
         int moved = 0;
         foreach (var old in new[] { Path.Combine(oldRoot, "Berichte"), Path.Combine(oldRoot, "Reports") })
         {
-            // eine Verknüpfung könnte auf Dateien zeigen, die nur Admins lesen dürfen: nie von dort holen
-            // (unter „Dokumente“ greift LinkOnPath nicht, darum direkt am Ordner und seinem Elternordner fragen)
+            // eine Verknüpfung könnte auf Dateien nur für Admins zeigen; LinkOnPath greift unter „Dokumente“ nicht, darum hier selbst prüfen
             if (!Directory.Exists(old) || IsLink(old) || IsLink(oldRoot)) continue;
             AppSettings.RealDir(target);
             foreach (var f in Directory.GetFiles(old, "*.html"))
@@ -130,14 +119,11 @@ public static partial class ReportFiles
         return moved;
     }
 
-    /// <summary>
-    /// Automatisch gespeicherte Laufwerksberichte, die älter als <paramref name="days"/> Tage sind (0 = keine).
-    /// Was von Hand gespeichert wurde, bleibt, fremde Dateien sowieso.
-    /// </summary>
+    /// <summary>Nur automatisch gespeicherte Laufwerksberichte (days 0 = keine); von Hand Gespeichertes und Fremdes bleibt.</summary>
     public static List<string> OldDriveReports(string folder, int days, DateTime now) => days <= 0 ? []
         : List(folder).Where(r => r.Auto && r.Kind == ReportKind.Drive && r.Created < now.AddDays(-days)).Select(r => r.Path).ToList();
 
-    /// <summary>Echte Verknüpfung (Junction, Symlink)? OneDrive-Ordner sind auch Analysepunkte, aber ohne Ziel: die zählen nicht.</summary>
+    /// <summary>Nur Junction/Symlink; OneDrive-Ordner sind Analysepunkte ohne Ziel und zählen nicht.</summary>
     public static bool IsLink(string dir)
     {
         var d = new DirectoryInfo(dir);
@@ -146,10 +132,7 @@ public static partial class ReportFiles
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; } // unbekannte Art: lieber nicht
     }
 
-    /// <summary>
-    /// Bericht als neue Datei schreiben; gibt es den Namen schon (zwei Berichte in derselben Sekunde), durchnummerieren.
-    /// Scheitert das Schreiben (Platte voll), die halbe Datei löschen und den Fehler weitergeben, statt weiterzunummerieren.
-    /// </summary>
+    /// <summary>Belegter Name wird durchnummeriert; scheitert das Schreiben (Platte voll), halbe Datei löschen und Fehler weitergeben.</summary>
     public static string Write(string folder, string name, string html)
     {
         AppSettings.RealDir(folder);
@@ -175,7 +158,6 @@ public static partial class ReportFiles
         }
     }
 
-    /// <summary>Dateiname ohne verbotene Zeichen.</summary>
     public static string SafeName(string name)
     {
         foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');

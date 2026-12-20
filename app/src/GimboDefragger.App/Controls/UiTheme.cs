@@ -16,14 +16,8 @@ public enum UiTone
     Orange,
 }
 
-/// <summary>
-/// Farben der Ui-Bausteine als Anwendungs-Ressourcen, passend zum hellen oder dunklen Design und zur Akzentfarbe.
-/// Schlüssel je Ton: „Ui.{Ton}“ (Text und Symbol), „Ui.{Ton}.Fill“ (getönter Grund), „Ui.{Ton}.Stroke“ (Rahmen).
-/// Text in „Ui.{Ton}“ erreicht auf Karte, Seitengrund und auf „Ui.{Ton}.Fill“ mindestens 4,5:1 (siehe <see cref="ThemeBrushes"/>).
-/// Dazu „Ui.Overlay“ (Fläche über dem Inhalt, z. B. beim Hineinziehen) und „Ui.OverlayText“.
-/// In XAML über {DynamicResource Ui.Ok} usw., im Code über SetResourceReference; beim Designwechsel stellt
-/// <see cref="Apply"/> die Pinsel neu ein, alles mit DynamicResource zieht nach.
-/// </summary>
+/// <summary>Farben der Ui-Bausteine als Anwendungs-Ressourcen: „Ui.{Ton}“ (Text, Symbol; mindestens 4,5:1 auch auf „Ui.{Ton}.Fill“), „Ui.{Ton}.Fill“
+/// (getönter Grund), „Ui.{Ton}.Stroke“ (Rahmen), „Ui.Overlay“/„Ui.OverlayText“. In XAML per DynamicResource; <see cref="Apply"/> stellt sie beim Designwechsel neu ein.</summary>
 public static class UiTheme
 {
     public static string Key(UiTone tone) => "Ui." + tone;

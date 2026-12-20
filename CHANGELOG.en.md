@@ -14,8 +14,8 @@
 
 ## 3.0.4
 
-- **Report window sealed off:** its browser data now lives in an admin-only folder, and it loads only the report itself, nothing from the internet
-- **Reports and the after-run action fit together:** if the PC is meant to sleep or shut down after the run, reports stay closed; if that does not happen, for example because someone is using the PC, they open after all. An update during a run no longer forgets the chosen after-run action
+- **Report window sealed off:** browser data admin-only, nothing loaded from the internet
+- **Reports fit the after-run action:** sleep or shutdown keeps them closed, an update keeps the action
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-14.svg" alt="14 bug fixes – Show list"></picture></summary>
@@ -43,27 +43,26 @@
 
 ## 3.0.3
 
-- **Report after the run:** with “Save after every run” and “Open after creating” on, Gimbo opens the report of every finished drive right after a run you started; after schedule, idle, resume and `--exit` it stays closed, so nothing pops up at night
-- **Install updates by itself** now mentions the Gimbo signature that is checked before every update
+- **Report after the run:** opens after runs you start yourself, not after schedule, idle or `--exit`
 
 ## 3.0.2
 
-- **What's new on update:** when Gimbo finds a new version, *Settings → About* shows its main changes right away and how many bugs it fixes
-- **Changelog in the app:** *Settings → About → Changelog* lists every version to fold out, with all changes and fixes, even offline
-- **Icon without the G:** the app icon, reports and README now show the Gimbo symbol without the small G, calmer and easy to recognize at a glance
+- **What's new on update:** *Settings → About* shows the main changes and how many bugs are fixed
+- **Changelog in the app:** every version to fold out under *Settings → About*, even offline
+- **Icon without the G:** the Gimbo symbol is calmer and easy to recognize at a glance
 
 ## 3.0.1
 
-- **Signed updates:** every release is signed with the Gimbo key, which only exists on the developer's PC. Gimbo installs an update only if the signature matches package and checksum, so a hijacked GitHub account alone cannot ship a fake update. The update to 3.0.1 itself still runs without this check
+- **Signed updates:** Gimbo only installs updates whose signature matches the developer's Gimbo key
 
 ## 3.0.0
 
-- **Thoroughly reviewed:** the whole code was checked line by line in many rounds, over 100 bugs are fixed, and the tests grew from 215 to 250
-- **Safer with administrator rights:** tasks travel over a connection only elevated programs can reach; Gimbo never writes or deletes through links in its folders, and schedule, autostart and resume only start a Gimbo file in “Program Files”
-- **Portable version without schedule:** schedule, start with Windows and resume after a restart now need the setup, because other programs could swap the portable EXE. If you used the portable version that way, you see a notice after the update and should install the setup
-- **Large, old files stay at the back:** closing gaps, defragmenting and boot optimization no longer pull them forward, so the next optimization does not have to push them back again
-- **One measure for fragmentation:** automation, recommendation, history, forecast and reports now only count what can be fixed; excluded, locked and compressed files no longer trigger maintenance
-- **Command line with `--exit` for your own tasks:** no more questions; when in doubt the drive is left alone and Gimbo says so in a notification
+- **Thoroughly reviewed:** over 100 bugs fixed, 250 tests
+- **Safer with admin rights:** protected tasks; schedule and autostart only start Gimbo in “Program Files”
+- **Portable version without schedule:** schedule, autostart and resume now need the setup
+- **Large, old files stay at the back:** closing gaps and defragmenting no longer pull them forward
+- **One measure for fragmentation:** only what can be fixed is counted
+- **Command line with `--exit`:** no questions; when in doubt the drive is left alone
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>
@@ -107,8 +106,8 @@
 
 ## 2.3.4
 
-- **Update and schedule without files in the temp folder:** the winget update and registering schedule, autostart and resume no longer use files that other programs without admin rights could change
-- **Tasks only from Gimbo itself:** forwarded tasks (command line, Explorer) are only accepted when a program with admin rights created them
+- **Update and schedule without temp files:** nothing goes through files other programs could change
+- **Tasks only from Gimbo itself:** they count only if a program with admin rights created them
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-13.svg" alt="13 bug fixes – Show list"></picture></summary>
@@ -135,8 +134,8 @@
 
 ## 2.3.3
 
-- **Safer restore:** a backup is checked the way Gimbo reads it at start; a damaged history inside no longer blocks the restore, and a restore left waiting never later overwrites newer settings or history
-- **Report window without scripts:** foreign HTML files in the reports folder cannot run anything inside the program or open websites
+- **Safer restore:** a damaged history no longer blocks it, and newer settings are never overwritten
+- **Report window without scripts:** foreign HTML files cannot run anything or open websites
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-10.svg" alt="10 bug fixes – Show list"></picture></summary>
@@ -160,41 +159,38 @@
 
 ## 2.3.2
 
-- **Light theme with more contrast:** text clearly darker, cards solid white with a clear border, visible dividers, selected drive and figures on a grey background
-- Free space on the drive map stands out better from the map background in the light theme
-- Sharper small text in all windows
+- **Light theme with more contrast:** darker text, clear borders, free space on the map easier to see
+- **Sharper text:** small text is sharper in all windows
 
 ## 2.3.1
 
-- The update to 2.3.0 failed (“not the expected version”) because the program still reported itself as 2.2.3; 2.3.1 contains everything new in 2.3.0
+- **Update fixed:** the update to 2.3.0 failed; 2.3.1 contains everything new in 2.3.0
 
 ## 2.3.0
 
-- **Back up and restore settings** under *Settings → Advanced → Data*: settings, schedule, drive rules and history in one file, for example for a new PC; on restore Gimbo restarts and takes everything over
-- **Reports in a window of their own** inside Gimbo: search with hit counter, zoom, print and PDF; can be switched off on the Reports page, then they open in the browser as before
-- Reports are now kept with the other data under `%APPDATA%\GimboDefragger\reports`; existing reports from “Documents” move over by themselves the first time the Reports page opens
+- **Back up and restore settings:** settings, schedule, rules and history in one file
+- **Reports in their own window:** with search, zoom, print and PDF; can be switched off for the browser
+- **Reports kept with the other data:** now under `%APPDATA%\GimboDefragger\reports`, old ones move by themselves
 
 ## 2.2.3
 
-- After an update, the Start menu and pinned taskbar icons show the new icon right away instead of the old one cached by Windows
+- **New icon right away:** after an update, Start menu and taskbar show the new icon at once
 
 ## 2.2.2
 
-- New app icon in gold with a large cluster map: now easy to tell apart from the other Gimbo apps at a glance (each app has its own colour and motif)
-- A separate, pixel-exact small version without the “G” for the taskbar and notification area, so the icon stays clearly recognizable even at 16 pixels
-- README banner in the new colours
+- **New app icon:** gold with a large cluster map, easy to tell apart from the other Gimbo apps
+- **Small symbol without the “G”:** pixel-exact for taskbar and tray, clear even at 16 pixels
 
 ## 2.2.1
 
-- Setup fixed: “Launch Gimbo Defragger” at the end of the installation failed because the program was started without administrator rights; it now starts right away
+- **Setup fixed:** “Launch Gimbo Defragger” at the end of the installation now works
 
 ## 2.2.0
 
-- New main download: a **setup** that installs Gimbo Defragger to “Program Files”, with a Start menu entry, an optional desktop icon and an entry under “Apps” for removal
-- The **portable version** stays: the same ZIP as before, unzip and run, no installation
-- **winget** now installs the setup (`winget install Hiarni.GimboDefragger`); `gimbo-defragger` keeps working via Win+R after installing
-- **Uninstalling** cleans up: a running Gimbo stops its runs safely, the schedule, autostart and Explorer menu are removed, and Windows' own drive optimization is turned back on; settings and history are kept for later
-- An update from within the app also records the new version under “Apps”, so Windows and winget see the right version
+- **Setup as main download:** installs to “Program Files”, with Start menu and an entry under “Apps”
+- **Portable version stays:** the same ZIP as before, unzip and run
+- **winget installs the setup:** `winget install Hiarni.GimboDefragger`
+- **Clean uninstall:** schedule, autostart and Explorer menu are removed, Windows' optimizer is back on
 
 ## 2.1.5
 
@@ -256,7 +252,7 @@
 
 ## 2.1.3
 
-- The “Rules for this drive” dialog in the same calm style as the settings: one box with dividers and grey icons
+- **Drive rules in the new style:** the “Rules for this drive” dialog looks like the settings
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
@@ -271,15 +267,13 @@
 
 ## 2.1.1
 
-- New “Original size” button under *Settings → General → Startup and window*: puts the window back to 1320 × 860, centred on the screen it is on, also from the maximized state
+- **“Original size” button:** puts the window back to 1320 × 860, centred on its screen
 
 ## 2.1.0
 
-- Settings tidied up: five tabs (General, Optimize, Safety, Advanced, About), Gimbo remembers the last one you opened
-- Options sit in calm group boxes with one short sentence each; the detailed explanation appears when the mouse is over the row (small ⓘ)
-- Dependent options are indented and greyed out while their switch is off; “Fast folders” and “Never move” are collapsed and show the count
-- Schedule and automation in the same style
-- All pages grow only up to a maximum width and stay centred on large and widescreen monitors, as in Gimbo Backup
+- **Settings in five tabs:** Gimbo remembers the last one you opened
+- **Calmer options:** group boxes with a short sentence, details on hover, dependent options greyed out
+- **Maximum width for all pages:** centred on widescreen monitors
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -295,9 +289,9 @@
 
 ## 2.0.2
 
-- Idle maintenance optionally at most once a day, a week or a month, counted from the last automatic run
-- The history shows whether an automatic run came from the schedule or from idle maintenance, as does “Last automatic run” under Schedule
-- If automation optimizes an HDD below the set fragmentation because its free space is heavily scattered, the history and the result name that reason
+- **Idle maintenance less often:** optionally at most once a day, a week or a month
+- **Origin in the history:** shows whether an automatic run came from the schedule or from idle
+- **Reason for scattered free space:** history and result say why an HDD was optimized anyway
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
@@ -315,9 +309,9 @@
 
 ## 2.0.1
 
-- The switch for the Windows drive optimizer is now only under Schedule, shows “running” or “turned off” and explains, matching Gimbo's automation, who is maintaining your drives
-- New warning when, after turning Windows off, no drive is maintained automatically any more or SSDs no longer get regular TRIM
-- All descriptions under Settings and Schedule rewritten: first what the option does, in plain words instead of technical terms
+- **Windows optimizer under Schedule:** the switch shows whether it runs and who is maintaining your drives
+- **New warning:** when no drive is maintained automatically any more or SSDs get no TRIM
+- **Clearer descriptions:** settings and schedule in plain words instead of technical terms
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-6.svg" alt="6 bug fixes – Show list"></picture></summary>
@@ -337,13 +331,10 @@
 
 ## 2.0.0
 
-- New, clearer map colours: “Optimized” now stands apart from “Large files”, plus an optional colour-blind friendly palette under Settings
-- Legend grouped into files, system and free space: pointing at an entry highlights that kind in the map, a click keeps the highlight
-- Header with an overview: drives with health warnings in one click and the next scheduled run, which leads straight to the schedule
-- Result shown as a clear bar with fragmentation before → after, files, duration and skipped items, with a button to close it
-- Tidier drive list: health dot on the drive icon, used space as text, “Analyse all” without a selection and “Maintain selected (n)” only with one
-- Tidier right column: health right below the recommendation, restore points as a short line with details on hover, easier to read tiles and “More actions”
-- History with columns for fragmentation before → after, moved, duration and note, plus filters by kind (All, Automatic, Problems) and drive
+- **New map colours:** easier to tell apart, optionally colour-blind friendly; the legend highlights kinds
+- **Header with an overview:** health warnings and the next scheduled run in one click
+- **Result as a bar:** fragmentation before → after, files, duration and skipped items
+- **Tidier lists:** drive list, right column and history with columns and filters
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-9.svg" alt="9 bug fixes – Show list"></picture></summary>
@@ -366,12 +357,10 @@
 
 ## 1.2.0
 
-- Schedule protected: Gimbo only maintains on schedule when a run is really due according to the settings, and re-registers an outdated Windows task (other frequency, time or program path) on its own
-- New option under Schedule: automation can also maintain drives with health warnings instead of skipping them every time; critical drives are always excluded
-- History with a choosable time range (7, 30, 90, 365 days or all runs) and optionally deleted automatically after a set number of days
-- Lighter in the background: in the tray Gimbo ticks only rarely, the map only redraws on changes, and memory is handed back to Windows
-- Thorough review of every part with many fixes, among them resuming interrupted runs, the afterwards action and optimizing SSDs
-- Under “About and legal” a new card leads straight to the project on GitHub
+- **Schedule protected:** maintains only when a run is due and re-registers an outdated Windows task
+- **Automation with health warnings:** optionally maintains such drives too, never critical ones
+- **History with a time range:** 7 to 365 days or all runs, optionally deleted automatically
+- **Lighter in the background:** less work in the tray, memory is handed back to Windows
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-141.svg" alt="141 bug fixes – Show list"></picture></summary>
@@ -526,9 +515,8 @@
 
 ## 1.1.4
 
-- Spare restore points is stricter: optimizing there now only joins fragmented files and rearranges nothing, not even boot files or fast folders to the front
-- Before a run, the note at the drive shows about how much the restore points will grow (now on SSDs too); if their storage is too small for that, Gimbo asks before starting
-- After the run, the result and the history show how much they actually grew and whether Windows deleted older points along the way
+- **Restore points spared more strictly:** optimizing there only joins fragmented files
+- **Growth of restore points:** estimate before the run, a prompt if storage is short, result in the history
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
@@ -545,7 +533,7 @@
 
 ## 1.1.3
 
-- Detailed drive list: model, free space and health values wrap cleanly instead of being cut off; values that belong together such as “6,120 h” stay on one line
+- **Detailed drive list:** model, free space and health values wrap cleanly instead of being cut off
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
@@ -560,9 +548,9 @@
 
 ## 1.1.2
 
-- Pause now also holds “Check drive”; the button shows “Resume” and the running time stands still while paused. TRIM and the Windows optimization can only be stopped, and the button then says so
-- Plugged-in or removed drives appear at once, even during a run; new ones can be started or queued right away
-- The info for a block on the map follows the mouse, with a little distance so the block stays visible
+- **Pause while checking:** “Check drive” can be paused, the running time stands still
+- **Drives detected at once:** plugged-in or removed drives appear even during a run
+- **Info follows the mouse:** the info for a map block follows with a little distance
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-5.svg" alt="5 bug fixes – Show list"></picture></summary>
@@ -581,7 +569,7 @@
 
 ## 1.1.1
 
-- “Check drive” now shows how long it has been running and which step it is in; on large USB hard disks the check can take a while
+- **Progress while checking:** “Check drive” shows its running time and current step
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -597,17 +585,10 @@
 
 ## 1.1.0
 
-- First final version: Gimbo Defragger is no longer a beta
-- Interrupted runs carry on: if a run ends because of shutdown, restart, an update or a crash, Gimbo continues it at the next start. Updating is now possible even while a run is going or paused
-- Restore points: Gimbo shows them on the card and optimizes such drives gently (without closing gaps) so Windows does not delete them
-- Check drive (under “More …”): checks the file system with `chkdsk /scan`, optionally once before the first optimization
-- Defragment single files and folders: drop them onto the window or right-click them in Explorer (switch in the settings)
-- Clicking a block on the map shows the files in it: show in Explorer, defragment, move the folder to the front or never move
-- Fast folders (hard disks): games or programs that should load quickly go to the fast start of the disk
-- Fragmentation over time: chart per hard disk with all optimizations and a forecast of when it pays off again
-- SMART history: Gimbo records the values daily and warns once when new bad sectors or heat appear; on NVMe SSDs the minutes above the warning temperature count too
-- Rules per drive (under “More …”): own settings and exclusions just for this drive
-- Command line: e.g. `"Gimbo Defragger.exe" --optimize D: --exit`, help with `/?`; if Gimbo is already running, the open window takes over the job
+- **First final version:** Gimbo Defragger is no longer a beta
+- **Interrupted runs carry on:** after a restart, update or crash Gimbo continues where it stopped
+- **New tools:** check drive, defragment single files, fast folders, rules per drive, command line
+- **More in view:** restore points, fragmentation with forecast and SMART history with warnings
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
@@ -625,9 +606,8 @@
 
 ## 1.0.3-beta
 
-- Drives are no longer read at every start, only when you ask: spares sleeping hard disks and Windows startup
-- Until then the list shows the last known state (“24.1 % fragmented · as of 29 Nov”), the map shows an “Analyse” button
-- New switch “Analyse all drives at startup” (Settings, off by default); schedule, idle and optimize still analyse by themselves
+- **Analysis only when you ask:** spares sleeping disks; until then the list shows the last known state
+- **New switch:** “Analyse all drives at startup”, off by default
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -643,8 +623,8 @@
 
 ## 1.0.2-beta
 
-- Notification area icon: the progress card now appears on left-click instead of on hover, a double-click opens the window; hovering only shows the short Windows tooltip
-- Focus frames only on controls and everywhere in the rounded Windows 11 style
+- **Tray on click:** the progress card appears on left-click, a double-click opens the window
+- **Focus frames:** only on controls and in the rounded Windows 11 style
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
@@ -661,7 +641,7 @@
 
 ## 1.0.1-beta
 
-- The “Schedule and automation” page now uses the full width like Settings: when to maintain on the left, what automation does on the right
+- **Full-width schedule page:** when to maintain on the left, what automation does on the right
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
@@ -679,20 +659,14 @@
 
 ## 1.0.0-beta
 
-- Version 1.0 as a beta: from now on every version is published as a regular release on GitHub
-- Includes everything from 0.9.1-beta: thoroughly reviewed, 30 bugs fixed, faster optimizing and analysis, “Reports” page
+- **Version 1.0 as a beta:** every version is now a release on GitHub, with everything from 0.9.1-beta
 
 ## 0.9.1-beta
 
-- First beta: the whole program thoroughly reviewed, 30 bugs fixed
-- Optimize plans many times faster on drives with very many files (closing gaps: computing time down from minutes to fractions of a second)
-- Large files for which no matching gap is free are joined into a few large pieces instead of being skipped
-- Faster analysis: small files that live entirely in the MFT are skipped right away while reading; hidden in the tray, Gimbo computes and draws much less
-- New "Reports" page in the sidebar: overall report for all drives, drive report and run report for a period (today up to all runs)
-- Saved reports in a list: open, show in folder or move to the recycle bin, location of your choice
-- If you like, a report per drive is saved automatically after every run, also for schedule and idle runs
-- Reports show the advice, MFT pieces and coloured figures; the overall report shows all maps compactly side by side
-- Own symbol in the notification area, in Windows notifications and pop-ups: the tile with the blocks from the icon, easy to recognise and not mixed up with other Gimbo apps
+- **First beta:** thoroughly reviewed, 30 bugs fixed
+- **Faster:** optimize plans many times faster, analysis skips small MFT files
+- **New “Reports” page:** overall, drive and run reports, saved reports in a list
+- **Report after every run:** optionally saved per drive, also for schedule and idle runs
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>
@@ -736,14 +710,7 @@
 
 ## 0.9.0-alpha
 
-- First alpha version: block map coloured by category that moves along live during a run, with details on hover and five selectable styles (flat by default)
-- Optimize for HDDs: defragment, boot files and folders to the front, large rarely used files to the end, close gaps
-- More actions: defragment only, consolidate free space, boot optimization in load order and MFT optimization
-- SSDs: TRIM through Windows, defragmenting only heavily split files; drives locked by Windows (e.g. Xbox) through the Windows drive optimizer
-- Several drives in one list (compact, normal, detailed), maintain one or several at once, different disks at the same time
-- Progress with running time, speed and estimated time left, pause and stop, choice of what happens afterwards (exit, sleep, hibernate, shut down)
-- Health (SMART) with all values for SATA and NVMe, every value explained on hover, a prompt before optimizing when values look bad
-- Schedule through Windows Task Scheduler and maintenance when idle, with pause while the PC is in use, gentle background priority and selectable process priority
-- Windows' own drive optimizer and other defragmenters can be turned off so only Gimbo maintains the drives
-- Report per drive as HTML with map, figures, SMART values and the most fragmented files
-- Notification area with card and menu, start with Windows, Windows notifications, history, updates from GitHub or via winget, light and dark theme, German and English, licenses viewable in the program
+- **First alpha:** live block map by category, optimizing for HDDs, TRIM for SSDs
+- **Several drives:** maintain one or several, with progress, pause and an after-run action
+- **Health and schedule:** SMART values for SATA and NVMe, schedule and maintenance when idle
+- **Reports and more:** HTML report per drive, history, updates, light and dark theme, German and English

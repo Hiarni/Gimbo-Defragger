@@ -13,8 +13,8 @@ public enum MoveResult
     Gone,
     Failed,
     /// <summary>
-    /// NTFS verweigert, obwohl das Ziel frei gemeldet wird (bzw. ohne Belegungs-Abfrage): entweder frisch freigegebene Cluster,
-    /// die NTFS erst nach dem nächsten Prüfpunkt hergibt, oder die Datei selbst lässt sich nicht verschieben. Die Engine entscheidet.
+    /// NTFS verweigert trotz frei gemeldetem Ziel (oder ohne Belegungsabfrage): frisch freigegebene Cluster (erst nach dem nächsten
+    /// Prüfpunkt frei) oder eine nicht verschiebbare Datei; die Engine entscheidet.
     /// </summary>
     Refused,
 }
@@ -37,10 +37,7 @@ public interface IVolume : IDisposable
     /// <summary>Sind die Cluster jetzt gerade frei (frisch gelesen)?</summary>
     bool IsFreeNow(long lcn, long count);
 
-    /// <summary>
-    /// Die jetzt belegten Teilbereiche von [lcn, lcn + count) (frisch gelesen), damit nur diese als fremd belegt gelten.
-    /// null, wenn sich die Belegung nicht abfragen ließ (dann nichts als belegt buchen).
-    /// </summary>
+    /// <summary>Jetzt belegte Teile von [lcn, lcn + count), damit nur diese als fremd gelten; null, wenn nicht abfragbar (nichts buchen).</summary>
     List<LcnRange>? UsedIn(long lcn, long count) => IsFreeNow(lcn, count) ? [] : [new LcnRange(lcn, count)];
 
     /// <summary>Liest alle Dateien mit ihrer Lage ein.</summary>
@@ -52,12 +49,12 @@ public interface IVolume : IDisposable
     /// <summary>Verschiebt count Cluster der Datei ab vcn nach lcn (dateisystem-sicher, die Daten bleiben jederzeit gültig).</summary>
     MoveResult Move(FileItem file, long vcn, long lcn, long count);
 
-    /// <summary>Ist das Laufwerk noch erreichbar (nicht abgezogen, nicht ausgehängt)? Nach Fehlern beim Öffnen oder Verschieben prüfen.</summary>
+    /// <summary>Nach Fehlern beim Öffnen oder Verschieben prüfen: abgezogen oder ausgehängt?</summary>
     bool IsAlive() => true;
 
     /// <summary>
-    /// Windows verweigert die Belegungs-Abfrage (z. B. Xbox-Spielefilter): <see cref="IsFreeNow"/> kann dann nichts sagen, und bei
-    /// einer Ablehnung (<see cref="MoveResult.Refused"/>) ist unklar, ob das Ziel belegt ist oder die Datei sich nicht verschieben lässt.
+    /// Windows verweigert die Belegungsabfrage (z. B. Xbox-Spielefilter): <see cref="IsFreeNow"/> sagt dann nichts, und bei
+    /// <see cref="MoveResult.Refused"/> ist unklar, ob Ziel oder Datei schuld ist.
     /// </summary>
     bool BitmapBlocked => false;
 }

@@ -101,8 +101,6 @@ internal static unsafe class Native
         public int ClusterCount;
     }
 
-    // --- Rechte ---
-
     [StructLayout(LayoutKind.Sequential)]
     private struct LUID { public uint Low; public int High; }
 

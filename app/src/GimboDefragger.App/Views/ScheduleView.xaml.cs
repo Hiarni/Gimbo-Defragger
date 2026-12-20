@@ -2,10 +2,7 @@ using System.Windows.Controls;
 
 namespace GimboDefragger.App.Views;
 
-/// <summary>
-/// Zeitplan und Automatik, aufgebaut wie die Einstellungen (siehe <see cref="PageLayout"/>):
-/// links wann gepflegt wird (Zeitplan, Leerlauf), rechts was die Automatik dabei tut.
-/// </summary>
+/// <summary>Zeitplan und Automatik wie die Einstellungen aufgebaut (<see cref="PageLayout"/>): links wann gepflegt wird, rechts was die Automatik tut.</summary>
 public partial class ScheduleView : UserControl
 {
     public ScheduleView()

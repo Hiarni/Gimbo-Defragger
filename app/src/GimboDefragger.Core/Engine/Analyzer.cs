@@ -6,7 +6,6 @@ namespace GimboDefragger.Core.Engine;
 
 public static class Analyzer
 {
-    /// <summary>Liest das Laufwerk ein und ordnet die Dateien ein.</summary>
     public static VolumeModel Analyze(IVolume volume, AppSettings settings, IProgress<ScanProgress>? progress, CancellationToken ct)
     {
         var model = volume.Scan(progress, ct);

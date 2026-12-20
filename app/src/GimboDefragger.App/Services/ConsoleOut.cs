@@ -2,10 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Ausgabe in die Konsole, aus der Gimbo gestartet wurde (ein Fensterprogramm hat sonst keine). Klappt nur, wenn die Konsole
-/// selbst als Administrator läuft; sonst bleibt die Ausgabe stumm und das Fenster zeigt das Ergebnis.
-/// </summary>
+/// <summary>Ausgabe in die Startkonsole (ein Fensterprogramm hat sonst keine); klappt nur, wenn die Konsole als Administrator läuft.</summary>
 public static partial class ConsoleOut
 {
     [LibraryImport("kernel32.dll")]

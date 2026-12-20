@@ -5,7 +5,6 @@ using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
 
-/// <summary>Ein Eintrag im Verlauf.</summary>
 public sealed record HistoryEntry
 {
     public DateTime Time { get; init; }
@@ -18,21 +17,21 @@ public sealed record HistoryEntry
     public bool Failed { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
-    /// <summary>Anteil, den ein Lauf beheben kann (ohne ausgeschlossene und gesperrte Dateien); danach richten sich Automatik und Grenze. Null: ältere Einträge.</summary>
+    /// <summary>Behebbarer Anteil (ohne ausgeschlossene und gesperrte Dateien), maßgeblich für Automatik und Grenze; null bei älteren Einträgen.</summary>
     public double? ActionableAfter { get; init; }
-    /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
+    /// <summary>false: Windows-Optimierung ohne Vorher- oder Nachher-Wert.</summary>
     public bool FragMeasured { get; init; } = true;
     public long FilesMoved { get; init; }
     public long BytesMoved { get; init; }
     public TimeSpan Duration { get; init; }
     public string Text { get; init; } = "";
-    /// <summary>Auslöser eines automatischen Laufs: "schedule" oder "idle" (null: von Hand oder ältere Einträge).</summary>
+    /// <summary>"schedule" oder "idle"; null: von Hand oder ältere Einträge.</summary>
     public string? Trigger { get; init; }
-    /// <summary>Warum die Automatik das Laufwerk gepflegt hat, wenn es nicht die Fragmentierung war (z. B. zersplitterter freier Platz).</summary>
+    /// <summary>Grund der Automatik, wenn nicht die Fragmentierung (z. B. zersplitterter freier Platz).</summary>
     public string? Reason { get; init; }
 }
 
-/// <summary>Verlauf aller Läufe (höchstens 500 Einträge) in %APPDATA%\GimboDefragger\history.json.</summary>
+/// <summary>Höchstens 500 Einträge.</summary>
 public static class RunHistory
 {
     private static readonly object Lock = new();
@@ -40,17 +39,14 @@ public static class RunHistory
 
     public static string? OverridePath { get; set; }
 
-    /// <summary>Wie viele Tage Einträge bleiben (0 = unbegrenzt); setzt die App aus den Einstellungen.</summary>
+    /// <summary>0 = unbegrenzt; setzt die App aus den Einstellungen.</summary>
     public static Func<int>? KeepDays { get; set; }
 
     private static bool Expired(DateTime t, int days) => days > 0 && t < DateTime.Now.AddDays(-days);
 
     private static string FilePath => OverridePath ?? Path.Combine(AppSettings.Folder, "history.json");
 
-    /// <summary>
-    /// Einträge roh laden: Einträge, die diese Version nicht lesen kann (z. B. eine Laufart einer neueren Version), bleiben so
-    /// erhalten und gehen beim nächsten Speichern nicht verloren. damaged: die Datei war nicht lesbar.
-    /// </summary>
+    /// <summary>Roh, damit Einträge einer neueren Version beim Speichern nicht verloren gehen; damaged: Datei nicht lesbar.</summary>
     private static List<JsonElement> LoadRaw(out bool damaged) =>
         SafeFile.Load(FilePath, t => JsonSerializer.Deserialize<List<JsonElement>>(t), out damaged) ?? new();
 
@@ -60,7 +56,7 @@ public static class RunHistory
         catch { return null; }
     }
 
-    /// <summary>Zeitpunkt eines Eintrags; Einträge ohne lesbare Zeit verfallen nie.</summary>
+    /// <summary>Einträge ohne lesbare Zeit verfallen nie.</summary>
     private static DateTime TimeOf(JsonElement e) =>
         Parse(e)?.Time ?? (e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nameof(HistoryEntry.Time), out var t) && t.TryGetDateTime(out var d) ? d : DateTime.MaxValue);
 
@@ -77,7 +73,7 @@ public static class RunHistory
         lock (Lock)
         {
             var list = LoadRaw(out bool damaged);
-            // eine unlesbare Datei nicht still überschreiben, sondern beiseitelegen
+            // unlesbare Datei nicht still überschreiben, sondern beiseitelegen
             if (damaged) SafeFile.KeepDamaged(FilePath);
             list.Insert(0, JsonSerializer.SerializeToElement(e, Json));
             if (list.Count > 500) list.RemoveRange(500, list.Count - 500);
@@ -87,7 +83,6 @@ public static class RunHistory
         }
     }
 
-    /// <summary>Einträge löschen, die älter als die eingestellte Zahl Tage sind; gibt die Anzahl zurück.</summary>
     public static int Prune(int? keepDays = null)
     {
         int days = keepDays ?? KeepDays?.Invoke() ?? 0;

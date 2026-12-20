@@ -5,7 +5,7 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Health;
 
-/// <summary>Ein Messpunkt der Zähler, die nur steigen sollten, wenn etwas nicht stimmt.</summary>
+/// <summary>Zähler, die nur steigen sollten, wenn etwas nicht stimmt.</summary>
 public sealed record HealthSample
 {
     public DateTime Time { get; init; }
@@ -36,7 +36,6 @@ public sealed record HealthSample
     };
 }
 
-/// <summary>Was seit einem früheren Messpunkt gestiegen ist.</summary>
 public sealed record HealthChange(string Name, long Before, long After, bool Heat, bool Critical)
 {
     public string Text => Heat
@@ -44,16 +43,12 @@ public sealed record HealthChange(string Name, long Before, long After, bool Hea
         : $"{Name}: {Fmt.Number(Before)} → {Fmt.Number(After)}";
 }
 
-/// <summary>Verlauf über die Zeit: seit wann gemessen wird und was sich verschlechtert hat.</summary>
 public sealed record HealthTrend(DateTime Since, int Samples, List<HealthChange> Changes)
 {
     public bool Worse => Changes.Count > 0;
 }
 
-/// <summary>
-/// SMART-Verlauf je Platte in %APPDATA%\GimboDefragger\health-history.json: höchstens ein Messpunkt am Tag,
-/// so fällt auf, wenn defekte Sektoren, Fehler oder Hitzeminuten dazukommen.
-/// </summary>
+/// <summary>Höchstens ein Messpunkt je Platte und Tag; so fällt auf, wenn defekte Sektoren, Fehler oder Hitzeminuten dazukommen.</summary>
 public static class HealthHistory
 {
     private static readonly object Lock = new();
@@ -63,17 +58,14 @@ public static class HealthHistory
 
     private static string FilePath => OverridePath ?? Path.Combine(AppSettings.Folder, "health-history.json");
 
-    /// <summary>Schlüssel der Platte: Seriennummer, sonst Modell und Nummer.</summary>
+    /// <summary>Seriennummer, sonst Modell und Nummer.</summary>
     public static string KeyOf(DriveHealth h, string model, int disk) =>
         h.Serial.Length > 0 ? "SN:" + h.Serial : $"M:{model}#{disk}";
 
-    /// <summary>
-    /// Ersatzschlüssel ohne Seriennummer: Die Laufwerksnummer kann beim Umstecken zu einer baugleichen Platte wandern,
-    /// Verschlechterungen sind dann nicht sicher derselben Platte zuzuordnen (nur als Verlauf zeigen, nicht melden).
-    /// </summary>
+    /// <summary>Ohne Seriennummer kann die Nummer beim Umstecken zu einer baugleichen Platte wandern: nur als Verlauf zeigen, nicht melden.</summary>
     public static bool IsFallbackKey(string key) => key.StartsWith("M:", StringComparison.Ordinal);
 
-    /// <summary>Was zwischen zwei Messpunkten gestiegen ist (nur Zähler, die bei einer gesunden Platte gleich bleiben).</summary>
+    /// <summary>Nur Zähler, die bei einer gesunden Platte gleich bleiben.</summary>
     public static List<HealthChange> Compare(HealthSample a, HealthSample b)
     {
         var list = new List<HealthChange>();
@@ -91,7 +83,7 @@ public static class HealthHistory
         return list;
     }
 
-    /// <summary>Alle Verläufe; damaged: die Datei (samt Sicherung) war nicht lesbar.</summary>
+    /// <summary>damaged: die Datei (samt Sicherung) war nicht lesbar.</summary>
     private static Dictionary<string, List<HealthSample>> LoadAll(out bool damaged) =>
         SafeFile.Load(FilePath, t => JsonSerializer.Deserialize<Dictionary<string, List<HealthSample>>>(t, Json), out damaged) ?? new();
 
@@ -100,10 +92,7 @@ public static class HealthHistory
         lock (Lock) return LoadAll(out _).TryGetValue(key, out var l) ? l : new();
     }
 
-    /// <summary>
-    /// Neuen Messpunkt speichern (am selben Tag ergänzt er den vorigen) und zurückgeben, was seit dem letzten Messpunkt
-    /// gestiegen ist. So kommt jede Verschlechterung genau einmal als Warnung.
-    /// </summary>
+    /// <summary>Gibt zurück, was seit dem letzten Messpunkt gestiegen ist: so kommt jede Verschlechterung genau einmal als Warnung.</summary>
     public static List<HealthChange> Record(string key, DriveHealth h, DateTime? now = null)
     {
         var sample = HealthSample.From(h, now ?? DateTime.Now);
@@ -116,7 +105,7 @@ public static class HealthHistory
             all[key] = list;
             try
             {
-                // eine unlesbare Datei nicht still überschreiben, sondern beiseitelegen
+                // unlesbare Datei nicht still überschreiben, sondern beiseitelegen
                 if (damaged) SafeFile.KeepDamaged(FilePath);
                 SafeFile.Write(FilePath, JsonSerializer.Serialize(all, Json));
             }
@@ -128,22 +117,19 @@ public static class HealthHistory
         }
     }
 
-    /// <summary>
-    /// Messpunkt in den Verlauf einer Platte einfügen und die Verschlechterungen zurückgeben. store: false, wenn der Punkt
-    /// keinen einzigen Zähler enthält (Abfrage gescheitert) und deshalb nicht gespeichert wird.
-    /// </summary>
+    /// <summary>Am selben Tag ergänzt der Punkt den vorigen; store: false ohne jeden Zähler (Abfrage gescheitert).</summary>
     internal static List<HealthChange> Apply(List<HealthSample> list, HealthSample sample, out bool store)
     {
         store = HasCounters(sample);
         if (!store) return new();
         if (list.Count > 0 && OtherDisk(Latest(list), sample))
         {
-            // Zähler, die nie sinken, sind gesunken: eine andere Platte unter demselben Schlüssel, Verlauf neu beginnen
+            // andere Platte unter demselben Schlüssel: Verlauf neu beginnen
             list.Clear();
             list.Add(sample);
             return new();
         }
-        // je Zähler gegen den letzten bekannten Wert vergleichen: ein Messpunkt mit Lücken verschluckt so keinen Anstieg
+        // je Zähler gegen den letzten bekannten Wert: ein Messpunkt mit Lücken verschluckt so keinen Anstieg
         var changes = list.Count > 0 ? Compare(Latest(list), sample) : new List<HealthChange>();
         if (list.Count > 0 && list[^1].Time.Date == sample.Time.Date) list[^1] = Merge(sample, list[^1]);
         else list.Add(sample);
@@ -155,7 +141,6 @@ public static class HealthHistory
         s.PowerOnHours != null || s.Reallocated != null || s.Pending != null || s.Uncorrectable != null || s.ReadErrorsUncorrected != null
         || s.MediaErrors != null || s.WarnTempMinutes != null || s.CritTempMinutes != null || s.Wear != null;
 
-    /// <summary>Neue Werte, fehlende aus dem älteren Punkt ergänzt.</summary>
     private static HealthSample Merge(HealthSample s, HealthSample old) => s with
     {
         Temperature = s.Temperature ?? old.Temperature,
@@ -186,16 +171,13 @@ public static class HealthHistory
         return r;
     }
 
-    /// <summary>
-    /// Betriebsstunden, neu zugewiesene Sektoren und NVMe-Medienfehler sinken bei einer Platte nie. Sind sie kleiner geworden,
-    /// stammt der Messpunkt von einer anderen Platte (z. B. baugleiche USB-Platten ohne Seriennummer, die die Nummer getauscht haben).
-    /// </summary>
+    /// <summary>Betriebsstunden, neu zugewiesene Sektoren und NVMe-Medienfehler sinken nie; sind sie kleiner, ist es eine andere Platte.</summary>
     private static bool OtherDisk(HealthSample before, HealthSample now) =>
         (before.PowerOnHours is { } h0 && now.PowerOnHours is { } h1 && h1 + 24 < h0)
         || (before.Reallocated is { } r0 && now.Reallocated is { } r1 && r1 < r0)
         || (before.MediaErrors is { } m0 && now.MediaErrors is { } m1 && m1 < m0);
 
-    /// <summary>Vergleich des ersten mit dem letzten bekannten Wert je Zähler.</summary>
+    /// <summary>Erster gegen letzten bekannten Wert je Zähler.</summary>
     public static HealthTrend? Trend(List<HealthSample> list) =>
         list.Count == 0 ? null : new HealthTrend(list[0].Time, list.Count, list.Count > 1 ? Compare(Earliest(list), Latest(list)) : new());
 }

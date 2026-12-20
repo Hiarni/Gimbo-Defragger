@@ -6,11 +6,9 @@ using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Prüfungsfunde der Gruppe Automatik und Gesundheit (ohne echte Laufwerke, ohne gemeinsame statische Pfade).</summary>
+/// <summary>Automatik und Gesundheit, ohne echte Laufwerke und ohne gemeinsame statische Pfade.</summary>
 public class Audit_automation_healthTests
 {
-    // ---------------- Automatik ----------------
-
     private static VolumeInfo Hdd() =>
         new() { Root = @"D:\", FileSystem = "NTFS", Media = MediaKind.Hdd, TotalClusters = 1000, ClusterSize = 4096 };
 
@@ -28,8 +26,6 @@ public class Audit_automation_healthTests
         var frag = stats with { FragmentedClusters = 100 };
         Assert.Equal(JobKind.Optimize, AutoPlan.Choose(Hdd(), frag, s, s.ForDrive("D:", gentle: true)));
     }
-
-    // ---------------- Laufwerk prüfen ----------------
 
     [Fact]
     public void Check_recognises_german_finding_and_skips_statistics()
@@ -62,8 +58,6 @@ public class Audit_automation_healthTests
         var denied = DiskCheck.Interpret(3, "Zugriff verweigert, da Sie keine ausreichenden Berechtigungen haben.");
         Assert.False(denied.Problems);
     }
-
-    // ---------------- Prognose ----------------
 
     [Fact]
     public void Forecast_after_a_run_uses_the_last_full_cycle()
@@ -103,8 +97,6 @@ public class Audit_automation_healthTests
         Assert.Equal(3, list.Count);
     }
 
-    // ---------------- Verlaufsdateien ----------------
-
     [Fact]
     public void SafeFile_keeps_backup_and_falls_back_to_it()
     {
@@ -117,8 +109,7 @@ public class Audit_automation_healthTests
             Assert.True(File.Exists(SafeFile.BackupOf(path)));
             Assert.Equal("[1,2]", File.ReadAllText(path));
 
-            // nach einem Stromausfall voller Nullen: die Sicherung wird gelesen, die Hauptdatei aber als beschädigt gemeldet,
-            // damit sie vor dem nächsten Schreiben beiseitegelegt und nicht über die Sicherung verdrängt wird
+            // nach Stromausfall voller Nullen: Sicherung gelesen, Hauptdatei als beschädigt gemeldet, damit sie vor dem nächsten Schreiben beiseitegelegt wird
             File.WriteAllBytes(path, new byte[64]);
             var v = SafeFile.Load(path, t => System.Text.Json.JsonSerializer.Deserialize<List<int>>(t), out bool damaged);
             Assert.True(damaged);
@@ -140,8 +131,6 @@ public class Audit_automation_healthTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
-
-    // ---------------- Gesundheitsverlauf ----------------
 
     [Fact]
     public void Health_gap_does_not_swallow_an_increase()
@@ -177,8 +166,6 @@ public class Audit_automation_healthTests
         Assert.True(HealthHistory.IsFallbackKey(HealthHistory.KeyOf(new DriveHealth(), "ST2000DM008", 3)));
         Assert.False(HealthHistory.IsFallbackKey(HealthHistory.KeyOf(new DriveHealth { Serial = "ZFL1" }, "ST2000DM008", 3)));
     }
-
-    // ---------------- SMART ----------------
 
     [Fact]
     public void Nvme_critical_warning_bits_are_weighed()
@@ -246,8 +233,6 @@ public class Audit_automation_healthTests
         Assert.True(new DriveHealth { State = HealthState.Bad }.WarnBeforeWriting);
         Assert.False(new DriveHealth { State = HealthState.Good }.WarnBeforeWriting);
     }
-
-    // ---------------- Windows-Werkzeuge ----------------
 
     [Fact]
     public void Mft_zone_is_parsed_as_whole_number()

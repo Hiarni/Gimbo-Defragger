@@ -4,12 +4,7 @@ using System.Windows.Threading;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>
-/// Symbol im Infobereich über Shell_NotifyIcon (Version 4). Mit NIF_SHOWTIP zeigt Windows beim Darüberfahren den normalen
-/// Tooltip (Name und Stand); die Karte des Programms kommt erst beim Linksklick. Rechtsklick kommt als WM_CONTEXTMENU.
-/// Ein unsichtbares Fenster (kein reines Nachrichtenfenster) empfängt die Meldungen, auch „TaskbarCreated“
-/// nach einem Neustart des Explorers, und dient vor dem Menü als Vordergrundfenster (sonst schließt es beim Klick daneben nicht).
-/// </summary>
+/// <summary>Shell_NotifyIcon Version 4 mit NIF_SHOWTIP (Tooltip beim Darüberfahren, Karte erst beim Linksklick). Das unsichtbare Fenster (kein reines Nachrichtenfenster) empfängt auch „TaskbarCreated“ und dient vor dem Menü als Vordergrundfenster, sonst schließt es beim Klick daneben nicht.</summary>
 internal sealed class ShellIcon : IDisposable, IShellIconCalls
 {
     private const int CallbackMessage = 0x8000 + 0x4B1; // WM_APP + x
@@ -139,12 +134,10 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
         return Shell_NotifyIconGetRect(ref id, out var r) == 0 && r.Right > r.Left ? r : null;
     }
 
-    /// <summary>Macht das Fenster (z. B. das Popup des Menüs) zum Vordergrundfenster, damit es Tastatur bekommt und beim Klick
-    /// daneben schließt.</summary>
+    /// <summary>Vordergrundfenster setzen, damit es Tastatur bekommt und beim Klick daneben schließt.</summary>
     public static void TakeForeground(IntPtr window) => SetForegroundWindow(window);
 
-    /// <summary>Nach dem Schließen des Menüs: WM_NULL an das eigene Fenster, damit der Wechsel des Vordergrunds sauber abgeschlossen
-    /// wird (sonst öffnet das Menü beim nächsten Mal teils nicht oder schließt sofort).</summary>
+    /// <summary>WM_NULL an das eigene Fenster schließt den Vordergrundwechsel ab, sonst öffnet das Menü beim nächsten Mal teils nicht oder schließt sofort.</summary>
     public void AfterMenu() => PostMessage(_window.Handle, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero);
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

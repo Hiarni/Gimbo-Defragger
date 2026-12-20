@@ -38,7 +38,6 @@
                     MouseOverBackground="{DynamicResource Ui.DangerButtonHover}"
                     PressedBackground="{DynamicResource Ui.DangerButtonPressed}" />
             </StackPanel>
-            <!-- Kurzübersicht, solange nichts läuft: auffällige Laufwerke und nächster Zeitplan-Lauf -->
             <StackPanel Orientation="Horizontal" Visibility="{Binding AnyRunning, Converter={StaticResource NotVis}}">
                 <ui:Button
                     Margin="0,0,6,0"
@@ -67,7 +66,6 @@
             <ColumnDefinition Width="352" />
         </Grid.ColumnDefinitions>
 
-        <!-- ================= Laufwerksliste ================= -->
         <Border Margin="0,0,12,0" Padding="10,12,10,10" Style="{StaticResource Card}">
             <DockPanel>
                 <Grid Margin="6,0,0,10" DockPanel.Dock="Top">
@@ -183,7 +181,6 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <!-- Laufwerkssymbol im getönten Kreis -->
                                 <Grid x:Name="Glyph" Grid.RowSpan="2" Width="34" Height="34" Margin="0,0,10,0" VerticalAlignment="Top" Background="Transparent" ToolTipService.IsEnabled="{Binding HasHealthDot}">
                                     <Ellipse x:Name="Disc" Fill="{DynamicResource Ui.Accent.Fill}" />
                                     <Grid x:Name="HddGlyph" Visibility="Collapsed">
@@ -234,7 +231,6 @@
                                     ToolTip="{l:T 'Für Mehrfach-Pflege auswählen', 'Select for maintaining several'}" />
                                 <TextBlock x:Name="DetailText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,1,0,0" Style="{StaticResource Faint}" Text="{Binding Detail}" />
 
-                                <!-- Ausführlich: Modell, Gesundheit, Temperatur, frei -->
                                 <!-- lange Texte brechen um statt abgeschnitten zu werden; der Gesundheits-Chip steht rechts oben daneben -->
                                 <StackPanel x:Name="Extra" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Visibility="Collapsed">
                                     <TextBlock Style="{StaticResource Faint}" Text="{Binding ModelLine}" TextTrimming="None" TextWrapping="Wrap" />
@@ -246,7 +242,6 @@
                                 </StackPanel>
 
                                 <StackPanel x:Name="Lower" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0">
-                                    <!-- Belegung (beschriftet) oder Fortschritt -->
                                     <DockPanel>
                                     <TextBlock x:Name="UsedLabel" Margin="8,-6,0,-6" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding UsedText}" />
                                     <Grid x:Name="Bar" Height="4" VerticalAlignment="Center" ToolTip="{Binding SpaceText}">
@@ -328,7 +323,6 @@
             </DockPanel>
         </Border>
 
-        <!-- ================= Karte ================= -->
         <Border Grid.Column="1" Margin="0,0,12,0" Style="{StaticResource Card}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -377,10 +371,9 @@
                     </Grid>
                 </Border>
 
-                <!-- Hinweis zur Analyse (z. B. eingeschränkter Zugriff) -->
                 <c:UiInfoBar Grid.Row="1" Margin="10" VerticalAlignment="Bottom" Symbol="Info24" Text="{Binding MapNote}" Tone="Info" />
 
-                <!-- Legende in Gruppen; Maus darüber (oder Tastaturfokus) hebt die Kategorie in der Karte hervor, Klick/Enter hält sie fest -->
+                <!-- Legende: Maus darüber oder Tastaturfokus hebt die Kategorie in der Karte hervor, Klick/Enter hält sie fest -->
                 <Grid Grid.Row="2" Margin="0,8,0,0">
                     <Grid.Resources>
                         <DataTemplate x:Key="LegendTpl" DataType="{x:Type vm:LegendItem}">
@@ -457,7 +450,6 @@
                     <ItemsControl Grid.Row="2" Grid.Column="1" ItemTemplate="{StaticResource LegendTpl}" ItemsPanel="{StaticResource LegendPanel}" ItemsSource="{Binding LegendSpace}" />
                 </Grid>
 
-                <!-- Fortschritt des gewählten Laufwerks -->
                 <Border Grid.Row="3" Margin="0,10,0,0" Padding="12,10" Style="{StaticResource Inset}" Visibility="{Binding Selected.IsWorking, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -481,7 +473,7 @@
                                 <TextBlock Style="{StaticResource Faint}" Text="{Binding Selected.CurrentFile}" />
                             </DockPanel>
                         </StackPanel>
-                        <!-- Stopp auch, solange das Laufwerk nur auf die Platte wartet (nimmt es aus der Warteschlange) oder analysiert wird; Pause erst im Lauf -->
+                        <!-- Stopp auch beim Warten auf die Platte (nimmt es aus der Warteschlange) oder bei der Analyse; Pause erst im Lauf -->
                         <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
@@ -528,7 +520,6 @@
                     </Grid>
                 </Border>
 
-                <!-- Ergebnis -->
                 <Border Grid.Row="3" Margin="0,10,0,0" Visibility="{Binding Selected.IsWorking, Converter={StaticResource NotVis}, FallbackValue=Collapsed}">
                     <!-- Ergebnis fett vorn, Zahlen als Chips (ohne Kurzform: der ganze Text); Kreuz schließt -->
                     <c:UiInfoBar
@@ -553,10 +544,8 @@
             </Grid>
         </Border>
 
-        <!-- ================= Rechte Spalte ================= -->
         <ScrollViewer x:Name="SideScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,10,0">
-                <!-- Zustand -->
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -615,7 +604,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Aktionen -->
                 <Border Margin="0,10,0,0" Style="{StaticResource Card}">
                     <StackPanel>
                         <ui:Button
@@ -687,7 +675,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Gesundheit -->
                 <Border x:Name="HealthCard" Margin="0,10,0,0" Style="{StaticResource Card}">
                     <StackPanel>
                         <DockPanel>
@@ -721,7 +708,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Verlauf der Fragmentierung -->
                 <Border Margin="0,10,0,0" Style="{StaticResource Card}" Visibility="{Binding Selected.IsHdd, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
                     <StackPanel>
                         <DockPanel>
@@ -733,7 +719,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Am stärksten zersplittert -->
                 <Border Margin="0,10,0,0" Padding="14,12,6,8" Style="{StaticResource Card}">
                     <DockPanel>
                         <TextBlock Margin="2,0,0,6" DockPanel.Dock="Top" Style="{StaticResource H2}" Text="{l:T 'Am stärksten zersplittert', 'Most fragmented'}" />

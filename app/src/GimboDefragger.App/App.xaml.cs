@@ -16,17 +16,13 @@ using Wpf.Ui.Appearance;
 
 namespace GimboDefragger.App;
 
-/// <summary>
-/// Start: <c>--demo</c> simulierte Laufwerke (nichts wird angefasst), <c>--auto</c> Automatik (Zeitplan), <c>--tray</c> nur im
-/// Infobereich starten, <c>--screenshots &lt;Ordner&gt; --lang de|en</c> fotografiert die Oberfläche unsichtbar mit Demodaten.
-/// </summary>
+/// <summary>Start: <c>--demo</c> simulierte Laufwerke, <c>--auto</c> Automatik (Zeitplan), <c>--tray</c> nur im Infobereich, <c>--screenshots &lt;Ordner&gt; --lang de|en</c> fotografiert die Oberfläche unsichtbar mit Demodaten.</summary>
 public partial class App
 {
     public static string Title => "Gimbo Defragger";
 
     public static string? ScreenshotFolder { get; private set; }
 
-    /// <summary>Pfad der laufenden EXE.</summary>
     public static string ExePath { get; } = Environment.ProcessPath ?? "";
 
 
@@ -125,8 +121,7 @@ public partial class App
             RunHistory.OverridePath = Path.Combine(Path.GetTempPath(), $"gimbo-defragger-shots-{Environment.ProcessId}-history.json");
         }
 
-        // eine Verknüpfung als Datenordner: lesen ja (sonst gälten Standardwerte und Autostart/Zeitplan würden entfernt), schreiben
-        // nicht (das verhindert jede Schreibstelle selbst); einmal darauf hinweisen
+        // Datenordner als Verknüpfung: lesen ja (sonst gälten Standardwerte und Autostart/Zeitplan würden entfernt), schreiben nie; einmal darauf hinweisen
         try { _dataLink = ScreenshotFolder == null ? AppSettings.LinkOnPath(AppSettings.Folder) : null; }
         catch (Exception ex) { Debug.WriteLine(ex); } // nie am Start scheitern; jede Schreibstelle prüft selbst
         // Sprache vor dem Lesen der Befehlszeile festlegen, sonst kämen Fehler und Meldungen der Befehlszeile in der Sprache von Windows
@@ -141,8 +136,7 @@ public partial class App
             _single = new SingleInstance(restart ? TimeSpan.FromSeconds(15) : TimeSpan.Zero);
             if (!_single.IsFirst && cmd.Action != CliAction.None)
             {
-                // Auftrag an das offene Gimbo übergeben (Befehlszeile, Explorer); bei --files mit absoluten Pfaden,
-                // sonst löste das laufende Gimbo relative Angaben gegen seinen eigenen Ordner auf
+                // Auftrag an das offene Gimbo übergeben; bei --files mit absoluten Pfaden, sonst löste es relative Angaben gegen seinen eigenen Ordner auf
                 bool sent = SingleInstance.SendCommand(CommandLine.ForwardArgs(cmd));
                 // nicht angenommen: vielleicht beendet sich das laufende Gimbo gerade, dann den Auftrag selbst ausführen
                 if (!sent)
@@ -213,7 +207,6 @@ public partial class App
         MainViewModel.ApplyProcessPriority(_settings);
 
         _vm = new MainViewModel(_settings, demo) { ExePath = ExePath };
-        // Verlauf nach der eingestellten Zahl Tage von selbst löschen
         RunHistory.KeepDays = FragHistory.KeepDays = () => _settings.HistoryKeepDays;
         _ = Task.Run(() => { RunHistory.Prune(); FragHistory.Prune(); });
         // Screenshots: die Analyse beim Start ist angelaufen; die Einstellungsseite soll den echten Standard (aus) zeigen
@@ -312,8 +305,7 @@ public partial class App
                     $"Not restored (file locked or a link): {string.Join(", ", _restoreFailed)}. Please restore the backup again.")));
         if (!demo && _settings.ExplorerMenu)
         {
-            // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund, der Start soll nicht warten).
-            // Klappt das nicht, den Schalter an den echten Zustand angleichen, statt ein Menü zu versprechen, das fehlt.
+            // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund); klappt das nicht, den Schalter an den echten Zustand angleichen.
             var exe = ExePath;
             _ = Task.Run(() =>
             {
@@ -352,7 +344,6 @@ public partial class App
         Thread.CurrentThread.CurrentUICulture = L.Culture;
     }
 
-    /// <summary>Die Einstellungsdatei war unlesbar: einmal sagen, dass sie zurückgesetzt oder aus der Sicherung geholt wurde.</summary>
     private string? _dataLink;
 
     private void WarnBrokenSettings()
@@ -372,8 +363,6 @@ public partial class App
         if (text != null) ShowNotice(new Notice(NoticeKind.Warning, L.T("Einstellungen", "Settings"), text));
     }
 
-    // ================= Fenster, Beenden =================
-
     public void ShowMainWindow()
     {
         // beim Beenden nicht kurz aufblitzen lassen (Wünsche einer zweiten Instanz merkt OnRequests)
@@ -386,8 +375,7 @@ public partial class App
 
     private DispatcherTimer? _trayLost;
 
-    /// <summary>Symbol im Infobereich ist weg (Explorer abgestürzt und kommt nicht wieder): Nach einer Schonfrist das versteckte
-    /// Fenster minimiert in die Taskleiste holen, sonst wäre das Programm samt Lauf nicht mehr erreichbar.</summary>
+    /// <summary>Symbol im Infobereich bleibt weg (Explorer abgestürzt): nach einer Schonfrist das versteckte Fenster minimiert in die Taskleiste holen, sonst wäre das Programm nicht erreichbar.</summary>
     private void OnTrayAvailableChanged(bool available)
     {
         if (available || _exiting || _win is not { IsVisible: false }) return;
@@ -444,11 +432,7 @@ public partial class App
         Shutdown();
     }
 
-    /// <summary>Gemeinsam für Beenden und Neustart: Läufe anhalten, Lage und Einstellungen sichern, auf die Aufgabenplanung warten.</summary>
-    /// <summary>
-    /// Ab jetzt warten neue Aufträge auf den neuen Prozess (sonst gingen sie zwischen hier und dem Beenden verloren). Einen
-    /// gerade gelesenen noch annehmen und die übergebenen (BeginInvoke) abarbeiten, bevor die Liste für den neuen Prozess entsteht.
-    /// </summary>
+    /// <summary>Neue Aufträge warten ab jetzt auf den neuen Prozess; einen gerade gelesenen noch annehmen und die übergebenen (BeginInvoke) abarbeiten, bevor die Liste für ihn entsteht.</summary>
     private async Task StopListeningAsync()
     {
         if (_single != null) await _single.StopListening();
@@ -480,8 +464,7 @@ public partial class App
             await Task.Delay(100);
     }
 
-    /// <summary>Vor dem Beenden kurz auf die Aufgabenplanung warten (Aufgabe „Fortsetzen“, Autostart): Ein mittendrin
-    /// abgebrochenes schtasks ließe die Aufgabe sonst halb angelegt oder stehen. Höchstens 20 s.</summary>
+    /// <summary>Höchstens 20 s auf die Aufgabenplanung warten: ein mittendrin abgebrochenes schtasks ließe die Aufgabe halb angelegt stehen.</summary>
     private async Task WaitForWindowsTasksAsync()
     {
         var pending = _vm == null ? _autostartChain : Task.WhenAll(_vm.ResumeTaskPending, _autostartChain);
@@ -574,8 +557,6 @@ public partial class App
         }
     }
 
-    // ================= Design =================
-
     private void ApplyTheme()
     {
         var window = MainWindow;
@@ -593,10 +574,7 @@ public partial class App
         // kein eigenes ThemeBrushes.Refresh: Apply meldet Changed, darüber frischt ThemeBrushes auf und hängt die Legende neu ein
     }
 
-    // ================= Start mit Windows, Infobereich =================
-
-    /// <summary>Aufrufe der Aufgabenplanung der Reihe nach im Hintergrund (schtasks kann Sekunden dauern und soll die Oberfläche nicht
-    /// anhalten; feste Reihenfolge, damit schnelles Umschalten Anlegen und Löschen nicht vertauscht).</summary>
+    /// <summary>Aufgabenplanung der Reihe nach im Hintergrund: schtasks kann Sekunden dauern, die feste Reihenfolge verhindert, dass schnelles Umschalten Anlegen und Löschen vertauscht.</summary>
     private Task _autostartChain = Task.CompletedTask;
 
     private void ApplyStartOptions()
@@ -629,8 +607,6 @@ public partial class App
         }, TaskScheduler.Default);
     }
 
-    // ================= Hinweise =================
-
     private void ShowNotice(Notice n)
     {
         if (!_settings.Notifications && n.Kind is NoticeKind.Done or NoticeKind.Info) return;
@@ -653,8 +629,6 @@ public partial class App
                 break;
         }
     }
-
-    // ================= Automatik =================
 
     /// <summary>Auftrag von der Befehlszeile oder aus dem Explorer. startedByIt: dieser Start hat das Programm geöffnet (dann gilt --exit).</summary>
     private async Task RunCommandAsync(CliCommand cmd, bool startedByIt)
@@ -681,8 +655,7 @@ public partial class App
     {
         if (_vm == null) return;
         if (_vm.Demo) return;
-        // vor einem Update gewählt (z. B. „Herunterfahren“): gilt nur für Läufe, die bei diesem Start gleich weitergehen.
-        // Sofort lesen und löschen: endet dieser Start vorher, griffe es sonst Tage später bei einem ganz anderen Start
+        // vor einem Update gewählt (z. B. „Herunterfahren“): gilt nur für gleich weitergehende Läufe; sofort lesen und löschen, sonst griffe es Tage später bei einem anderen Start
         var after = _settings.ResumeAfter;
         if (after != null)
         {
@@ -691,9 +664,7 @@ public partial class App
         }
         // Windows erst zur Ruhe kommen lassen; beim normalen Start nicht sofort loslegen
         await Task.Delay(TimeSpan.FromSeconds(resumeStart ? 5 : 20));
-        // die Analyse beim Start abwarten: ein Laufwerk, das noch eingelesen wird, gilt als beschäftigt, und mit --resume
-        // würde sich das Programm sonst beenden, bevor der Lauf weitergehen konnte
-        // ebenso eine geplante Pflege, die gerade darauf wartet: sonst schnappte das Fortsetzen ihr das Laufwerk weg
+        // Analyse beim Start und wartende geplante Pflege abwarten: sonst gälte das Laufwerk als beschäftigt, --resume beendete sich zu früh oder das Fortsetzen schnappte der Pflege das Laufwerk weg
         while (!_exiting && (_autoPending || _vm.Drives.Any(d => d.State == DriveState.Analyzing))) await Task.Delay(500); // ohne Grenze, wie die Automatik
         if (_exiting) return;
         await _vm.ResumePendingAsync(after);
@@ -795,9 +766,7 @@ public partial class App
         if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
     }
 
-    /// <summary>Wird der PC gerade benutzt? Dann nicht ausschalten. Verlangt keine Eingabe seit Beginn des Durchgangs, höchstens aber
-    /// in den letzten 10 Minuten (wer „Danach“ kurz nach dem Start wählt, soll nicht ausgebremst werden), mindestens 2 Minuten.
-    /// Rückgabe: Grund für den Hinweis oder null.</summary>
+    /// <summary>Grund, den PC nicht auszuschalten, oder null: keine Eingabe seit Beginn des Durchgangs, höchstens in den letzten 10 Minuten (wer „Danach“ kurz nach dem Start wählt, soll nicht ausgebremst werden), mindestens 2 Minuten.</summary>
     private static string? PcInUse(DateTime started)
     {
         var since = started == default ? TimeSpan.Zero : DateTime.Now - started;
@@ -809,15 +778,12 @@ public partial class App
         return null;
     }
 
-    /// <summary>Windows hat Energiesparen, Ruhezustand oder Herunterfahren nach dem Lauf abgelehnt: sagen, warum der PC noch an ist.
-    /// Der Hinweis auf powercfg passt nur zum Ruhezustand.</summary>
+    /// <summary>Windows hat Energiesparen, Ruhezustand oder Herunterfahren abgelehnt: sagen, warum der PC noch an ist (powercfg-Hinweis nur beim Ruhezustand).</summary>
     private void WarnPower(string title, bool hibernate) =>
         ShowNotice(new Notice(NoticeKind.Warning, title, hibernate
             ? L.T("Windows hat den Wunsch abgelehnt, z. B. weil der Ruhezustand abgeschaltet ist (powercfg /h on).",
                   "Windows refused the request, e.g. because hibernation is disabled (powercfg /h on).")
             : L.T("Windows hat den Wunsch abgelehnt.", "Windows refused the request.")));
-
-    // ================= Update =================
 
     private async Task UpdateLoopAsync()
     {
@@ -913,9 +879,7 @@ public partial class App
             using var http = AppUpdate.CreateClient();
             var progress = new Progress<double>(p => vm.UpdateStatus = L.T($"Lade Version {release.VersionText} … {p:P0}", $"Downloading version {release.VersionText} … {p:P0}"));
             var newExe = await AppUpdate.PrepareAsync(http, release, exe, progress);
-            // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen
-            // (wird das Programm schon beendet, nicht mehr tauschen). Auto-Update fragt nie: Läuft inzwischen etwas oder wartet ein
-            // Zeitplan-Lauf noch auf die Analyse, wird das Update nur wieder angeboten, sonst ginge der Lauf mit dem Neustart verloren.
+            // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen. Auto-Update fragt nie, sondern bietet nur wieder an, sonst ginge der Lauf mit dem Neustart verloren.
             if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
             {
                 try { File.Delete(newExe); } catch { }
@@ -951,8 +915,7 @@ public partial class App
         }
     }
 
-    /// <summary>Laufende oder angehaltene Läufe: sicher anhalten, aktualisieren und nach dem Neustart von selbst fortsetzen.
-    /// false: nicht aktualisieren (Fortsetzen nach Neustart ist aus oder der Nutzer will nicht).</summary>
+    /// <summary>Laufende Läufe sicher anhalten, aktualisieren und nach dem Neustart fortsetzen; false: nicht aktualisieren (Fortsetzen aus oder Nutzer will nicht).</summary>
     private bool ConfirmStopForUpdate(AppRelease release)
     {
         if (_vm == null || !_vm.AnyRunning || _stopConfirmed) return true;
@@ -976,8 +939,6 @@ public partial class App
         vm.UpdateAvailable = true;
         vm.UpdateStatus = L.T($"Neue Version {release.VersionText} verfügbar.", $"New version {release.VersionText} available.");
     }
-
-    // ================= Screenshots =================
 
     private void StartScreenshots()
     {
@@ -1008,7 +969,6 @@ public partial class App
 
             if (_mapStyles)
             {
-                // Vorschau aller Kästchen-Stile, dunkel und hell
                 vm.Selected = vm.Drives.First(d => d.Letter == "D:");
                 await Settle(1500);
                 foreach (var theme in new[] { ThemeChoice.Dark, ThemeChoice.Light })
@@ -1058,12 +1018,11 @@ public partial class App
                 return;
             }
 
-            // Laufwerke analysiert, D: gewählt, zwei angekreuzt
             vm.Selected = vm.Drives.First(d => d.Letter == "D:");
             await Settle(1500);
             Save(win, Path.Combine(folder, "start.png"));
 
-            // Mehrere Laufwerke gleichzeitig (D: und F: liegen auf verschiedenen Platten)
+            // D: und F: liegen auf verschiedenen Platten
             foreach (var d in vm.Drives) d.IsChecked = d.Letter is "D:" or "F:" or "C:";
             _ = vm.MaintainCheckedCommand.ExecuteAsync(null);
             await Task.Delay(3500);
@@ -1073,12 +1032,10 @@ public partial class App
             for (int i = 0; i < 100 && vm.AnyRunning; i++) await Task.Delay(100);
             foreach (var d in vm.Drives) d.IsChecked = false;
 
-            // SSD
             vm.Selected = vm.Drives.First(d => d.IsSsd);
             await Settle();
             Save(win, Path.Combine(folder, "ssd.png"));
 
-            // Archiv komplett optimieren: Ergebnis
             vm.Selected = vm.Drives.First(d => d.Letter == "E:");
             await Settle();
             await vm.OptimizeCommand.ExecuteAsync(null);
@@ -1088,7 +1045,6 @@ public partial class App
                 L.T($"E: Archiv: 1 816 Dateien verschoben in {Fmt.Duration(TimeSpan.FromSeconds(86))}", $"E: Archive: 1,816 files moved in {Fmt.Duration(TimeSpan.FromSeconds(86))}"))
                 { Counts = new RunCounts(2, 1, 0, 0, "E: 14 % → 0 %") }, _ => { }, () => { }), Path.Combine(folder, "hinweis-fertig.png"));
 
-            // Laufwerksliste ausführlich und kompakt
             vm.Selected = vm.Drives.First(d => d.Letter == "D:");
             vm.DriveListMode = 2;
             await Task.Delay(700);
@@ -1098,7 +1054,6 @@ public partial class App
             Save(win, Path.Combine(folder, "liste-kompakt.png"));
             vm.DriveListMode = 1;
 
-            // Alle SMART-Werte (HDD mit Attributen, SSD mit NVMe-Protokoll)
             foreach (var (letter, name) in new[] { ("E:", "smart-hdd.png"), ("C:", "smart-ssd.png") })
             {
                 var sw = new Views.SmartWindow(vm.Drives.First(d => d.Letter == letter))
@@ -1115,7 +1070,6 @@ public partial class App
                 sw.Close();
             }
 
-            // Verlauf der Fragmentierung und SMART-Verlauf (rechte Spalte unten)
             vm.Selected = vm.Drives.First(d => d.Letter == "D:");
             await Settle();
             win.DrivesPage.ScrollSide(end: true);
@@ -1123,7 +1077,6 @@ public partial class App
             Save(win, Path.Combine(folder, "verlauf-diagramm.png"));
             win.DrivesPage.ScrollSide(end: false);
 
-            // Regeln für ein Laufwerk
             _settings.DriveRules["D:"] = new DriveRule { Consolidate = false, Exclusions = [@"D:\VMs", "*.iso"] };
             var rw = new Views.DriveRulesWindow(_settings, vm.Drives.First(d => d.Letter == "D:"))
             {
@@ -1138,7 +1091,6 @@ public partial class App
             Save(rw, Path.Combine(folder, "regeln.png"));
             rw.Close();
 
-            // Seiten
             win.ShowPage("schedule");
             vm.ScheduleEnabled = true;
             await Task.Delay(500);
@@ -1147,7 +1099,7 @@ public partial class App
             await Task.Delay(500);
             Save(win, Path.Combine(folder, "verlauf.png"));
 
-            // Berichte: drei Arten erzeugen (im Screenshot-Ordner, nicht in Dokumente)
+            // drei Berichtsarten im Screenshot-Ordner erzeugen
             string reports = Path.Combine(folder, "berichte-demo");
             if (Directory.Exists(reports)) Directory.Delete(reports, true);
             ReportWriter.FolderOverride = reports;
@@ -1192,7 +1144,7 @@ public partial class App
             win.SettingsPage.ShowTab(0);
             await Task.Delay(500);
             Save(win, Path.Combine(folder, "einstellungen.png"));
-            // die übrigen Reiter (einstellungen-unten.png ist seit 2.1 der Reiter Optimieren, für die README)
+            // die übrigen Reiter (einstellungen-unten.png ist der Reiter Optimieren, für die README)
             string[] tabShots = ["einstellungen-unten.png", "einstellungen-sicherheit.png", "einstellungen-erweitert.png", "einstellungen-ueber.png"];
             for (int i = 0; i < tabShots.Length; i++)
             {
@@ -1216,7 +1168,6 @@ public partial class App
             Save(win, Path.Combine(folder, "ueber-update.png"));
             vm.UpdateAvailable = false;
             win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = false;
-            // Schmales Fenster
             win.Width = 1040;
             win.Height = 800;
             win.SettingsPage.ShowTab(1);
@@ -1242,7 +1193,6 @@ public partial class App
             win.Height = 900;
             await Task.Delay(500);
 
-            // Helles Design
             win.ShowPage("drives");
             vm.Selected = vm.Drives.First(d => d.Letter == "D:");
             _settings.Theme = ThemeChoice.Light;

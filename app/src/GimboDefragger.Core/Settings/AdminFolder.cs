@@ -7,10 +7,8 @@ using Microsoft.Win32.SafeHandles;
 namespace GimboDefragger.Core.Settings;
 
 /// <summary>
-/// Ordner unter %ProgramData%, in den nur Administratoren und SYSTEM schreiben dürfen. Für Daten, die ein Programm mit
-/// Adminrechten selbst anlegt und löscht (der Browser des Berichtsfensters läuft wie Gimbo erhöht). Unter %LOCALAPPDATA%
-/// ginge das nicht: dort darf jedes Programm des Benutzers auch einen geschützten Ordner umbenennen und durch einen eigenen
-/// ersetzen. In %ProgramData% darf der Benutzer nichts umbenennen, was ihm nicht gehört.
+/// Ordner unter %ProgramData% nur für Administratoren und SYSTEM, für Daten erhöhter Prozesse (Browser des Berichtsfensters).
+/// Nicht %LOCALAPPDATA%: dort kann jedes Benutzerprogramm auch einen geschützten Ordner umbenennen und ersetzen.
 /// </summary>
 public static class AdminFolder
 {
@@ -37,16 +35,14 @@ public static class AdminFolder
         }
         // legt nichts an, wenn inzwischen wieder ein Ordner da ist: deshalb danach noch einmal prüfen
         if (!info.Exists) info.Create(Security());
-        // einmal bewiesen, bleibt es so: in einen Ordner, der Administratoren gehört, und in %ProgramData% selbst darf der
-        // Benutzer nichts umbenennen oder löschen
+        // einmal bewiesen, bleibt es so: dort und in %ProgramData% darf der Benutzer nichts umbenennen oder löschen
         if (!IsSafe(dir)) throw new UnauthorizedAccessException($"{dir} ist nicht nur für Administratoren");
         return dir;
     }
 
     /// <summary>
-    /// Echter Ordner (keine Verknüpfung) nur für Administratoren. Art und Rechte kommen über denselben Handle, der eine
-    /// Verknüpfung nicht verfolgt: getrennt nachgesehen, könnte ein anderes Programm den Ordner dazwischen zur Verknüpfung auf
-    /// einen geschützten Ordner machen, und die Rechte des Ziels gälten. Nicht lesbar zählt als unsicher.
+    /// Echter Ordner nur für Administratoren; Art und Rechte über denselben Handle ohne Verknüpfungsverfolgung, sonst könnte er
+    /// dazwischen zur Verknüpfung auf einen geschützten Ordner werden. Nicht lesbar zählt als unsicher.
     /// </summary>
     internal static bool IsSafe(string dir)
     {
@@ -98,10 +94,7 @@ public static class AdminFolder
         return s;
     }
 
-    /// <summary>
-    /// True, wenn außer Administratoren und SYSTEM niemand Rechte hat. App-Container-Kennungen (S-1-15-…), die der Browser
-    /// seinen abgeschotteten Teilen gibt, zählen nicht: als solche läuft kein normales Programm des Benutzers.
-    /// </summary>
+    /// <summary>App-Container-Kennungen (S-1-15-…) der Browser-Sandbox zählen nicht: als solche läuft kein normales Benutzerprogramm.</summary>
     public static bool IsAdminOnly(DirectorySecurity s)
     {
         if (!s.AreAccessRulesProtected) return false;

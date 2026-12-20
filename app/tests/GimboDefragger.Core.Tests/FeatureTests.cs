@@ -8,11 +8,9 @@ using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Neuerungen 1.1: Befehlszeile, Regeln je Laufwerk, einzelne Dateien, schnelle Ordner, Verläufe, Prüfung.</summary>
+/// <summary>Befehlszeile, Regeln je Laufwerk, einzelne Dateien, schnelle Ordner, Verläufe, Prüfung.</summary>
 public class FeatureTests
 {
-    // ---------------- Befehlszeile ----------------
-
     [Fact]
     public void Cli_reads_optimize_with_drives_and_exit()
     {
@@ -47,8 +45,6 @@ public class FeatureTests
         Assert.Equal(CliAction.Help, CommandLine.Parse(["/?"]).Action);
         Assert.True(CommandLine.Parse(["--trim", "--all"]).AllDrives);
     }
-
-    // ---------------- Regeln je Laufwerk ----------------
 
     [Fact]
     public void Drive_rules_override_general_settings()
@@ -111,8 +107,6 @@ public class FeatureTests
         Assert.Contains(L.T("1 älteren Punkt", "1 older point"), text);
         Assert.Null(after.GrowthSince(null));
     }
-
-    // ---------------- Einzelne Dateien und schnelle Ordner ----------------
 
     private static SimVolume Aged(int seed = 5) =>
         SimDemo.Create(new SimDemo.Options { TotalClusters = 300_000, Files = 1800, Seed = seed, Fill = 0.6 });
@@ -178,8 +172,6 @@ public class FeatureTests
         Assert.Null(vol.Verify());
     }
 
-    // ---------------- Verläufe ----------------
-
     [Fact]
     public void Health_compare_reports_only_increases()
     {
@@ -228,8 +220,6 @@ public class FeatureTests
         Assert.Null(FragHistory.Forecast([new(t, 0.01)], 5));
     }
 
-    // ---------------- Laufwerk prüfen ----------------
-
     [Fact]
     public void Check_output_is_interpreted()
     {
@@ -245,7 +235,7 @@ public class FeatureTests
         Assert.Equal("E:", DiskCheck.Arguments("E:\\", ntfs: false));
     }
 
-    /// <summary>Viel Fortschritt auf der Fehlerausgabe darf das Programm nicht blockieren (so hing „Laufwerk prüfen“ in 1.1.0).</summary>
+    /// <summary>Viel Fortschritt auf der Fehlerausgabe darf das Programm nicht blockieren.</summary>
     [Fact]
     public async Task Check_reads_both_outputs_without_blocking()
     {

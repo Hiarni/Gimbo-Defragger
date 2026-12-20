@@ -1,9 +1,6 @@
 namespace GimboDefragger.Core.Model;
 
-/// <summary>
-/// Freie Lücken des Laufwerks als balancierter Suchbaum (Treap) nach Startcluster. Jeder Knoten kennt die größte Lücke
-/// in seinem Teilbaum, so finden "erste passende Lücke ab X" und "letzte passende Lücke" in O(log n), auch bei Millionen Lücken.
-/// </summary>
+/// <summary>Freie Lücken als Treap nach Startcluster; jeder Knoten kennt die größte Lücke im Teilbaum (Suche in O(log n)).</summary>
 public sealed class FreeSpace
 {
     private sealed class Node(long start, long len, int pri)
@@ -39,10 +36,7 @@ public sealed class FreeSpace
         return FromSorted(runs);
     }
 
-    /// <summary>
-    /// Baut den Baum in einem Durchgang (die Lücken kommen aufsteigend und durch Belegtes getrennt): Millionen Lücken einzeln
-    /// einzufügen dauerte bei stark zersplittertem freiem Platz zig Sekunden je Analyse. Andernfalls wie bisher einzeln.
-    /// </summary>
+    /// <summary>Ein Durchgang, wenn die Lücken aufsteigend und getrennt kommen (Millionen einzeln einfügen dauerte zig Sekunden); sonst einzeln.</summary>
     internal static FreeSpace FromSorted(List<LcnRange> runs)
     {
         var fs = new FreeSpace();
@@ -262,20 +256,14 @@ public sealed class FreeSpace
         return null;
     }
 
-    /// <summary>
-    /// Höchste Position ≥ <paramref name="minLcn"/>, an der <paramref name="need"/> Cluster frei sind und die bis
-    /// <paramref name="maxEnd"/> endet; -1 wenn keine. Eine Lücke, die über die Grenze reicht, zählt mit ihrem Teil davor.
-    /// </summary>
+    /// <summary>Wie <see cref="FirstFit"/>, aber die höchste Position; eine Lücke über maxEnd zählt mit ihrem Teil davor.</summary>
     public long LastFit(long need, long minLcn = 0, long maxEnd = long.MaxValue)
     {
         if (need <= 0 || maxEnd - need < minLcn) return -1;
         return RightmostFit(_root, need, minLcn, maxEnd);
     }
 
-    /// <summary>
-    /// Von hinten nach vorn: Teilbäume ohne ausreichend große Lücke und Lücken ab maxEnd werden übersprungen, links von einer
-    /// Lücke, die schon vor minLcn beginnt, kann nichts mehr passen.
-    /// </summary>
+    /// <summary>Von hinten; überspringt Teilbäume ohne passende Lücke und Lücken ab maxEnd.</summary>
     private static long RightmostFit(Node? t, long need, long minLcn, long maxEnd)
     {
         while (t != null && t.Max >= need)

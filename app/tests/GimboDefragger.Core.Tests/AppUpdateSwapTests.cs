@@ -3,7 +3,7 @@ using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Tests;
 
-/// <summary>Austausch der EXE, wenn eine alte .old noch gesperrt ist (alte Version läuft noch). Nur temporäre Dateien.</summary>
+/// <summary>Austausch der EXE, wenn eine alte .old noch gesperrt ist; nur temporäre Dateien.</summary>
 public partial class AppUpdateSwapTests
 {
     private const uint LoadLibraryAsImageResource = 0x20;
@@ -38,8 +38,7 @@ public partial class AppUpdateSwapTests
             Assert.Equal("NEU", File.ReadAllText(exe));
             Assert.Equal("ALT", File.ReadAllText(old));
             Assert.False(File.Exists(newExe));
-            // die gesperrte Datei liegt unter einem eindeutigen Namen daneben
-            // (Windows lässt „x.old.*“ auch „x.old“ treffen, daher genau filtern)
+            // gesperrte Datei liegt unter eindeutigem Namen daneben; „x.old.*“ trifft auch „x.old“, daher genau filtern
             if (module != IntPtr.Zero)
                 Assert.Single(Directory.GetFiles(dir), f => Path.GetFileName(f).StartsWith(AppUpdate.ExeName + ".old.", StringComparison.OrdinalIgnoreCase));
 

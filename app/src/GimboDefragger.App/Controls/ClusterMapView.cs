@@ -8,10 +8,9 @@ using GimboDefragger.Core.Model;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Aussehen der Kästchen.</summary>
 public enum MapStyle
 {
-    /// <summary>Leichter Verlauf, kleine runde Ecken (erster Entwurf).</summary>
+    /// <summary>Leichter Verlauf, kleine runde Ecken.</summary>
     Classic,
     /// <summary>Ganz flach, eckig, feine Fugen.</summary>
     Flat,
@@ -19,14 +18,10 @@ public enum MapStyle
     Soft,
     /// <summary>Füllstand: Kategorie füllt das Kästchen von unten nach Belegung.</summary>
     Level,
-    /// <summary>Runde Punkte.</summary>
     Dots,
 }
 
-/// <summary>
-/// Die Kästchen-Karte: jedes Kästchen steht für einen gleich großen Bereich des Laufwerks und zeigt die vorherrschende
-/// Kategorie. Gezeichnet wird in ein Bitmap, und nur Kästchen, die sich geändert haben, werden neu gemalt.
-/// </summary>
+/// <summary>Kästchen-Karte: je Kästchen ein gleich großer Laufwerksbereich mit seiner vorherrschenden Kategorie; nur geänderte Kästchen werden neu ins Bitmap gemalt.</summary>
 public sealed class ClusterMapView : FrameworkElement
 {
     public static readonly DependencyProperty BlockSizeProperty = DependencyProperty.Register(
@@ -53,10 +48,7 @@ public sealed class ClusterMapView : FrameworkElement
         nameof(HighlightKind), typeof(ClusterKind?), typeof(ClusterMapView),
         new FrameworkPropertyMetadata(null, (d, _) => ((ClusterMapView)d).Redraw()));
 
-    /// <summary>
-    /// Hervorgehobene Kategorie (Maus über der Legende oder dort festgehalten): Kästchen, die etwas davon enthalten, zeigen
-    /// die Kategorie in voller Farbe, alle anderen treten zurück. null = normale Karte.
-    /// </summary>
+    /// <summary>Hervorgehobene Kategorie (Legende): Kästchen mit Anteil davon in voller Farbe, alle anderen treten zurück; null = normale Karte.</summary>
     public ClusterKind? HighlightKind
     {
         get => (ClusterKind?)GetValue(HighlightKindProperty);
@@ -127,7 +119,6 @@ public sealed class ClusterMapView : FrameworkElement
     private ClusterMap? _tipMap;
     private int _tipVersion = -1;
 
-    /// <summary>Tooltip für das Kästchen unter der Maus füllen und zeigen (oder schließen, wenn es nichts zu zeigen gibt).</summary>
     private void ShowTipForHover()
     {
         var map = _map;
@@ -163,8 +154,7 @@ public sealed class ClusterMapView : FrameworkElement
     }
 
     /// <summary>Neu aufteilen (Größe, Kästchengröße, Stil oder DPI geändert).</summary>
-    /// <param name="requestMap">Neue Karte anfordern. Ohne nur dann, wenn sich die Kästchenzahl geändert hat
-    /// (ein reiner Stilwechsel ändert höchstens die Fuge, die Karte selbst bleibt gültig).</param>
+    /// <param name="requestMap">Neue Karte anfordern; ohne nur bei geänderter Kästchenzahl (ein Stilwechsel ändert höchstens die Fuge).</param>
     public void Relayout(bool requestMap = true)
     {
         var dpi = VisualTreeHelper.GetDpi(this);
@@ -209,7 +199,6 @@ public sealed class ClusterMapView : FrameworkElement
     /// <summary>Hervorhebung: im Dunklen weiß, im Hellen fast schwarz.</summary>
     private static Color Highlight => Palette.Light ? Color.FromRgb(0x10, 0x14, 0x1C) : Colors.White;
 
-    /// <summary>Alles neu zeichnen (z. B. nach einem Designwechsel).</summary>
     public void Redraw()
     {
         _lastState = [];
@@ -224,7 +213,6 @@ public sealed class ClusterMapView : FrameworkElement
         var map = _map;
         if (_lastState.Length != cells) { _lastState = new byte[cells]; Array.Fill(_lastState, (byte)255); full = true; }
 
-        // gerade bearbeitete Kästchen
         HashSet<int>? busyCells = null;
         if (map != null && map.Busy.Length > 0)
         {
@@ -397,8 +385,7 @@ public sealed class ClusterMapView : FrameworkElement
         dc.DrawImage(_bmp, new Rect(0, 0, _bmp.Width, _bmp.Height));
     }
 
-    /// <summary>Fenster auf einen Bildschirm mit anderer Skalierung gezogen: Kästchen in Pixeln neu aufteilen.
-    /// Die Größe in DIP bleibt dabei gleich, SizeChanged kommt also nicht.</summary>
+    /// <summary>Andere Bildschirm-Skalierung: Kästchen in Pixeln neu aufteilen (die Größe in DIP bleibt, SizeChanged kommt also nicht).</summary>
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
@@ -432,9 +419,8 @@ public sealed class ClusterMapView : FrameworkElement
             HideTip();
             return;
         }
-        // Inhalt erst nach einer kurzen Pause auf dem Kästchen suchen, nicht für jedes überquerte Kästchen.
-        // Ist der Tooltip schon offen, zieht er in festen Abständen nach (höchstens 10 Suchen je Sekunde): den laufenden
-        // Timer nicht neu starten, sonst feuert er bei zügiger Mausbewegung nie und zeigt weiter das erste Kästchen
+        // Inhalt erst nach kurzer Pause suchen, nicht für jedes überquerte Kästchen. Offener Tooltip zieht alle 100 ms nach:
+        // den laufenden Timer nicht neu starten, sonst feuert er bei zügiger Mausbewegung nie
         if (_tip.IsOpen)
         {
             if (!_tipDelay.IsEnabled)
@@ -449,7 +435,6 @@ public sealed class ClusterMapView : FrameworkElement
         _tipDelay.Start();
     }
 
-    /// <summary>Ein Kästchen wurde angeklickt.</summary>
     public event Action<ClusterMap, int>? CellClicked;
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

@@ -10,12 +10,10 @@ public enum TrayPhase
     Paused,
 }
 
-/// <summary>Eine laufende Datei für Karte und Menü.</summary>
 public sealed record TraySlot(string File, double Percent, bool Indeterminate, string Fps, double EtaSeconds)
 {
     public string PercentText => Indeterminate ? "" : Math.Floor(Math.Clamp(Percent, 0, 100)).ToString("0", L.Culture) + "\u00A0%";
 
-    /// <summary>„3,9× · 141 fps · noch 00:07:37“</summary>
     public string Detail
     {
         get
@@ -28,15 +26,13 @@ public sealed record TraySlot(string File, double Percent, bool Indeterminate, s
     }
 }
 
-/// <summary>Zähler eines Laufs für Karte, Hinweis und Hinweisbild.</summary>
 public sealed record RunCounts(int Compressed, int Ok, int Skipped, int Errors, string Gain)
 {
     public bool Any => Compressed + Ok + Skipped + Errors > 0;
     public bool HasGain => Gain.Length > 0;
 }
 
-/// <summary>Momentaufnahme des Programms für Karte und Menü am Infobereich. Reine Daten, damit Karte, Menü und
-/// Screenshot-Modus ohne laufenden Lauf (und ohne echte Einstellungen) gezeigt werden können.</summary>
+/// <summary>Reine Daten, damit Karte, Menü und Screenshot-Modus ohne laufenden Lauf (und ohne echte Einstellungen) gezeigt werden können.</summary>
 public sealed record TrayState
 {
     public TrayPhase Phase { get; init; }
@@ -59,7 +55,6 @@ public sealed record TrayState
     public string LastRun { get; init; } = "";
     public string Update { get; init; } = "";
 
-    // Menü
     public bool CanStart { get; init; }
     public bool CanPause { get; init; }
 
@@ -71,7 +66,6 @@ public sealed record TrayState
 
     public bool Active => Phase is not TrayPhase.Ready;
 
-    /// <summary>Kopf-Abzeichen: „Kodieren · NVIDIA“, „Pausiert“, „Bereit“.</summary>
     public string PhaseText => Phase switch
     {
         TrayPhase.Paused => BatteryPaused ? L.T("Pausiert · Akkubetrieb", "Paused · on battery")
@@ -111,8 +105,7 @@ public sealed record TrayState
     private static string N(int n) => n.ToString("N0", Fmt.De);
 }
 
-/// <summary>Was Karte und Menü am Infobereich vom Programm brauchen. Das Programm liefert echte Daten,
-/// der Screenshot-Modus Beispieldaten.</summary>
+/// <summary>Was Karte und Menü am Infobereich brauchen: echte Daten vom Programm, Beispieldaten im Screenshot-Modus.</summary>
 public interface ITrayHost
 {
     TrayState State();

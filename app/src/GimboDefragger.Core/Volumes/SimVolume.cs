@@ -3,9 +3,8 @@ using GimboDefragger.Core.Model;
 namespace GimboDefragger.Core.Volumes;
 
 /// <summary>
-/// Simuliertes Laufwerk: hält die "wahre" Lage aller Dateien und verhält sich beim Verschieben wie NTFS
-/// (Ziel muss frei sein, frisch freigegebene Cluster sind erst nach einem Prüfpunkt wieder nutzbar, MFT-Reserve ist tabu,
-/// gesperrte Dateien lassen sich nicht verschieben). Für Tests, die Vorführung und Screenshots.
+/// Simuliertes Laufwerk, das beim Verschieben wie NTFS reagiert (Ziel muss frei sein, frisch Freigegebenes erst nach einem
+/// Prüfpunkt, MFT-Reserve tabu, gesperrte Dateien bleiben); für Tests, Vorführung und Screenshots.
 /// </summary>
 public sealed class SimVolume : IVolume
 {
@@ -43,23 +42,20 @@ public sealed class SimVolume : IVolume
     /// <summary>Tests: wie oft die Datei verschoben werden sollte (auch abgelehnte Versuche).</summary>
     public int MoveCallsOf(FileItem file) { lock (_sync) return _callsOf.GetValueOrDefault(file.Id); }
 
-    /// <summary>
-    /// Tests: das Laufwerk ist „abgezogen“. Lage abfragen, Belegung lesen und Verschieben enden dann wie bei WindowsVolume mit
-    /// <see cref="VolumeLostException"/>.
-    /// </summary>
+    /// <summary>Tests: „abgezogen“; Lage, Belegung und Verschieben enden wie bei WindowsVolume mit <see cref="VolumeLostException"/>.</summary>
     public bool Gone { get; set; }
 
     public bool IsAlive() => !Gone;
 
     /// <summary>
-    /// Tests: frisch freigegebene Ziele lehnt die Simulation ab wie NTFS (ERROR_ACCESS_DENIED, die Belegung meldet sie frei);
-    /// das Ergebnis ordnet <see cref="WindowsVolume.MapMoveError"/> zu wie beim echten Laufwerk. Sonst: TargetBusy.
+    /// Tests: frisch freigegebene Ziele wie NTFS mit ERROR_ACCESS_DENIED ablehnen (Belegung meldet sie frei), zugeordnet über
+    /// <see cref="WindowsVolume.MapMoveError"/>; sonst TargetBusy.
     /// </summary>
     public bool WindowsErrors { get; set; }
 
     /// <summary>
-    /// Tests: wie ein Laufwerk mit Xbox-Spielefilter. Die Belegung meldet alles frei, abgelehnt wird erst beim Verschieben, und
-    /// dann ohne Grund (<see cref="MoveResult.Refused"/>): belegtes Ziel, frisch freigegebenes Ziel und gesperrte Datei sehen gleich aus.
+    /// Tests: wie mit Xbox-Spielefilter; Belegung meldet alles frei, Ablehnung erst beim Verschieben als <see cref="MoveResult.Refused"/>
+    /// (belegtes Ziel, frisch freigegebenes Ziel und gesperrte Datei sehen gleich aus).
     /// </summary>
     public bool BitmapBlocked { get; set; }
 

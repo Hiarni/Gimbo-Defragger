@@ -84,10 +84,7 @@ public static class Extents
         return res;
     }
 
-    /// <summary>
-    /// Neue Lage, wenn die Cluster [vcn, vcn+count) der Datei nach newLcn verschoben werden.
-    /// Gibt null zurück, wenn der Bereich nicht vollständig belegt ist (Lücken ohne Speicher lassen sich nicht verschieben).
-    /// </summary>
+    /// <summary>Lage nach Verschieben von [vcn, vcn+count) nach newLcn; null, wenn der Bereich nicht ganz belegt ist (Lücken ohne Speicher sind nicht verschiebbar).</summary>
     public static Extent[]? Remap(ReadOnlySpan<Extent> extents, long vcn, long count, long newLcn)
     {
         long end = vcn + count;

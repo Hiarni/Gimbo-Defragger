@@ -13,11 +13,8 @@ using Wpf.Ui.Controls;
 
 namespace GimboDefragger.App.Views;
 
-/// <summary>
-/// Zeigt einen Bericht im eigenen Fenster (WebView2, wie in Gimbo Backup): Suche mit Trefferzähler, Zoom, Drucken mit Vorschau,
-/// PDF, im Browser oder Ordner öffnen. Der Bericht darf nur sich selbst anzeigen: Links nach außen gehen in den Browser,
-/// Entwicklerwerkzeuge sind aus. Hell/Dunkel folgt der App (der Bericht richtet sich nach prefers-color-scheme).
-/// </summary>
+/// <summary>Bericht im eigenen Fenster (WebView2) mit Suche, Zoom, Druck, PDF. Der Bericht darf nur sich selbst anzeigen: Links nach außen
+/// gehen in den Browser, Entwicklerwerkzeuge sind aus. Hell/Dunkel folgt der App (prefers-color-scheme).</summary>
 public partial class ReportWindow : FluentWindow
 {
     private static readonly Dictionary<string, ReportWindow> OpenWindows = new(StringComparer.OrdinalIgnoreCase);
@@ -33,10 +30,8 @@ public partial class ReportWindow : FluentWindow
     private string? _pdf;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(8) };
 
-    /// <summary>
-    /// Browserdaten des Berichtsfensters (Zoom, Zwischenspeicher), nicht neben der EXE in Programme. Mit Adminrechten (der Normalfall) unter %ProgramData% in einem Ordner nur für
-    /// Administratoren, denn der Browser läuft dann ebenfalls erhöht; ohne (Screenshots) wie früher unter %LOCALAPPDATA%.
-    /// </summary>
+    /// <summary>Browserdaten nicht neben der EXE: mit Adminrechten in %ProgramData% in einem Ordner nur für Administratoren (der Browser
+    /// läuft dann erhöht), ohne (Screenshots) unter %LOCALAPPDATA%.</summary>
     private static string DataFolder()
     {
         if (!Environment.IsPrivilegedProcess)
@@ -118,17 +113,12 @@ public partial class ReportWindow : FluentWindow
         return true;
     }
 
-    // ---------------- Screenshot-Modus ----------------
-
     private readonly TaskCompletionSource<bool> _loaded = new();
 
     /// <summary>Nur für den Screenshot-Modus: Fenster anlegen, ohne es in die Liste offener Berichte aufzunehmen.</summary>
     internal static ReportWindow ForScreenshot(string path) => new(Path.GetFullPath(path), ReportFiles.Read(path));
 
-    /// <summary>
-    /// Fensterbild samt Bericht: WebView2 zeichnet außerhalb von WPF, daher wird die Seite eigens aufgenommen
-    /// und an ihrer Stelle in das Fensterbild gesetzt.
-    /// </summary>
+    /// <summary>Fensterbild samt Bericht: WebView2 zeichnet außerhalb von WPF, daher wird die Seite eigens aufgenommen und eingesetzt.</summary>
     internal async Task SaveScreenshotAsync(string file)
     {
         await Task.WhenAny(_loaded.Task, Task.Delay(15000));
@@ -317,8 +307,6 @@ public partial class ReportWindow : FluentWindow
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
-    // ---------------- Design ----------------
-
     private void ApplyTheme()
     {
         if (Web.CoreWebView2 is not { } core) return;
@@ -331,8 +319,6 @@ public partial class ReportWindow : FluentWindow
         try { ApplyTheme(); }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
-
-    // ---------------- Suche ----------------
 
     private async void OnSearchChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => await FindAsync();
 
@@ -398,8 +384,6 @@ public partial class ReportWindow : FluentWindow
         }
     }
 
-    // ---------------- Tasten ----------------
-
     private void OnKeys(object sender, KeyEventArgs e)
     {
         var mods = Keyboard.Modifiers;
@@ -425,8 +409,6 @@ public partial class ReportWindow : FluentWindow
         e.Handled = true;
     }
 
-    // ---------------- Zoom ----------------
-
     private void Zoom(int dir)
     {
         double now = Web.ZoomFactor;
@@ -439,8 +421,6 @@ public partial class ReportWindow : FluentWindow
     private void OnZoomOut(object sender, RoutedEventArgs e) => Zoom(-1);
 
     private void OnZoomReset(object sender, RoutedEventArgs e) => Web.ZoomFactor = 1;
-
-    // ---------------- Ausgabe ----------------
 
     private void Print()
     {

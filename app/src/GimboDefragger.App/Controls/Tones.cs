@@ -3,11 +3,7 @@ using System.Windows.Media;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>
-/// Flächenfarben für Diagramme, Ringe und Symbolkreise. Im dunklen Design hellere, im hellen dunklere Töne,
-/// damit Flächen auf beiden Hintergründen gut sichtbar sind (mindestens 3:1). Die Pinsel kommen aus <see cref="ThemeBrushes"/>
-/// und ändern beim Designwechsel ihre Farbe selbst. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".
-/// </summary>
+/// <summary>Flächenfarben, mindestens 3:1 auf hellem und dunklem Grund; wechseln beim Designwechsel selbst. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".</summary>
 public static class Tones
 {
     static Tones()
@@ -35,7 +31,7 @@ public static class Tones
     public static SolidColorBrush Slate => ThemeBrushes.Series[6];
     public static SolidColorBrush Red => ThemeBrushes.Series[7];
 
-    /// <summary>Grau für „bereits vorhanden“, „andere PCs“ u. ä., als Text auf beiden Designs lesbar.</summary>
+    /// <summary>Grau, als Text auf beiden Designs lesbar.</summary>
     public static SolidColorBrush Neutral => ThemeBrushes.Neutral;
 
     /// <summary>Gleiche Farbe mit geringerer Deckkraft (für getönte Hintergründe), folgt dem Design.</summary>

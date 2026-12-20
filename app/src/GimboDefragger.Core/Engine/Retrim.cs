@@ -4,10 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace GimboDefragger.Core.Engine;
 
-/// <summary>
-/// Die Laufwerksoptimierung von Windows (defrag.exe): TRIM für SSDs und Ausweg für Laufwerke, auf denen Windows
-/// Fremdprogrammen den Zugriff sperrt (z. B. Xbox-Spielelaufwerke): dort analysiert und optimiert Windows selbst.
-/// </summary>
+/// <summary>defrag.exe von Windows: TRIM für SSDs und Ausweg für Laufwerke, die Windows für Fremdprogramme sperrt (z. B. Xbox).</summary>
 public static partial class Retrim
 {
     // „43 %“, „43%“ und türkisch „%43“
@@ -66,7 +63,7 @@ public static partial class Retrim
         var output = new StringBuilder();
         p.Start();
         using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
-        // stderr gleichzeitig lesen (wie ConsoleTool), sonst kann ein voller Fehlerpuffer defrag.exe anhalten
+        // stderr gleichzeitig lesen, sonst kann ein voller Fehlerpuffer defrag.exe anhalten
         var errTask = p.StandardError.ReadToEndAsync(ct);
         var buf = new char[256];
         var reader = p.StandardOutput;
@@ -91,8 +88,8 @@ public static partial class Retrim
     }
 
     /// <summary>
-    /// Fortschritt aus vollständigen Zeilen: je Zeile der letzte Prozentwert. Berichtszeilen mit „=“ (z. B. „Fragmentierter
-    /// Speicherplatz = 7%“) sind kein Fortschritt. Fallende Werte sind erlaubt, jeder Schritt von defrag.exe beginnt bei 0 %.
+    /// Je vollständiger Zeile der letzte Prozentwert; Zeilen mit „=“ sind Berichtswerte, kein Fortschritt.
+    /// Fallende Werte sind erlaubt (jeder Schritt von defrag.exe beginnt bei 0 %).
     /// </summary>
     internal static void ReportLines(string text, IProgress<double> progress)
     {

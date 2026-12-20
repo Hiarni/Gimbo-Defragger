@@ -74,11 +74,10 @@ public sealed partial class DriveViewModel : ObservableObject
         ResultParts = [];
     }
 
-    /// <summary>Banner schließen.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ClearResult() => ResultText = "";
 
-    /// <summary>Letzter bekannter Stand aus einer früheren Analyse (wird gezeigt, solange das Laufwerk nicht neu eingelesen ist).</summary>
+    /// <summary>Letzter Stand einer früheren Analyse, gezeigt bis zum neuen Einlesen.</summary>
     [ObservableProperty] private KnownDrive? _known;
 
     /// <summary>Wiederherstellungspunkte (Schattenkopien) auf dem Laufwerk, null = unbekannt.</summary>
@@ -87,11 +86,7 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>SMART-Verlauf dieser Platte (erster gegen letzten Messpunkt).</summary>
     [ObservableProperty] private HealthTrend? _trend;
 
-    /// <summary>
-    /// Arbeitet gerade schonend wegen Wiederherstellungspunkten. Abgeschaltet wird nur, wenn sicher keine Punkte da sind
-    /// bzw. das Laufwerk sicher eine SSD ist: Ließen sich die Punkte nicht abfragen (null) oder ist die Art unbekannt
-    /// (RAID, Speicherpools), bleibt es schonend; Zusammenfügen läuft dann trotzdem.
-    /// </summary>
+    /// <summary>Schonend wegen Wiederherstellungspunkten; aus nur bei sicher keinen Punkten oder sicher SSD (null oder unbekannte Art wie RAID bleibt schonend, Zusammenfügen läuft trotzdem).</summary>
     public bool Gentle(AppSettings s, JobKind job) => s.ShadowCopyGentle && Shadows is not { Any: false } && !IsSsd && job == JobKind.Optimize;
 
     /// <summary>Windows sperrt den Zugriff (z. B. Xbox-Spielefilter): Analyse und Optimierung über die Windows-Laufwerksoptimierung.</summary>
@@ -154,10 +149,7 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Gesperrtes Laufwerk, für das auch Windows keinen Wert geliefert hat: Fragmentierung unbekannt, nicht 0 %.</summary>
     public bool FragUnknown => Blocked && Stats is { FileClusters: 0 };
 
-    /// <summary>
-    /// Ausschlüsse oder schnelle Ordner haben sich geändert, seit das Modell eingeordnet wurde. Wird vor dem nächsten Lauf
-    /// im Speicher neu eingeordnet (kein neues Einlesen), ein laufender Lauf bleibt beim alten Stand.
-    /// </summary>
+    /// <summary>Ausschlüsse oder schnelle Ordner geändert: vor dem nächsten Lauf im Speicher neu einordnen; ein laufender Lauf bleibt beim alten Stand.</summary>
     public bool NeedsReclassify { get; set; }
 
     public string FragText => !Supported
@@ -180,10 +172,7 @@ public sealed partial class DriveViewModel : ObservableObject
 
     public string ProgressText => Fmt.Percent(Progress, 0);
 
-    /// <summary>
-    /// Angaben mit " · " verbinden; innerhalb einer Angabe geschützte Leerzeichen, damit ein Umbruch nur zwischen den Angaben
-    /// liegt („6 120 h“, „Verschleiß 3 %“ bleiben zusammen). Lange Modellnamen dürfen in sich umbrechen.
-    /// </summary>
+    /// <summary>Mit " · " verbinden, in einer Angabe geschützte Leerzeichen: Umbruch nur zwischen den Angaben.</summary>
     private static string JoinKeep(IEnumerable<string> parts) => string.Join(" · ", parts.Select(p => p.Replace(' ', ' ')));
 
     /// <summary>"Demo HDD 7200 · 96 GB frei"</summary>
@@ -271,8 +260,6 @@ public sealed partial class DriveViewModel : ObservableObject
 
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
 
-    // ================= Analyse =================
-
     // Abbruch einer laufenden Analyse (Stop, „Alle stoppen“, Beenden)
     private CancellationTokenSource? _analyzeCts;
 
@@ -301,10 +288,7 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Zeitpunkt (UTC) der letzten eigenen Analyse (die Nachtpflege liest ältere neu ein).</summary>
     public DateTime AnalyzedAt { get; private set; }
 
-    /// <summary>
-    /// Laufwerk einlesen. keepBusy: Teil eines Laufs, der Zustand fällt danach nicht auf „untätig“, sondern bleibt
-    /// „wartet“ (Queued), damit in der Zwischenzeit kein zweiter Lauf, keine zweite Analyse und kein Neuladen durchrutscht.
-    /// </summary>
+    /// <summary>keepBusy: Teil eines Laufs, danach „wartet“ statt „untätig“, damit kein zweiter Lauf, keine Analyse und kein Neuladen dazwischenrutscht.</summary>
     private async Task AnalyzeCoreAsync(AppSettings settings, CancellationToken outer, bool keepBusy)
     {
         State = DriveState.Analyzing;
@@ -313,8 +297,7 @@ public sealed partial class DriveViewModel : ObservableObject
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
         _analyzeCts = cts;
         var ct = cts.Token;
-        // offene Neueinordnung: gilt erst als erledigt, wenn wirklich ein neues Modell da ist (Abbruch, Sperre oder Fehler
-        // lassen das alte Modell mit den alten Kennzeichen stehen, dann muss der nächste Lauf trotzdem neu einordnen)
+        // Neueinordnung erst erledigt, wenn wirklich ein neues Modell da ist (Abbruch, Sperre, Fehler behalten das alte)
         bool reclassifyPending = NeedsReclassify;
         bool fresh = false;
         try
@@ -405,8 +388,7 @@ public sealed partial class DriveViewModel : ObservableObject
             _analysisNote = null;
             AnalysisStopped = false;
             State = DriveState.Idle;
-            // Teil eines Laufs: gleich wieder „wartet“. Beides geschieht ohne await dazwischen, also sieht niemand den
-            // Zwischenstand; der kurze Wechsel auf Idle lässt den Stand der Analyse wie bisher in Verlauf und „Stand“ eingehen.
+            // Teil eines Laufs: ohne await dazwischen gleich wieder „wartet“; der kurze Wechsel auf Idle bringt den Stand in Verlauf und „Stand“
             if (busy) State = DriveState.Queued;
         }
 
@@ -421,8 +403,7 @@ public sealed partial class DriveViewModel : ObservableObject
     }
 
     /// <summary>Ordnet das Modell mit den aktuellen Ausschlüssen und schnellen Ordnern neu ein (im Speicher, ohne neues Einlesen).</summary>
-    // Ohne die Sperre des Modells: es gehört schon diesem Lauf (die Engine startet erst danach), und Ausschluss und
-    // „schnell“ gehen nicht in Karte oder Kennzahlen ein; die Musterprüfung über Millionen Pfade hielte sonst die Oberfläche an.
+    // Ohne Sperre des Modells (gehört schon diesem Lauf, Kennzeichen gehen nicht in Karte und Kennzahlen): Musterprüfung über Millionen Pfade hielte sonst die Oberfläche an
     private static void Reclassify(VolumeModel model, AppSettings eff)
     {
         foreach (var f in model.Files) f.Flags &= ~(FileFlags.Excluded | FileFlags.Fast);
@@ -525,18 +506,10 @@ public sealed partial class DriveViewModel : ObservableObject
         return new SmartAttribute(id, SmartReader.NameOf(id), cur, worst, thr, raw, rawText, st, st == SmartStatus.Warn ? L.T("Sollte 0 sein", "Should be 0") : "");
     }
 
-    // ================= Läufe =================
-
-    /// <summary>
-    /// Der letzte Lauf endete, weil das Laufwerk verschwand (abgezogen, ausgehängt). Der Lauf soll nach dem Wiedereinstecken
-    /// fortgesetzt werden, sein Eintrag zum Fortsetzen bleibt also stehen.
-    /// </summary>
+    /// <summary>Letzter Lauf endete, weil das Laufwerk verschwand; sein Eintrag zum Fortsetzen bleibt stehen.</summary>
     public bool Vanished { get; private set; }
 
-    /// <summary>
-    /// Ein Schreiblauf endet gerade: gilt nur während des Wechsels auf „fertig“ bzw. „untätig“. Der Stand danach ist kein
-    /// gewöhnlicher Messpunkt für den Fragmentierungsverlauf (den Punkt „nach Lauf“ schreibt der Durchgang selbst).
-    /// </summary>
+    /// <summary>Ein Schreiblauf endet gerade (nur beim Wechsel auf fertig/untätig): kein gewöhnlicher Messpunkt, „nach Lauf“ schreibt der Durchgang selbst.</summary>
     public bool FinishingRun { get; private set; }
 
     /// <summary>Letzter Lauf über die Windows-Optimierung ist gelungen, die Fragmentierung danach aber unbekannt (Nachanalyse gestoppt oder gescheitert).</summary>
@@ -720,8 +693,7 @@ public sealed partial class DriveViewModel : ObservableObject
         {
             if (ex is VolumeLostException)
             {
-                // Laufwerk mitten im Lauf verschwunden: Reservierungen und Lage im Modell stimmen nicht mehr, Kennzahlen
-                // stammen aus einem halben Lauf. Nichts davon weiterverwenden; der Lauf bleibt zum Fortsetzen vorgemerkt
+                // mitten im Lauf verschwunden: Modell und Kennzahlen stimmen nicht mehr; der Lauf bleibt zum Fortsetzen vorgemerkt
                 Vanished = true;
                 Model = null;
                 Stats = null;
@@ -863,7 +835,7 @@ public sealed partial class DriveViewModel : ObservableObject
             }
         }
         LastCheck = result;
-        // wie bei der Windows-Optimierung: ein Stopp nach getaner Arbeit macht das Ergebnis nicht zu „abgebrochen“
+        // ein Stopp nach getaner Arbeit macht das Ergebnis nicht zu „abgebrochen“
         bool cancelled = !result.Ok && ct.IsCancellationRequested;
         if (result.Ok && !Demo) { settings.CheckedDrives[Letter] = DateTime.Now; settings.Save(); }
         ResultText = cancelled ? L.T("Prüfung abgebrochen", "Check cancelled")
@@ -928,8 +900,7 @@ public sealed partial class DriveViewModel : ObservableObject
         else if (ok && Stats != null) Stats = Stats with { FileClusters = 0, FragmentedClusters = 0, MovableFragmentedClusters = null };
         // eine gelungene Optimierung gilt nicht als abgebrochen, auch wenn danach die Nachanalyse gestoppt wurde
         bool cancelled = !ok && ct.IsCancellationRequested;
-        // vorher oder nachher unbekannt: kein Vorher/Nachher in Bericht und Verlauf (sonst „0 % → 4 %“ oder „x → x“ für
-        // einen gelungenen Lauf); beide Werte gleich, Auswertungen zählen Läufe ohne Vorher-Wert nicht
+        // vorher oder nachher unbekannt: kein Vorher/Nachher (sonst „0 % → 4 %“ oder „x → x“); Auswertungen zählen solche Läufe nicht
         bool measured = knownBefore && after != null;
         LastRunUnmeasured = ok && after == null;
         double fragBefore = measured ? before : after ?? 0, fragAfter = measured ? after!.Value : after ?? 0;
@@ -958,15 +929,13 @@ public sealed partial class DriveViewModel : ObservableObject
 
     private static string LastLine(string s) => s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
 
-    // Hilfsprogramm eines Laufs, das sich anhalten lässt (chkdsk); TRIM und die Windows-Optimierung laufen im
-    // Windows-Dienst „Laufwerke optimieren“ und lassen sich nur stoppen.
+    // anhaltbares Hilfsprogramm (chkdsk); TRIM und Windows-Optimierung laufen im Dienst „Laufwerke optimieren“, nur stoppbar
     private System.Diagnostics.Process? _tool;
     private bool _toolPaused;
     private readonly Stopwatch _toolClock = new();
 
     public bool IsPaused => _engine?.IsPaused == true || _toolPaused;
 
-    /// <summary>Lässt sich der laufende Schritt anhalten?</summary>
     public bool CanPause => _engine != null || _tool != null;
 
     public string PauseLabel => State == DriveState.Paused ? L.T("Fortsetzen", "Resume") : L.T("Pause", "Pause");
@@ -1024,8 +993,7 @@ public sealed partial class DriveViewModel : ObservableObject
         Progress = s.Overall;
         SpeedText = s.Speed > 0 ? Fmt.Speed(s.Speed) : "";
         ElapsedText = Fmt.Duration(s.Elapsed);
-        // Restzeit aus dem Tempo seit dem ersten Fortschritt: die Vorbereitung davor (Planen, Startdateien lesen) zählt nicht mit.
-        // Erst schätzen, wenn sich der Fortschritt einige Sekunden lang bewegt hat, sonst springt sie wild
+        // Restzeit aus dem Tempo seit dem ersten Fortschritt (ohne Vorbereitung), erst nach einigen Sekunden Bewegung, sonst springt sie
         double overall = s.Overall, secs = s.Elapsed.TotalSeconds;
         if (_etaFromOverall < 0 && overall > 0)
         {

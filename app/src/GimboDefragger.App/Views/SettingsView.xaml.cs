@@ -2,10 +2,7 @@ using System.Windows.Controls;
 
 namespace GimboDefragger.App.Views;
 
-/// <summary>
-/// Einstellungen in fünf Reitern (Allgemein, Optimieren, Sicherheit, Erweitert, Über), je eine Spalte mit Gruppenkästen.
-/// Der offene Reiter bleibt, solange Gimbo läuft (Bindung an <c>SettingsTab</c>); nach dem Start immer „Allgemein“.
-/// </summary>
+/// <summary>Einstellungen in Reitern; der offene Reiter bleibt, solange Gimbo läuft (Bindung an <c>SettingsTab</c>), nach dem Start „Allgemein“.</summary>
 public partial class SettingsView : UserControl
 {
     public SettingsView()

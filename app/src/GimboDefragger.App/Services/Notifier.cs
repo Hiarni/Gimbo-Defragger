@@ -17,25 +17,19 @@ public enum NoticeKind
     Update,
 }
 
-/// <summary>Ein Hinweis an den Nutzer.</summary>
 public sealed record Notice(NoticeKind Kind, string Title, string Text)
 {
     public RunCounts? Counts { get; init; }
     public bool CanInstallUpdate { get; init; }
     public DateTime Time { get; init; } = DateTime.Now;
 
-    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter (z. B. je fertiger Datei, neue Version).
-    /// Leer: eigener Eintrag, ältere Hinweise derselben Art bleiben stehen.</summary>
+    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter; leer: eigener Eintrag.</summary>
     public string ReplaceKey { get; init; } = "";
 
     public const string ReplaceUpdate = "update";
 }
 
-/// <summary>
-/// Zeigt Hinweise als Windows-Benachrichtigung (Infocenter, „Nicht stören“ wird beachtet). Geht das nicht (Richtlinie,
-/// abgeschaltet, Fehler), zeigt ein eigenes Hinweisfenster unten am Infobereich dasselbe. Knöpfe und Klicks kommen als
-/// Aktion zurück („open“, „update“, „install“), auch wenn Windows das Programm dafür erst startet.
-/// </summary>
+/// <summary>Hinweise als Windows-Benachrichtigung, sonst (Richtlinie, abgeschaltet, Fehler) als eigenes Fenster am Infobereich; Klicks kommen als Aktion zurück, auch wenn Windows das Programm dafür erst startet.</summary>
 public sealed class Notifier : IDisposable
 {
     public const string ActionOpen = "open", ActionUpdate = "update", ActionInstall = "install";
@@ -73,9 +67,7 @@ public sealed class Notifier : IDisposable
         }
     }
 
-    /// <summary>Die Anmeldung nimmt als Namen die Dateibeschreibung der EXE („Gimbo Defragger“) und als Symbol das App-Icon.
-    /// Windows zeigt beides über jeder Benachrichtigung; der Name soll der Sprache folgen wie überall im Programm, das Symbol
-    /// ist das aus dem Infobereich (gut erkennbar, nicht mit anderen Gimbo-Programmen zu verwechseln).</summary>
+    /// <summary>Windows zeigt Name und Symbol der Anmeldung über jeder Benachrichtigung: Name in der App-Sprache, Symbol wie im Infobereich (nicht mit anderen Gimbo-Programmen zu verwechseln).</summary>
     private void NameInLanguage()
     {
         try
@@ -92,7 +84,6 @@ public sealed class Notifier : IDisposable
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\AppUserModelId\" + aumid, writable: true);
             if (key is null) return;
             if (key.GetValue("DisplayName") as string != App.Title) key.SetValue("DisplayName", App.Title);
-            // Kopfzeile jeder Benachrichtigung: dasselbe Symbol wie im Infobereich statt des App-Icons
             string icon = AppLogo(ImageFolder());
             if (key.GetValue("IconUri") as string != icon) key.SetValue("IconUri", icon);
         }
@@ -139,8 +130,6 @@ public sealed class Notifier : IDisposable
         return list;
     }
 
-    // ---------------- Windows-Benachrichtigung ----------------
-
     private bool TryToast(Notice n, out bool userDisabled)
     {
         userDisabled = false;
@@ -160,8 +149,7 @@ public sealed class Notifier : IDisposable
         }
         catch (Exception ex)
         {
-            // Anmeldung oder Benachrichtiger gehen nicht (ältere Windows-Version, Richtlinie, kaputte Registrierung):
-            // ab jetzt das eigene Fenster.
+            // Anmeldung oder Benachrichtiger gehen nicht (ältere Windows-Version, Richtlinie, kaputte Registrierung): ab jetzt das eigene Fenster.
             _toastBroken = true;
             Log("Windows-Benachrichtigungen nicht verfügbar, nutze eigenes Hinweisfenster: " + ex.Message);
             return false;
@@ -217,8 +205,7 @@ public sealed class Notifier : IDisposable
         return b.GetXml();
     }
 
-    /// <summary>%LOCALAPPDATA%\GimboDefragger\toast: Bilder der Benachrichtigungen. Alte Bilder werden beim Anlegen neuer gelöscht
-    /// (nach drei Tagen, so lange bleiben Benachrichtigungen höchstens im Infocenter).</summary>
+    /// <summary>%LOCALAPPDATA%\GimboDefragger\toast: Bilder der Benachrichtigungen; alte werden nach drei Tagen gelöscht (so lange bleiben Benachrichtigungen höchstens im Infocenter).</summary>
     public static string ImageFolder()
     {
         var root = AppSettings.RealDir(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboDefragger"));
@@ -228,7 +215,7 @@ public sealed class Notifier : IDisposable
     /// <summary>Das Infobereich-Symbol als Datei (Windows braucht für Benachrichtigungen einen Pfad).</summary>
     private static string AppLogo(string folder)
     {
-        // neuer Name bei neuem Symbol (v2 = Icon in Gold seit 2.2.2), sonst zeigt Windows weiter das zwischengespeicherte alte Bild
+        // neuer Name bei neuem Symbol, sonst zeigt Windows weiter das zwischengespeicherte alte Bild
         var file = Path.Combine(folder, "symbol-v2.png");
         if (File.Exists(file)) return file;
         try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { }
@@ -267,8 +254,6 @@ public sealed class Notifier : IDisposable
         {
         }
     }
-
-    // ---------------- Eigenes Hinweisfenster (Rückfall) ----------------
 
     private void ShowWindow(Notice n)
     {

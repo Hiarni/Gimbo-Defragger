@@ -5,13 +5,8 @@ using System.Windows.Threading;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>
-/// Ein Kasten, in dem mehrere Einstellungen als Zeilen mit Trennlinie untereinander stehen (wie in den Windows-Einstellungen).
-/// Jede SettingCard darin, auch in einer verschachtelten Liste, erbt <see cref="GroupedProperty"/> und zeichnet sich als Zeile.
-/// Die Gruppe beobachtet, welche Zeilen gerade sichtbar sind: Die erste sichtbare bekommt keine Trennlinie
-/// (<see cref="IsFirstRowProperty"/>), und ohne sichtbare Zeile verschwindet der Rahmen (<see cref="HasRows"/>).
-/// So bleiben Kästen mit ein- und ausgeblendeten Zeilen (etwa je nach Zeitplan) ohne doppelte Linie und ohne leeren Rahmen.
-/// </summary>
+/// <summary>Kasten mit Einstellungszeilen (SettingCards darin erben <see cref="GroupedProperty"/>). Beobachtet die Sichtbarkeit: die erste
+/// sichtbare Zeile bekommt keine Trennlinie, ohne sichtbare Zeile verschwindet der Rahmen.</summary>
 public sealed class SettingGroup : ItemsControl
 {
     public static readonly DependencyProperty GroupedProperty =
