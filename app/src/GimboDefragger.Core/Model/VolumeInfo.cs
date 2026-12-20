@@ -49,13 +49,9 @@ public sealed record VolumeInfo
     /// <summary>Eindeutige Kennung (\\?\Volume{…}\, leer wenn unbekannt): unterscheidet gleich große Laufwerke unter demselben Buchstaben.</summary>
     public string VolumeId { get; init; } = "";
 
-    public long MftStartLcn { get; init; } = -1;
-
     public long MftZoneStart { get; init; } = -1;
 
     public long MftZoneEnd { get; init; } = -1;
-
-    public int BytesPerRecord { get; init; } = 1024;
 
     public string Letter => Root.Length >= 2 ? Root[..2] : Root;
 

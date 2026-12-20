@@ -357,14 +357,14 @@ public class Audit_model_volumesTests
     [Fact]
     public void Growth_text_does_not_play_down_deleted_restore_points()
     {
-        var before = new ShadowInfo(3, 9_500L << 20, 10_000L << 20, null);
-        var after = new ShadowInfo(2, 9_480L << 20, 10_000L << 20, null);
+        var before = new ShadowInfo(3, 9_500L << 20, 10_000L << 20);
+        var after = new ShadowInfo(2, 9_480L << 20, 10_000L << 20);
         var text = after.GrowthSince(before)!;
         Assert.DoesNotContain("kaum gewachsen", text);
         Assert.DoesNotContain("barely grew", text);
         Assert.True(text.Contains("gelöscht") || text.Contains("deleted"), text);
 
-        var same = new ShadowInfo(3, 9_510L << 20, 10_000L << 20, null);
+        var same = new ShadowInfo(3, 9_510L << 20, 10_000L << 20);
         var t2 = same.GrowthSince(before)!;
         Assert.True(t2.Contains("kaum gewachsen") || t2.Contains("barely grew"), t2);
     }

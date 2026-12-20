@@ -304,6 +304,9 @@ public sealed class AppSettings
     /// <summary>Läufe, die gerade laufen; bleiben stehen, wenn das Programm mittendrin endet.</summary>
     public List<PendingRun> Pending { get; set; } = new();
 
+    /// <summary>Danach-Aktion der Läufe, die ein Update unterbrochen hat: gilt einmal für den fortgesetzten Durchgang.</summary>
+    public AfterRunAction? ResumeAfter { get; set; }
+
     public double WindowLeft { get; set; } = double.NaN;
     public double WindowTop { get; set; } = double.NaN;
     /// <summary>Ursprüngliche Fenstergröße (erster Start, „Ursprüngliche Größe“ in den Einstellungen).</summary>
@@ -542,7 +545,8 @@ public sealed class AppSettings
             }
             var copy = Path.Combine(dir, $"{name}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}");
             ThrowIfLinked(copy);
-            File.WriteAllBytes(copy, bytes);
+            // der Name ist vorhersagbar: ein dort angelegter harter Link auf eine fremde Datei wird ersetzt, nie beschrieben
+            using (var fs = CreateFresh(copy)) fs.Write(bytes);
             return copy;
         }
         catch
@@ -578,6 +582,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(IdleFrequency)) IdleFrequency = IdleFrequency.Daily;
         LastAutoTrigger ??= "";
         if (!Enum.IsDefined(After)) After = AfterRunAction.Nothing;
+        if (ResumeAfter is { } ra && !Enum.IsDefined(ra)) ResumeAfter = null;
 
         // "null" in der Datei (Handbearbeitung) setzt Sammlungen auf null: wieder leer anlegen
         ScheduleTime ??= "03:00";

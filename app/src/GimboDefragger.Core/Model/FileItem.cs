@@ -6,7 +6,6 @@ public enum FileFlags : ushort
     None = 0,
     Directory = 1,
     Compressed = 2,
-    Sparse = 4,
     Encrypted = 8,
     /// <summary>NTFS-Systemdatei ($MFT, $LogFile …) oder Auslagerungs-/Ruhezustandsdatei.</summary>
     Metafile = 16,

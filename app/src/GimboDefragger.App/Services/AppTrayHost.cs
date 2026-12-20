@@ -43,7 +43,8 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             PauseIsResume = vm.PauseAllSymbol == Wpf.Ui.Controls.SymbolRegular.Play24,
             CanCancel = running.Count > 0,
             PauseOnUse = vm.Settings.PauseWhenUserActive,
-            AfterRun = vm.AfterThisRun ?? vm.Settings.After,
+            // dieselbe Regel wie die Leiste im Fenster (Prüfen, TRIM, Leerlauf, Fortsetzen: nichts)
+            AfterRun = (AfterRunAction)vm.AfterThisRunIndex,
         };
     }
 

@@ -412,14 +412,14 @@ public static class ReportWriter
         {
             sb.Append($"<table><tr><th>{E(L.T("Wert", "Value"))}</th><th class=\"r\"></th><th></th></tr>");
             foreach (var v in h.NvmeValues)
-                sb.Append($"<tr><td>{E(v.Name)}<div class=\"sub\">{E(v.Explain)}</div></td><td class=\"r\"><b>{E(v.Value)}</b></td><td class=\"{Cls(v.Status)}\">{E(StatusText(v.Status))}</td></tr>");
+                sb.Append($"<tr><td>{E(v.Name)}<div class=\"sub\">{E(v.Explain)}</div></td><td class=\"r\"><b>{E(v.Value)}</b></td><td class=\"{Cls(v.Status)}\">{E(SmartConverters.Describe(v.Status))}</td></tr>");
             sb.Append("</table>");
         }
         else if (h.Attributes.Count > 0)
         {
             sb.Append($"<table><tr><th>ID</th><th>{E(L.T("Attribut", "Attribute"))}</th><th class=\"r\">{E(L.T("Wert", "Value"))}</th><th class=\"r\">{E(L.T("Tiefst", "Worst"))}</th><th class=\"r\">{E(L.T("Grenze", "Thresh."))}</th><th class=\"r\">{E(L.T("Rohwert", "Raw"))}</th><th></th></tr>");
             foreach (var a in h.Attributes)
-                sb.Append($"<tr><td>{a.Id}</td><td>{E(a.Name)}</td><td class=\"r\">{a.Current}</td><td class=\"r\">{a.Worst}</td><td class=\"r\">{a.Threshold}</td><td class=\"r\"><b>{E(a.RawText)}</b></td><td class=\"{Cls(a.Status)}\">{E(StatusText(a.Status))}</td></tr>");
+                sb.Append($"<tr><td>{a.Id}</td><td>{E(a.Name)}</td><td class=\"r\">{a.Current}</td><td class=\"r\">{a.Worst}</td><td class=\"r\">{a.Threshold}</td><td class=\"r\"><b>{E(a.RawText)}</b></td><td class=\"{Cls(a.Status)}\">{E(SmartConverters.Describe(a.Status))}</td></tr>");
             sb.Append("</table>");
         }
         sb.Append("</div>");
@@ -440,14 +440,6 @@ public static class ReportWriter
     }
 
     private static string Cls(SmartStatus s) => s switch { SmartStatus.Bad => "err", SmartStatus.Warn => "warn", _ => "ok" };
-
-    private static string StatusText(SmartStatus s) => s switch
-    {
-        SmartStatus.Bad => L.T("kritisch", "critical"),
-        SmartStatus.Warn => L.T("auffällig", "attention"),
-        SmartStatus.Info => L.T("Hinweis", "note"),
-        _ => "OK",
-    };
 
     private static string IconBase64()
     {

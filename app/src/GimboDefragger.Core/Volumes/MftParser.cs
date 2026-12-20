@@ -49,7 +49,6 @@ internal static class MftParser
     public const uint AttrFileName = 0x30;
     public const uint AttrData = 0x80;
     public const uint AttrIndexAllocation = 0xA0;
-    public const uint AttrBitmap = 0xB0;
     public const uint AttrEnd = 0xFFFFFFFF;
 
     /// <summary>Spielt die Update-Sequenz zurück (die letzten zwei Bytes jedes Sektors). false = Datensatz beschädigt.</summary>

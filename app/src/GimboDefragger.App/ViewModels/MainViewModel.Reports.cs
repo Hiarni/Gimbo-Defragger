@@ -251,10 +251,10 @@ public sealed partial class MainViewModel
         LoadReports();
     }
 
-    /// <summary>Nach einem Durchgang: je fertigem Laufwerk einen Bericht ablegen; open: danach zeigen, wenn „Nach dem Erstellen öffnen“ an ist.</summary>
-    private void AutoSaveReports(IEnumerable<DriveViewModel> drives, bool open)
+    /// <summary>Nach einem Durchgang: je fertigem Laufwerk einen Bericht ablegen. Gibt die geschriebenen Berichte zurück.</summary>
+    private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives)
     {
-        if (!Settings.ReportAutoSave) return;
+        if (!Settings.ReportAutoSave) return [];
         Exception? first = null;
         var written = new List<string>();
         try
@@ -288,8 +288,37 @@ public sealed partial class MainViewModel
                 L.T($"Der Bericht konnte nicht in {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))} gespeichert werden: {first.Message}",
                     $"The report could not be saved to {ReportWriter.Friendly(ReportWriter.FolderFor(Settings))}: {first.Message}")));
         try { LoadReports(); } catch (Exception ex) { Debug.WriteLine(ex); }
-        if (open && Settings.ReportOpenAfter && App.ScreenshotFolder == null)
-            foreach (var file in written) Views.ReportWindow.Show(file, Settings.ReportInApp);
+        return written;
     }
+
+    /// <summary>Wollte der PC danach schlafen gehen, unterblieb das aber: diese Berichte noch zeigen (sonst null).</summary>
+    private List<string>? _heldReports;
+
+    /// <summary>Die Danach-Aktion steht fest: zurückgehaltene Berichte zeigen (show, etwa weil jemand am PC arbeitet) oder vergessen.</summary>
+    public void ReleaseHeldReports(bool show)
+    {
+        // wird noch etwas vorbereitet oder wartet die Danach-Aktion darauf, kommt sie erst später (oder mit dem nächsten
+        // Durchgang): weiter zurückhalten, sonst gingen die Berichte kurz vor dem Herunterfahren auf
+        if (_preparing > 0 || _deferredAfter != null) return;
+        var held = _heldReports;
+        _heldReports = null;
+        if (show && held != null) OpenReports(held);
+    }
+
+    /// <summary>Ein Bericht: gleich sein Fenster; mehrere: das Hauptfenster mit der Seite Berichte statt eines Fensters je Laufwerk.</summary>
+    private void OpenReports(List<string> written)
+    {
+        if (!Settings.ReportOpenAfter || App.ScreenshotFolder != null || written.Count == 0) return;
+        if (written.Count == 1)
+        {
+            Views.ReportWindow.Show(written[0], Settings.ReportInApp);
+            return;
+        }
+        Navigate("reports");
+        ShowWindowRequested?.Invoke(); // sonst bliebe ein verstecktes Fenster (nur im Infobereich) unsichtbar
+    }
+
+    /// <summary>Das Hauptfenster zeigen (erledigt die App).</summary>
+    public event Action? ShowWindowRequested;
 
 }

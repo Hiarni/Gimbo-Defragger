@@ -369,7 +369,7 @@
                                 <TextBlock Margin="0,10,0,0" HorizontalAlignment="Center" FontSize="14" Foreground="{DynamicResource Ui.OverlayText}" Text="{Binding FragmentationVerdict}" />
                                 <!--  Noch nicht eingelesen: Analyse nur auf Knopfdruck  -->
                                 <StackPanel Visibility="{Binding AnalyzePrompt, Converter={StaticResource Vis}}">
-                                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource Ui.OverlayText}" Opacity="0.75" Text="{Binding Recommendation}" Visibility="{Binding Recommendation, Converter={x:Static c:UiConverters.NotEmptyVisible}}" />
+                                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource Ui.OverlayText}" Opacity="0.75" Text="{Binding Recommendation}" Visibility="{Binding Recommendation, Converter={StaticResource UiTextVis}}" />
                                     <ui:Button Margin="0,14,0,0" HorizontalAlignment="Center" Appearance="Primary" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataBarVertical24}" ToolTip="{l:T 'Laufwerk einlesen: Karte, Fragmentierung und Empfehlung. Nur lesen, nichts wird verschoben.', 'Read the drive: map, fragmentation and advice. Read only, nothing is moved.'}" />
                                 </StackPanel>
                             </StackPanel>

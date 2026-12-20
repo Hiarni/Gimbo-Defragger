@@ -117,10 +117,11 @@ public class Audit_automation_healthTests
             Assert.True(File.Exists(SafeFile.BackupOf(path)));
             Assert.Equal("[1,2]", File.ReadAllText(path));
 
-            // nach einem Stromausfall voller Nullen: die Sicherung wird gelesen
+            // nach einem Stromausfall voller Nullen: die Sicherung wird gelesen, die Hauptdatei aber als beschädigt gemeldet,
+            // damit sie vor dem nächsten Schreiben beiseitegelegt und nicht über die Sicherung verdrängt wird
             File.WriteAllBytes(path, new byte[64]);
             var v = SafeFile.Load(path, t => System.Text.Json.JsonSerializer.Deserialize<List<int>>(t), out bool damaged);
-            Assert.False(damaged);
+            Assert.True(damaged);
             Assert.Equal([1], v!);
 
             // beide unlesbar: gemeldet und vor dem Überschreiben beiseitegelegt

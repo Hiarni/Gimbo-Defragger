@@ -32,15 +32,9 @@ public sealed class FreeSpace
         var runs = new List<LcnRange>();
         foreach (var run in bitmap.FreeRuns())
         {
-            if (reserved is { Length: > 0 } z && run.Overlaps(z.Lcn, z.Length))
-            {
-                if (run.Lcn < z.Lcn) runs.Add(new LcnRange(run.Lcn, z.Lcn - run.Lcn));
-                if (run.End > z.End) runs.Add(new LcnRange(z.End, run.End - z.End));
-            }
-            else
-            {
-                runs.Add(run);
-            }
+            var (before, _, after) = run.SplitAround(reserved ?? default);
+            if (before.Length > 0) runs.Add(before);
+            if (after.Length > 0) runs.Add(after);
         }
         return FromSorted(runs);
     }

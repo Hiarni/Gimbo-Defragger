@@ -9,7 +9,7 @@ using GimboDefragger.Core.Util;
 namespace GimboDefragger.Core.Volumes;
 
 /// <summary>Schattenkopien (Wiederherstellungspunkte, Dateiversionen) eines Laufwerks.</summary>
-public sealed record ShadowInfo(int Count, long UsedBytes, long MaxBytes, DateTime? Newest)
+public sealed record ShadowInfo(int Count, long UsedBytes, long MaxBytes)
 {
     public bool Any => Count > 0;
 
@@ -70,25 +70,14 @@ public static class ShadowCopies
         try
         {
             int count = 0;
-            DateTime? newest = null;
-            using (var s = new ManagementObjectSearcher(@"root\cimv2", "SELECT VolumeName, InstallDate FROM Win32_ShadowCopy"))
+            using (var s = new ManagementObjectSearcher(@"root\cimv2", "SELECT VolumeName FROM Win32_ShadowCopy"))
             {
                 s.Options.Timeout = TimeSpan.FromSeconds(15);
                 foreach (ManagementObject o in s.Get())
                 {
                     using (o)
                     {
-                        if (!string.Equals(o["VolumeName"] as string, guid, StringComparison.OrdinalIgnoreCase)) continue;
-                        count++;
-                        if (o["InstallDate"] is string d)
-                        {
-                            try
-                            {
-                                var t = ManagementDateTimeConverter.ToDateTime(d);
-                                if (newest == null || t > newest) newest = t;
-                            }
-                            catch (FormatException) { }
-                        }
+                        if (string.Equals(o["VolumeName"] as string, guid, StringComparison.OrdinalIgnoreCase)) count++;
                     }
                 }
             }
@@ -110,7 +99,7 @@ public static class ShadowCopies
                     }
                 }
             }
-            return new ShadowInfo(count, used, max, newest);
+            return new ShadowInfo(count, used, max);
         }
         catch
         {

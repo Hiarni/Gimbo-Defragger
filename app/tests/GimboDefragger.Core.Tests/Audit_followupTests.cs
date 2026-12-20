@@ -265,4 +265,47 @@ public class Audit_followupTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void After_an_eviction_the_next_file_waits_long_enough_for_the_freed_space()
+    {
+        // vorn eine kleine Lücke, dahinter x; nichts passt hinein, also weicht x nach hinten aus. y ragt dann in die gerade frei
+        // gewordenen Cluster von x; NTFS gibt sie erst nach dem nächsten Prüfpunkt her (hier nach 10 Verschiebe-Aufrufen).
+        // Früher gab Gimbo nach 7 Versuchen auf und ließ y für den ganzen Durchgang liegen
+        var vol = new SimVolume(Info()) { CheckpointEvery = 10, WindowsErrors = true };
+        vol.Reserve(0, 16);
+        var x = vol.AddFile(Item("x.bin", 50), [new Extent(0, 26, 50)]);
+        var y = vol.AddFile(Item("y.bin", 55), [new Extent(0, 2000, 55)]);
+        vol.FinishSetup();
+        var (_, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        Assert.Null(vol.Verify());
+        Assert.True(vol.TruthOf(y.Id)[0].Lcn < 2000, $"y bei {vol.TruthOf(y.Id)[0].Lcn}, x bei {vol.TruthOf(x.Id)[0].Lcn}, Aufrufe {vol.MoveCalls}");
+    }
+
+    [Fact]
+    public void A_file_windows_refuses_for_its_own_reason_gets_only_one_second_chance_per_pass()
+    {
+        // Blöcke aus kleiner Lücke, ausweichender Datei und gesperrtem Trenner: jede Lücke wächst in gerade frei gewordene
+        // Cluster, und die gesperrte große Datei passt jedes Mal am besten. Windows lehnt sie immer ab (Zugriff verweigert);
+        // ohne Grenze kostete jede Lücke die volle Wartezeit (13 Versuche)
+        var vol = new SimVolume(Info()) { CheckpointEvery = 0, WindowsErrors = true };
+        vol.Reserve(0, 16);
+        long at = 16;
+        for (int i = 0; i < 6; i++)
+        {
+            at += 10;
+            vol.AddFile(Item($"weicht{i}.bin", 50), [new Extent(0, at, 50)]);
+            at += 50;
+            vol.AddFile(Item($"trenner{i}.bin", 2), [new Extent(0, at, 2)], locked: true);
+            at += 2;
+        }
+        var stur = vol.AddFile(Item("stur.bin", 55), [new Extent(0, 6000, 55)], locked: true);
+        vol.FinishSetup();
+        var (_, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        Assert.Null(vol.Verify());
+        int tries = engine.BusyRetries + 1;
+        Assert.True(vol.MoveCallsOf(stur) <= 2 * tries, $"{vol.MoveCallsOf(stur)} Versuche für stur.bin");
+    }
 }

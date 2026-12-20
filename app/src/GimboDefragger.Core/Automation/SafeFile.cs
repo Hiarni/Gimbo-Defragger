@@ -13,8 +13,9 @@ internal static class SafeFile
     public static string BackupOf(string path) => path + ".bak";
 
     /// <summary>
-    /// Datei lesen und deuten, ersatzweise die Sicherung. damaged: es gibt eine Datei, aber keine ließ sich lesen
-    /// (dann vor dem nächsten Schreiben <see cref="KeepDamaged"/> aufrufen).
+    /// Datei lesen und deuten, ersatzweise die Sicherung. damaged: es gibt eine Datei, die sich nicht lesen ließ, auch wenn
+    /// die Sicherung half (dann vor dem nächsten Schreiben <see cref="KeepDamaged"/> aufrufen: sonst schöbe das Ersetzen die
+    /// ungelesene, vielleicht neuere Hauptdatei in die Sicherung, und das übernächste Schreiben überschriebe sie ohne Spur).
     /// </summary>
     public static T? Load<T>(string path, Func<string, T?> parse, out bool damaged) where T : class
     {
@@ -33,6 +34,7 @@ internal static class SafeFile
             {
                 // beschädigt oder gerade nicht lesbar: nächste Fassung versuchen
             }
+            damaged = true;
         }
         damaged = any;
         return null;

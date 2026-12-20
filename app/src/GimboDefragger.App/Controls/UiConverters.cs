@@ -51,9 +51,6 @@ public static class UiConverters
     /// <summary>Wahr, wenn alle Werte gleich sind (z. B. Legendeneintrag = festgehaltene Kategorie).</summary>
     public static readonly IMultiValueConverter Same = new MultiFn(v => v.Length >= 2 && v.Skip(1).All(x => Equals(x, v[0])));
 
-    /// <summary>Sichtbar, wenn ein Text da ist.</summary>
-    public static readonly IValueConverter NotEmptyVisible = new Fn((v, _) => v is string { Length: > 0 } ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
-
     public static UiTone ToneOf(object? value, string? parameter = null) => value switch
     {
         DriveState.Idle => UiTone.Neutral,

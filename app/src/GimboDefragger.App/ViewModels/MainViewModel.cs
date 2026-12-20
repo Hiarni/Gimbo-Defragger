@@ -1661,9 +1661,9 @@ public sealed partial class MainViewModel : ObservableObject
             _batchQuiet |= quiet;
         }
         _batchLightOnly &= jobs.All(j => j.Job is JobKind.Files or JobKind.Check or JobKind.Retrim);
-        // die Leiste „Danach:“ zeigt für diesen Durchgang, was wirklich passiert
-        OnPropertyChanged(nameof(AfterThisRunIndex));
         _outstanding += jobs.Count;
+        // die Leiste „Danach:“ zeigt für diesen Durchgang, was wirklich passiert (erst jetzt zählt er als laufend)
+        OnPropertyChanged(nameof(AfterThisRunIndex));
         _batchTotal += jobs.Count;
         foreach (var (d, _) in jobs) _batchDrives.Add(d);
         started?.Invoke();
@@ -1911,7 +1911,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Beim Start: Läufe fortsetzen, die beim letzten Mal mittendrin endeten (höchstens drei Tage alt).</summary>
-    public async Task<bool> ResumePendingAsync()
+    /// <param name="after">vor einem Update gewählte Danach-Aktion: gilt für die fortgesetzten Läufe, sobald sie starten</param>
+    public async Task<bool> ResumePendingAsync(AfterRunAction? after = null)
     {
         _leftovers.Clear();
         if (!Settings.ResumeAfterRestart || !CanWork)
@@ -1947,7 +1948,11 @@ public sealed partial class MainViewModel : ObservableObject
             return false;
         }
         _resumeTask = true; // die Aufgabe gibt es noch; sie wird nach getaner Arbeit entfernt
-        await StartResumedAsync(jobs.Select(j => (j.Run, j.Drive!)).ToList());
+        // nur für die Läufe, die jetzt gleich weitergehen; später fortgesetzte (Laufwerk erst wieder eingesteckt) bekommen wie
+        // sonst keine Danach-Aktion, sonst ginge der PC womöglich Tage später unerwartet aus
+        _resumeAfter = after;
+        try { await StartResumedAsync(jobs.Select(j => (j.Run, j.Drive!)).ToList()); }
+        finally { _resumeAfter = null; }
         return true;
     }
 
@@ -1992,10 +1997,19 @@ public sealed partial class MainViewModel : ObservableObject
         // die Rückfragen hat der Nutzer beim ursprünglichen Start schon beantwortet (evtl. sitzt jetzt niemand davor)
         var tasks = jobs.GroupBy(j => j.Run.Automatic).Select(g => StartBatchAsync(
             g.Select(j => (j.Drive, j.Run.Job)).ToList(), g.Key,
-            g.Where(j => j.Run.Paths != null).ToDictionary(j => j.Drive, j => j.Run.Paths!), resumed: true));
+            g.Where(j => j.Run.Paths != null).ToDictionary(j => j.Drive, j => j.Run.Paths!), resumed: true,
+            // beim Start setzen (danach liefe es schon zu spät); eine inzwischen selbst getroffene Wahl bleibt
+            started: () =>
+            {
+                if (_resumeAfter is { } a && AfterThisRun == null) AfterThisRun = a;
+                _resumeAfter = null; // nur dieses eine Mal
+            }));
         await Task.WhenAll(tasks);
         if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
     }
+
+    /// <summary>Vor einem Update gewählte Danach-Aktion für die beim Start fortgesetzten Läufe, bis der erste von ihnen startet.</summary>
+    private AfterRunAction? _resumeAfter;
 
     /// <summary>
     /// Danach-Aktion nur für den laufenden Durchgang (Leiste „Danach:“ bzw. Infobereich); null: keine eigene Wahl.
@@ -2090,8 +2104,6 @@ public sealed partial class MainViewModel : ObservableObject
         });
         StatusLine = title;
         LoadHistory();
-        // öffnen nur nach einem selbst gestarteten Durchgang: nach Zeitplan, Leerlauf oder Fortsetzen sitzt meist niemand davor
-        AutoSaveReports(done.Select(r => r.Drive).Distinct(), open: !automatic && !_batchIdleOnly && !_batchResumedOnly && !_batchQuiet);
         // keine Danach-Aktion (Herunterfahren usw.), wenn der Nutzer gestoppt hat oder etwas abgebrochen wurde, wenn nur die
         // Leerlauf-Automatik lief (der Nutzer sitzt evtl. noch davor), nur einzelne Dateien (Explorer, Ziehen) dran waren
         // oder nur fortgesetzte Läufe (sie können zu beliebiger Zeit weitergehen, etwa beim Wiedereinstecken einer Platte).
@@ -2101,6 +2113,21 @@ public sealed partial class MainViewModel : ObservableObject
         bool stopped = _userStopped || cancelled > 0;
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
         bool noAfter = stopped || filesOnly || ((_batchIdleOnly || _batchResumedOnly || _batchLightOnly) && after == null);
+        // öffnen nur nach einem selbst gestarteten Durchgang (nach Zeitplan, Leerlauf oder Fortsetzen sitzt meist niemand davor),
+        // nicht nach einzelnen Dateien, nicht beim Beenden und nicht, wenn danach das Programm schließt oder der PC ausgeht
+        bool userRun = !automatic && !_batchIdleOnly && !_batchResumedOnly && !_batchQuiet && !filesOnly && !ShuttingDown;
+        var plannedAfter = noAfter ? AfterRunAction.Nothing : after ?? Settings.After;
+        // noch zurückgehaltene eines selbst gestarteten Durchgangs davor (dessen Danach-Aktion wartete auf die Vorbereitung):
+        // folgen dessen Regeln, außer der neue Durchgang ist automatisch (dann sitzt niemand davor)
+        var held = _heldReports ?? [];
+        _heldReports = null;
+        var mine = AutoSaveReports(done.Select(r => r.Drive).Distinct());
+        bool show = userRun || held.Count > 0 && !automatic && !ShuttingDown;
+        var reports = userRun ? held.Concat(mine).ToList() : held;
+        // soll der PC danach schlafen oder ausgehen, erst zeigen, falls das ausfällt (ReleaseHeldReports)
+        if (show && plannedAfter is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown)
+            _heldReports = reports.Count > 0 ? reports : null;
+        else if (show && plannedAfter == AfterRunAction.Nothing) OpenReports(reports);
         // wird noch etwas vorbereitet (Analyse vor der Pflege, Start-Layout), nicht mittendrin herunterfahren: die eigene
         // Wahl gilt dann für den Durchgang, der daraus entsteht
         bool preparing = _preparing > 0;

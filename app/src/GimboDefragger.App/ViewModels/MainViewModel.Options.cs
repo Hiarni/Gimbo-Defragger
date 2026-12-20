@@ -219,7 +219,8 @@ public sealed partial class MainViewModel
     {
         UpdateNotesTitle = L.T($"Neuerungen in {release.VersionText}", $"What's new in {release.VersionText}");
         var points = ReleaseNotes.Peek(release.Notes, L.German);
-        int fixes = points.Length == 0 ? 0 : ReleaseNotes.FixCount(release.Notes, L.German);
+        // auch ohne Hauptpunkte: eine Version nur mit Fehlerbehebungen (wie 2.1.5) nennt deren Zahl
+        int fixes = ReleaseNotes.FixCount(release.Notes, L.German);
         var lines = points.Select(p => "✓  " + p).ToList();
         if (fixes > 0) lines.Add(fixes == 1 ? L.T("+ 1 Fehlerbehebung", "+ 1 fix") : L.T($"+ {fixes} Fehlerbehebungen", $"+ {fixes} fixes"));
         UpdateNotes = lines.Count > 0 ? string.Join("\n", lines) : L.T("Keine Versionshinweise verfügbar.", "Release notes are unavailable.");

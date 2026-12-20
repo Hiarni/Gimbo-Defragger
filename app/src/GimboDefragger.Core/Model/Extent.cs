@@ -15,6 +15,14 @@ public readonly record struct LcnRange(long Lcn, long Length)
     public long End => Lcn + Length;
 
     public bool Overlaps(long lcn, long length) => Lcn < lcn + length && lcn < End;
+
+    /// <summary>Teile vor, in und hinter zone (z. B. der MFT-Reserve); ein fehlender Teil hat Länge 0. Ohne Überschneidung: alles „davor“.</summary>
+    public (LcnRange Before, LcnRange Inside, LcnRange After) SplitAround(LcnRange zone)
+    {
+        if (zone.Length <= 0 || !Overlaps(zone.Lcn, zone.Length)) return (this, default, default);
+        long zs = Math.Max(Lcn, zone.Lcn), ze = Math.Min(End, zone.End);
+        return (new LcnRange(Lcn, zs - Lcn), new LcnRange(zs, ze - zs), new LcnRange(ze, End - ze));
+    }
 }
 
 public static class Extents

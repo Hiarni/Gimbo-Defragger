@@ -302,7 +302,7 @@ public class Audit_engineTests
     {
         var vol = Small();
         var ids = new Ids();
-        var sparse = ids.Item("sparse.img", 30, flags: FileFlags.Sparse);
+        var sparse = ids.Item("sparse.img", 30);
         vol.AddFile(sparse, [new Extent(0, 0, 10), new Extent(10, -1, 10), new Extent(20, 20, 10)]);
         vol.AddFile(ids.Item("fuell.dat", 10), [new Extent(0, 10, 10)]);
         vol.AddFile(ids.Item("dahinter.dat", 10), [new Extent(0, 30, 10)]);

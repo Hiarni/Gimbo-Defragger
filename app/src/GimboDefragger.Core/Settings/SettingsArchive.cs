@@ -16,6 +16,20 @@ public static class SettingsArchive
 
     private static string PendingIn(string folder) => Path.Combine(folder, "restore-pending");
 
+    /// <summary>
+    /// Nur die eigenen Dateien (<see cref="Files"/>) und den leeren Ordner löschen, nie rekursiv und nie, was sonst darin liegt:
+    /// der Ordner liegt, wo jedes Programm des Benutzers schreiben darf, und ein Löschen mit Adminrechten ließe sich sonst über
+    /// untergeschobene Unterordner oder frei gewählte Dateinamen (zur rechten Zeit gegen eine Verknüpfung getauscht) in fremde
+    /// Ordner umlenken. Liegt noch etwas Fremdes darin, bleibt der Ordner eben stehen.
+    /// shortcut: wie beim Speichern der Einstellungen (<see cref="AppSettings.LinkOnPath"/>) bleibt ein Tausch des Ordners
+    /// genau zwischen Prüfen und Löschen möglich; betroffen wären nur Dateien mit diesen vier Namen.
+    /// </summary>
+    private static void DeleteFlat(string dir)
+    {
+        foreach (var name in Files) File.Delete(Path.Combine(dir, name)); // eine Datei-Verknüpfung löscht File.Delete selbst, nicht ihr Ziel
+        Directory.Delete(dir, recursive: false);
+    }
+
     /// <summary>Vorhandene Dateien aus <paramref name="folder"/> in eine ZIP-Datei schreiben (erst fertig, dann an den Zielort).</summary>
     public static void Export(string zipPath, string? folder = null)
     {
@@ -104,11 +118,12 @@ public static class SettingsArchive
 
         string pending = PendingIn(folder);
         AppSettings.ThrowIfLinked(pending);
-        if (Directory.Exists(pending)) Directory.Delete(pending, recursive: true);
+        if (Directory.Exists(pending)) DeleteFlat(pending);
         AppSettings.RealDir(pending);
         try
         {
-            foreach (var (name, bytes) in found) File.WriteAllBytes(Path.Combine(pending, name), bytes);
+            foreach (var (name, bytes) in found)
+                using (var fs = AppSettings.CreateFresh(Path.Combine(pending, name))) fs.Write(bytes);
         }
         catch
         {
@@ -172,8 +187,13 @@ public static class SettingsArchive
         // kurz gesperrt (Virenscanner): noch einmal versuchen, sonst spielte ein späterer Start die Sicherung erneut ein
         for (int attempt = 1; attempt <= 4 && Directory.Exists(pending); attempt++)
         {
-            try { Directory.Delete(pending, recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (attempt < 4) Thread.Sleep(200); }
+            try { DeleteFlat(pending); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // liegt Fremdes darin, bleibt der Ordner ohnehin stehen: nicht bei jedem Start warten
+                if (Directory.Exists(pending) && !Directory.EnumerateFiles(pending).Any(f => Files.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase))) break;
+                if (attempt < 4) Thread.Sleep(200);
+            }
         }
     }
 }

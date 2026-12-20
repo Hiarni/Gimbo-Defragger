@@ -33,10 +33,8 @@ public sealed unsafe class WindowsVolume : IVolume
                 {
                     ClusterSize = d.BytesPerCluster,
                     TotalClusters = d.TotalClusters,
-                    MftStartLcn = d.MftStartLcn,
                     MftZoneStart = d.MftZoneStart,
                     MftZoneEnd = d.MftZoneEnd,
-                    BytesPerRecord = d.BytesPerFileRecordSegment,
                 };
             }
         }
@@ -524,7 +522,6 @@ public sealed unsafe class WindowsVolume : IVolume
         bool bootLoader = atRoot && !isDir && MftAssembler.IsRootBootLoader(name);
         return (isDir ? FileFlags.Directory : 0)
             | ((attr & FileAttributes.Compressed) != 0 ? FileFlags.Compressed : 0)
-            | ((attr & FileAttributes.SparseFile) != 0 ? FileFlags.Sparse : 0)
             | ((attr & FileAttributes.Encrypted) != 0 ? FileFlags.Encrypted : 0)
             | ((attr & FileAttributes.ReparsePoint) != 0 ? FileFlags.Reparse : 0)
             | (rootSystem || underSystem ? FileFlags.Metafile : 0)

@@ -59,7 +59,6 @@ public static class SimDemo
             Model = o.Model,
             Bus = o.Bus,
             Trim = o.Media == MediaKind.Ssd,
-            MftStartLcn = mftStart,
             MftZoneStart = mftStart + mftLen,
             MftZoneEnd = mftStart + mftLen + zoneLen,
         };

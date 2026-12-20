@@ -117,13 +117,16 @@ public static class SmartConverters
         _ => Controls.UiTone.Ok,
     });
 
-    public static readonly IValueConverter Text = new Fn(v => v switch
+    public static readonly IValueConverter Text = new Fn(v => Describe(v));
+
+    /// <summary>„kritisch“, „auffällig“, „Hinweis“ oder „OK“ (auch für den Bericht).</summary>
+    public static string Describe(object? status) => status switch
     {
         Core.Health.SmartStatus.Bad => Core.Util.L.T("kritisch", "critical"),
         Core.Health.SmartStatus.Warn => Core.Util.L.T("auffällig", "attention"),
         Core.Health.SmartStatus.Info => Core.Util.L.T("Hinweis", "note"),
         _ => "OK",
-    });
+    };
 
     private sealed class Fn(Func<object?, object> f) : IValueConverter
     {

@@ -101,10 +101,10 @@ public class FeatureTests
     [Fact]
     public void Restore_point_room_and_growth()
     {
-        var before = new ShadowInfo(3, 4L << 30, 10L << 30, null);
+        var before = new ShadowInfo(3, 4L << 30, 10L << 30);
         Assert.Equal(6L << 30, before.Room);
-        Assert.Null(new ShadowInfo(3, 4L << 30, long.MaxValue, null).Room); // ohne Grenze
-        Assert.Null(new ShadowInfo(3, 4L << 30, 0, null).Room);
+        Assert.Null(new ShadowInfo(3, 4L << 30, long.MaxValue).Room); // ohne Grenze
+        Assert.Null(new ShadowInfo(3, 4L << 30, 0).Room);
         var after = before with { Count = 2, UsedBytes = 7L << 30 };
         string text = after.GrowthSince(before)!;
         Assert.Contains("+3", text);

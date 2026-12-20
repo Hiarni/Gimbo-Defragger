@@ -38,6 +38,11 @@ public sealed class SimVolume : IVolume
 
     public long MoveCalls { get; private set; }
 
+    private readonly Dictionary<ulong, int> _callsOf = new();
+
+    /// <summary>Tests: wie oft die Datei verschoben werden sollte (auch abgelehnte Versuche).</summary>
+    public int MoveCallsOf(FileItem file) { lock (_sync) return _callsOf.GetValueOrDefault(file.Id); }
+
     /// <summary>
     /// Tests: das Laufwerk ist „abgezogen“. Lage abfragen, Belegung lesen und Verschieben enden dann wie bei WindowsVolume mit
     /// <see cref="VolumeLostException"/>.
@@ -192,6 +197,7 @@ public sealed class SimVolume : IVolume
         lock (_sync)
         {
             MoveCalls++;
+            _callsOf[file.Id] = _callsOf.GetValueOrDefault(file.Id) + 1;
             // Prüfpunkt: wie bei NTFS nach einiger Zeit, hier nach einigen Aufrufen (auch fehlgeschlagenen)
             if (CheckpointEvery > 0 && ++_movesSinceCheckpoint > CheckpointEvery)
             {

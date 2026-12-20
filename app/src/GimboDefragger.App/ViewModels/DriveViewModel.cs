@@ -447,7 +447,7 @@ public sealed partial class DriveViewModel : ObservableObject
     {
         if (Demo)
         {
-            Shadows = Letter == "D:" ? new ShadowInfo(3, 4_300_000_000, 64_000_000_000, DateTime.Today.AddDays(-2)) : new ShadowInfo(0, 0, 0, null);
+            Shadows = Letter == "D:" ? new ShadowInfo(3, 4_300_000_000, 64_000_000_000) : new ShadowInfo(0, 0, 0);
             return;
         }
         string root = Info.Root;

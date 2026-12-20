@@ -384,6 +384,9 @@ public class Audit_review4Tests
         // altes, echt signiertes Paket unter neuem Tag
         const string old = "Gimbo-Defragger-v3.0.0.zip";
         Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", old, Block($"{old} {Sign(key, old, sha)}")), publicKey: pub)!.Signed);
+        // echt signierte Vorabversion derselben Nummer unter dem fertigen Tag
+        const string beta = "Gimbo-Defragger-v3.0.1-beta.zip";
+        Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", beta, Block($"{beta} {Sign(key, beta, sha)}")), publicKey: pub)!.Signed);
         // der echte Schlüssel ist eingebaut und lesbar
         Assert.False(AppUpdate.ParseGitHub(Json("v3.0.1", zip, Block($"{zip} {Sign(key, zip, sha)}")))!.Signed);
     }

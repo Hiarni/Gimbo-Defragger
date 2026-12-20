@@ -51,6 +51,24 @@ public class ReleaseNotesTests
     }
 
     [Fact]
+    public void Notes_with_only_fixes_still_count_them()
+    {
+        const string fixesOnly = """
+            ### <img alt="DE"> Deutsch
+
+            <details><summary>2 Fehlerbehebungen</summary>
+
+            | Bereich | Was jetzt besser ist |
+            |---|---|
+            | <picture><img alt="Engine"></picture> | Fix eins |
+            | <picture><img alt="Karte"></picture> | Fix zwei |
+            </details>
+            """;
+        Assert.Empty(ReleaseNotes.Peek(fixesOnly, german: true));
+        Assert.Equal(2, ReleaseNotes.FixCount(fixesOnly, german: true));
+    }
+
+    [Fact]
     public void Built_in_changelog_reads_every_version_in_both_languages()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

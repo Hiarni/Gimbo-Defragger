@@ -21,9 +21,10 @@ public sealed class DefragEngine
     private long Chunk => ChunkClusters > 0 ? ChunkClusters : Math.Clamp(ChunkBytes / Math.Max(512, _m.Info.ClusterSize), 16, 1 << 20);
 
     /// <summary>Wartezeit, wenn NTFS frisch freigegebene Cluster noch nicht hergibt.</summary>
-    public TimeSpan BusyWait { get; set; } = TimeSpan.FromMilliseconds(400);
+    public TimeSpan BusyWait { get; set; } = TimeSpan.FromMilliseconds(500);
 
-    public int BusyRetries { get; set; } = 6;
+    /// <summary>Wiederholungen bei frisch freigegebenen Clustern: 12 × 500 ms wie beim Zusammenfügen der MFT.</summary>
+    public int BusyRetries { get; set; } = 12;
 
     private readonly IVolume _vol;
     private readonly VolumeModel _m;
@@ -820,6 +821,18 @@ public sealed class DefragEngine
         long cursor = 0, evictions = 0, evictBudget = Math.Max(100, byKey.Count * 2L);
         long lastReported = firstGap;
         int stuck = 0;
+        // abgelehnt, weil die Lücke gerade erst frei wurde (NTFS gibt sie erst nach dem nächsten Prüfpunkt her): an späteren
+        // Lücken wieder mitbewerben, statt für den ganzen Durchgang aus dem Spiel zu sein (wie beim Ausweichen). Nur einmal je
+        // Durchgang: lehnt NTFS aus eigenem Grund ab (etwa Zugriff verweigert), kostete sonst jede weitere Lücke die volle Wartezeit
+        var refused = new List<FileItem>();
+        var secondChance = new HashSet<FileItem>(ReferenceEqualityComparer.Instance);
+        void MoveCursor(long to)
+        {
+            cursor = to;
+            stuck = 0; // Fehlschläge an der vorigen Lücke zählen an der nächsten nicht mit
+            foreach (var f in refused) AddIdx(f);
+            refused.Clear();
+        }
         while (true)
         {
             Checkpoint();
@@ -845,8 +858,9 @@ public sealed class DefragEngine
                 RemoveIdx(pick);
                 if (!MoveFile(pick, gap.Lcn))
                 {
-                    // nicht verschiebbar: bleibt draußen; die Lücke wird im nächsten Durchgang neu bewertet
-                    if (++stuck > 50) { cursor = gap.End; stuck = 0; }
+                    // nur weil das Ziel gerade erst frei wurde: für diese Lücke draußen, an späteren wieder dabei; sonst bleibt sie draußen
+                    if (RecentlyFreed(gap.Lcn, pick.Clusters) && secondChance.Add(pick)) refused.Add(pick);
+                    if (++stuck > 50) MoveCursor(gap.End);
                 }
                 else stuck = 0;
                 continue;
@@ -872,7 +886,7 @@ public sealed class DefragEngine
                     if (moved) continue;
                 }
             }
-            cursor = gap.End;
+            MoveCursor(gap.End);
         }
         if (limit > lastReported) Advance(limit - lastReported);
     }

@@ -63,17 +63,10 @@ public sealed class ClusterMap
         var zone = model.MftZone;
         foreach (var run in model.Bitmap.FreeRuns())
         {
-            if (zone.Length > 0 && run.Overlaps(zone.Lcn, zone.Length))
-            {
-                long zs = Math.Max(run.Lcn, zone.Lcn), ze = Math.Min(run.End, zone.End);
-                map.Add(run.Lcn, zs - run.Lcn, ClusterKind.Free, 1);
-                map.Add(zs, ze - zs, ClusterKind.MftZone, 1);
-                map.Add(ze, run.End - ze, ClusterKind.Free, 1);
-            }
-            else
-            {
-                map.Add(run.Lcn, run.Length, ClusterKind.Free, 1);
-            }
+            var (before, inside, after) = run.SplitAround(zone);
+            map.Add(before.Lcn, before.Length, ClusterKind.Free, 1);
+            map.Add(inside.Lcn, inside.Length, ClusterKind.MftZone, 1);
+            map.Add(after.Lcn, after.Length, ClusterKind.Free, 1);
         }
         foreach (var f in model.Files)
         {
@@ -194,17 +187,10 @@ public sealed class ClusterMap
 
     private void AddFree(LcnRange r, LcnRange zone, int sign)
     {
-        if (zone.Length > 0 && r.Overlaps(zone.Lcn, zone.Length))
-        {
-            long zs = Math.Max(r.Lcn, zone.Lcn), ze = Math.Min(r.End, zone.End);
-            Add(r.Lcn, zs - r.Lcn, ClusterKind.Free, sign);
-            Add(zs, ze - zs, ClusterKind.MftZone, sign);
-            Add(ze, r.End - ze, ClusterKind.Free, sign);
-        }
-        else
-        {
-            Add(r.Lcn, r.Length, ClusterKind.Free, sign);
-        }
+        var (before, inside, after) = r.SplitAround(zone);
+        Add(before.Lcn, before.Length, ClusterKind.Free, sign);
+        Add(inside.Lcn, inside.Length, ClusterKind.MftZone, sign);
+        Add(after.Lcn, after.Length, ClusterKind.Free, sign);
     }
 
     /// <summary>

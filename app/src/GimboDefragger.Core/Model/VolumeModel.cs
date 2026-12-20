@@ -79,8 +79,6 @@ public sealed class VolumeModel
 
     public ClusterMap? Map => _map;
 
-    public TimeSpan AnalyzeTime { get; set; }
-
     /// <summary>Wie das Laufwerk eingelesen wurde ("MFT" oder "Verzeichnisse").</summary>
     public string ScanMethod { get; set; } = "";
 
@@ -234,16 +232,9 @@ public sealed class VolumeModel
 
     internal void ReleaseOutsideZone(LcnRange r)
     {
-        var z = MftZone;
-        if (z.Length > 0 && r.Overlaps(z.Lcn, z.Length))
-        {
-            if (r.Lcn < z.Lcn) Free.Release(r.Lcn, z.Lcn - r.Lcn);
-            if (r.End > z.End) Free.Release(z.End, r.End - z.End);
-        }
-        else
-        {
-            Free.Release(r.Lcn, r.Length);
-        }
+        var (before, _, after) = r.SplitAround(MftZone);
+        if (before.Length > 0) Free.Release(before.Lcn, before.Length);
+        if (after.Length > 0) Free.Release(after.Lcn, after.Length);
     }
 
     /// <summary>

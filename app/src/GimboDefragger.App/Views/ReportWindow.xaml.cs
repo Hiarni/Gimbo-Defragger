@@ -33,8 +33,17 @@ public partial class ReportWindow : FluentWindow
     private string? _pdf;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(8) };
 
-    /// <summary>Ordner für die Browser-Daten des Berichtsfensters (Zoom, Zwischenspeicher); nicht neben der EXE in Programme.</summary>
-    private static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboDefragger", "WebView2");
+    /// <summary>
+    /// Browserdaten des Berichtsfensters (Zoom, Zwischenspeicher), nicht neben der EXE in Programme. Mit Adminrechten (der Normalfall) unter %ProgramData% in einem Ordner nur für
+    /// Administratoren, denn der Browser läuft dann ebenfalls erhöht; ohne (Screenshots) wie früher unter %LOCALAPPDATA%.
+    /// </summary>
+    private static string DataFolder()
+    {
+        if (!Environment.IsPrivilegedProcess)
+            return Core.Settings.AppSettings.RealDir(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboDefragger", "WebView2"));
+        // erbt die Rechte des geschützten Ordners
+        return Directory.CreateDirectory(Path.Combine(Core.Settings.AdminFolder.Ensure("GimboDefragger"), "WebView2")).FullName;
+    }
 
     /// <summary>Ist die WebView2-Runtime da (in Windows 11 immer, in Windows 10 meist mit Edge)?</summary>
     private static bool Available
@@ -178,21 +187,10 @@ public partial class ReportWindow : FluentWindow
         Head.ToolTip = path;
         if (meta != null)
         {
-            Badge.Symbol = meta.Kind switch
-            {
-                ReportKind.Drive => SymbolRegular.HardDrive20,
-                ReportKind.Overall => SymbolRegular.DataPie24,
-                ReportKind.Runs => SymbolRegular.History24,
-                _ => SymbolRegular.DocumentBulletList24,
-            };
-            string kind = meta.Kind switch
-            {
-                ReportKind.Drive => L.T("Laufwerk", "Drive"),
-                ReportKind.Overall => L.T("Gesamt", "Overall"),
-                ReportKind.Runs => L.T("Läufe", "Runs"),
-                _ => L.T("Bericht", "Report"),
-            };
-            Sub.Text = $"{kind} · {meta.Created.ToString(L.German ? "dd.MM.yyyy · HH:mm" : "yyyy-MM-dd · HH:mm", L.Culture)}";
+            // Art und Symbol wie in der Liste der Berichte
+            var row = new ViewModels.ReportRow(meta);
+            Badge.Symbol = row.Symbol;
+            Sub.Text = $"{row.KindText} · {meta.Created.ToString(L.German ? "dd.MM.yyyy · HH:mm" : "yyyy-MM-dd · HH:mm", L.Culture)}";
         }
         else Sub.Text = Path.GetFileName(path);
 
@@ -220,9 +218,9 @@ public partial class ReportWindow : FluentWindow
     {
         try
         {
-            // der Browser schreibt und löscht hier mit Adminrechten: nie durch eine Verknüpfung
-            Core.Settings.AppSettings.RealDir(DataFolder);
-            _environment ??= CoreWebView2Environment.CreateAsync(null, DataFolder,
+            // der Browser läuft wie Gimbo mit Adminrechten und schreibt und löscht hier: ein Ordner, den nur Admins ändern dürfen
+            string data = DataFolder();
+            _environment ??= CoreWebView2Environment.CreateAsync(null, data,
                 new CoreWebView2EnvironmentOptions { Language = L.German ? "de-DE" : "en-US" });
             var env = await _environment;
             // Hintergrund wie die App: kein weißes Aufblitzen im dunklen Design, bevor der Bericht gezeichnet ist
@@ -249,6 +247,15 @@ public partial class ReportWindow : FluentWindow
                 if (IsOwn(e.Uri)) return;
                 e.Cancel = true;
                 OpenExternal(e.Uri);
+            };
+            // eingebettete Seiten (iframe) und nachgeladene fremde Inhalte (Bilder, Formatvorlagen): eigene Berichte haben nur
+            // eingebettete Bilder, ein untergeschobener soll im Fenster mit Adminrechten nichts von außen holen
+            core.FrameNavigationStarting += (_, e) => e.Cancel = true;
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (_, e) =>
+            {
+                if (IsOwn(e.Request.Uri) || e.Request.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+                e.Response = env.CreateWebResourceResponse(null, 403, "Blocked", "");
             };
             // Downloads aus einem (untergeschobenen) Bericht: nie mit Adminrechten herunterladen
             core.DownloadStarting += (_, e) => e.Cancel = true;

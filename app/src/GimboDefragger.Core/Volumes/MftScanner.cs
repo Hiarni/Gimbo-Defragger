@@ -82,6 +82,14 @@ internal sealed unsafe class MftScanner
         var words = new ulong[(total + 63) / 64];
         var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(words.AsSpan());
         long needed = (total + 7) / 8;
+        // ohne lückenlose Lage ab Anfang blieben Bereiche 0 und gälten als frei: lieber scheitern (dann liest Gimbo über die Ordner)
+        long covered = 0;
+        foreach (var e in runs.OrderBy(e => e.Vcn))
+        {
+            if (e.Vcn > covered || e.IsVirtual) break;
+            covered = Math.Max(covered, e.Vcn + e.Length);
+        }
+        if (covered * _clusterSize < needed) throw new InvalidDataException("$Bitmap ist unvollständig");
         const int chunk = 4 * 1024 * 1024;
         byte* buf = (byte*)NativeMemory.AlignedAlloc(chunk, 4096);
         try
@@ -124,9 +132,10 @@ internal sealed unsafe class MftScanner
                     if (type != MftParser.AttrData || seg == index) continue;
                     ReadVirtual(mftRuns, seg * _recSize, rb, _recSize, allowPartialCluster: true);
                     var s2 = new Span<byte>(rb, _recSize);
-                    if (!MftParser.ApplyFixup(s2)) continue;
-                    var rx = MftParser.Parse(s2, seg);
-                    if (rx != null) segs.AddRange(rx.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0));
+                    // wie bei der MFT selbst: ein kaputter Erweiterungsdatensatz macht die Lage unvollständig, nicht still kürzer
+                    if (!MftParser.ApplyFixup(s2)) throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist ungültig");
+                    var rx = MftParser.Parse(s2, seg) ?? throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist leer");
+                    segs.AddRange(rx.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0));
                 }
             var runs = segs.GroupBy(s => s.StartVcn).Select(g => g.First()).OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
             if (runs.Count == 0) throw new InvalidDataException($"Datensatz {index} ohne Lauflisten");
@@ -428,7 +437,6 @@ internal sealed class MftAssembler(VolumeInfo info)
         var flags = FileFlags.None;
         if (b.IsDirectory) flags |= FileFlags.Directory;
         if ((sflags & 0x0001) != 0 || (b.Attributes & 0x800) != 0) flags |= FileFlags.Compressed;
-        if ((sflags & 0x8000) != 0 || (b.Attributes & 0x200) != 0) flags |= FileFlags.Sparse;
         if ((sflags & 0x4000) != 0 || (b.Attributes & 0x4000) != 0) flags |= FileFlags.Encrypted;
         if ((b.Attributes & 0x400) != 0) flags |= FileFlags.Reparse;
         // Unterhalb von $Extend und System Volume Information setzt Build das Kennzeichen, sobald alle Ordner bekannt sind

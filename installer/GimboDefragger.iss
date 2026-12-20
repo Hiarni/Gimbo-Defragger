@@ -86,6 +86,12 @@ Filename: "{app}\{#AppExe}"; Parameters: "--deinstallieren"; Flags: runhidden wa
 ; Reste eines Updates aus dem Programm heraus
 Type: files; Name: "{app}\{#AppExe}.old"
 Type: files; Name: "{app}\{#AppExe}.new"
+; umbenannte gesperrte alte Version und abgebrochener Download (raeumt sonst erst der naechste Start weg)
+Type: files; Name: "{app}\{#AppExe}.old.*"
+Type: files; Name: "{app}\.gimbo-update-*"
+Type: files; Name: "{app}\.gimbo-schreibtest-*"
+; Browserdaten des Berichtsfensters (Ordner nur fuer Administratoren)
+Type: filesandordirs; Name: "{commonappdata}\GimboDefragger"
 
 [Code]
 var

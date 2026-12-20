@@ -193,9 +193,10 @@ public static partial class AppUpdate
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
-            // nur ein Paket genau dieser Version: eine alte, gültig signierte ZIP unter neuem Tag zählt nicht
+            // nur ein Paket genau dieser Version: eine alte, gültig signierte ZIP unter neuem Tag zählt nicht, auch keine Vorabversion
+            // derselben Nummer („…-v3.1.0-beta.zip“ unter „v3.1.0“), deren EXE sich ebenfalls als 3.1.0 meldet
             var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
-            bool signed = sha is { Length: 64 } && name.Contains("-" + tagName, StringComparison.OrdinalIgnoreCase)
+            bool signed = sha is { Length: 64 } && name.Equals($"Gimbo-Defragger-{tagName}.zip", StringComparison.OrdinalIgnoreCase)
                           && IsSigned(notes, name, sha, publicKey);
             return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed, Notes: notes);
         }

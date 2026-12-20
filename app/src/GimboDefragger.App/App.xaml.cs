@@ -235,6 +235,7 @@ public partial class App
         _vm.RestartApp = () => Restart([]);
         _vm.Notify += ShowNotice;
         _vm.BatchFinished += OnBatchFinished;
+        _vm.ShowWindowRequested += ShowMainWindow;
 
         if (ScreenshotFolder != null)
         {
@@ -680,6 +681,14 @@ public partial class App
     {
         if (_vm == null) return;
         if (_vm.Demo) return;
+        // vor einem Update gewählt (z. B. „Herunterfahren“): gilt nur für Läufe, die bei diesem Start gleich weitergehen.
+        // Sofort lesen und löschen: endet dieser Start vorher, griffe es sonst Tage später bei einem ganz anderen Start
+        var after = _settings.ResumeAfter;
+        if (after != null)
+        {
+            _settings.ResumeAfter = null;
+            _settings.Save();
+        }
         // Windows erst zur Ruhe kommen lassen; beim normalen Start nicht sofort loslegen
         await Task.Delay(TimeSpan.FromSeconds(resumeStart ? 5 : 20));
         // die Analyse beim Start abwarten: ein Laufwerk, das noch eingelesen wird, gilt als beschäftigt, und mit --resume
@@ -687,7 +696,7 @@ public partial class App
         // ebenso eine geplante Pflege, die gerade darauf wartet: sonst schnappte das Fortsetzen ihr das Laufwerk weg
         while (!_exiting && (_autoPending || _vm.Drives.Any(d => d.State == DriveState.Analyzing))) await Task.Delay(500); // ohne Grenze, wie die Automatik
         if (_exiting) return;
-        await _vm.ResumePendingAsync();
+        await _vm.ResumePendingAsync(after);
         // lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
         // sonst beendete sich Gimbo in der Lücke), erst dann leise beenden
         while (resumeStart && !_exiting)
@@ -759,6 +768,11 @@ public partial class App
             }, why));
             action = AfterRunAction.Nothing;
         }
+        // für Ruhezustand oder Herunterfahren zurückgehaltene Berichte: zeigen, wenn es doch nicht dazu kommt (auch wenn
+        // Windows es ablehnt), sonst vergessen
+        power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
+        // nach einem automatischen Durchgang (nachts) nie: dann sitzt niemand davor
+        if (!power) _vm.ReleaseHeldReports(show: !automatic);
         switch (action)
         {
             case AfterRunAction.CloseApp:
@@ -767,15 +781,16 @@ public partial class App
                 else ExitApp();
                 return;
             case AfterRunAction.Sleep:
-                if (!Power.Sleep()) WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false);
+                if (!Power.Sleep()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false); }
                 break;
             case AfterRunAction.Hibernate:
-                if (!Power.Hibernate()) WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true);
+                if (!Power.Hibernate()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true); }
                 break;
             case AfterRunAction.Shutdown:
-                if (!Power.Shutdown()) WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false);
+                if (!Power.Shutdown()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false); }
                 break;
         }
+        if (power) _vm.ReleaseHeldReports(show: false);
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
         if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
     }
@@ -908,8 +923,20 @@ public partial class App
                 return;
             }
             AppUpdate.Swap(exe, newExe);
+            // laufende Optimierungen gehen nach dem Update weiter: die Danach-Aktion dorthin mitnehmen (fortgesetzte Läufe hätten sonst keine)
+            // nur ein echter Durchgang: während der Analyse davor zeigt die Leiste nur die Einstellung
+            if (!vm.Demo && vm.BatchTotal > 0 && (AfterRunAction)vm.AfterThisRunIndex is var keep and not AfterRunAction.Nothing)
+            {
+                _settings.ResumeAfter = keep;
+                _settings.Save();
+            }
             if (!await RestartAsync([_win?.IsVisible == true ? "" : "--tray"]))
             {
+                if (_settings.ResumeAfter != null)
+                {
+                    _settings.ResumeAfter = null;
+                    _settings.Save();
+                }
                 // Kein Neustart (abgelehnt oder gescheitert): die laufende Version zurücklegen, sonst hinge jedes weitere Update an der .old
                 AppUpdate.Unswap(exe);
                 OfferUpdateAgain(vm, release);
