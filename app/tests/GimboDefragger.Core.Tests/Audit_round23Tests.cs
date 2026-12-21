@@ -65,6 +65,15 @@ public class Audit_round23Tests
     }
 
     [Fact]
+    public void Explorer_drive_argument_with_trailing_quote_is_understood()
+    {
+        // Explorer startet „--optimize "D:\"“: Windows macht aus \" ein Anführungszeichen, an Gimbo kommt D:"
+        var cmd = GimboDefragger.Core.Util.CommandLine.Parse(["--optimize", "D:\""]);
+        Assert.Null(cmd.Error);
+        Assert.Equal(["D:"], cmd.Drives);
+    }
+
+    [Fact]
     public void Volume_bitmap_must_be_covered_from_the_start_without_holes()
     {
         // 1000 Cluster brauchen 125 Bytes Belegung; Clustergröße 64 Bytes → 2 Cluster
