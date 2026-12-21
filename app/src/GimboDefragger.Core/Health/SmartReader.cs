@@ -120,7 +120,6 @@ public static unsafe class SmartReader
         {
             194 or 190 => $"{raw & 0xFF} °C",
             9 => Fmt.Number(raw & 0xFFFFFFFF) + " h",
-            241 or 242 => Fmt.Number(raw),
             _ => Fmt.Number(raw),
         };
         var status = SmartStatus.Ok;

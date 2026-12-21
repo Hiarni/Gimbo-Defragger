@@ -1804,7 +1804,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Aufgabe „Fortsetzen“ nur, solange ein Lauf aktiv ist und Gimbo nicht ohnehin mit Windows startet.</summary>
     private void SetResumeTask(bool on)
     {
-        if (Demo || ExePath.Length == 0) return;
+        if (Demo || App.ExePath.Length == 0) return;
         on &= Settings.ResumeAfterRestart && !Settings.StartWithWindows;
         if (on == _resumeTask) return;
         _resumeTask = on;
@@ -1813,13 +1813,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void QueueResumeTask(bool on)
     {
-        string exe = ExePath;
+        string exe = App.ExePath;
         _resumeChain = _resumeChain.ContinueWith(_ => WindowsTasks.SetResume(on, exe), TaskScheduler.Default);
     }
 
     private void RemoveResumeTask()
     {
-        if (Demo || ExePath.Length == 0) return;
+        if (Demo || App.ExePath.Length == 0) return;
         _resumeTask = false;
         QueueResumeTask(false);
     }

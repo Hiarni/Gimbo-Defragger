@@ -55,7 +55,6 @@ public sealed partial class DriveViewModel : ObservableObject
     [ObservableProperty] private double _remainingSeconds;
     [ObservableProperty] private string _resultText = "";
     [ObservableProperty] private GimboDefragger.App.Controls.UiTone _resultTone = GimboDefragger.App.Controls.UiTone.Ok;
-    [ObservableProperty] private RunReport? _lastReport;
 
     /// <summary>Auslöser des laufenden automatischen Laufs ("schedule"/"idle") für den Verlauf; setzt und leert die Automatik.</summary>
     public string? RunTrigger { get; set; }
@@ -645,7 +644,6 @@ public sealed partial class DriveViewModel : ObservableObject
                 Release(vol);
             }
             Poll();
-            LastReport = report;
             // Probelauf: der geplante Wert ist kein echter Stand (sonst landet er in Anzeige, „Stand“ und Verlauf)
             Stats = report.DryRun ? statsBefore : model.ComputeStats();
             ResultText = report.Summary;
@@ -756,7 +754,6 @@ public sealed partial class DriveViewModel : ObservableObject
             : L.T("TRIM nicht möglich: ", "TRIM not possible: ") + LastLine(output);
         State = ok ? DriveState.Done : report.Cancelled ? DriveState.Idle : DriveState.Failed;
         ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : report.Cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
-        LastReport = report;
         // TRIM ändert die Fragmentierung nicht und braucht keine Analyse: keine Werte dafür im Verlauf
         RunHistory.Add(new HistoryEntry
         {
@@ -848,7 +845,6 @@ public sealed partial class DriveViewModel : ObservableObject
         State = result.Ok ? DriveState.Done : cancelled ? DriveState.Idle : DriveState.Failed;
         // Prüfen ändert die Fragmentierung nicht (und läuft oft vor der Analyse): keine Werte dafür in Bericht und Verlauf
         var report = new RunReport { Job = JobKind.Check, Cancelled = cancelled, Duration = sw.Elapsed };
-        LastReport = report;
         Progress = 0;
         RunHistory.Add(new HistoryEntry
         {
@@ -916,7 +912,6 @@ public sealed partial class DriveViewModel : ObservableObject
             : cancelled ? L.T("Abgebrochen", "Cancelled") : L.T("Windows-Optimierung nicht möglich: ", "Windows optimization not possible: ") + LastLine(output);
         ResultTone = ok ? GimboDefragger.App.Controls.UiTone.Ok : cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
         EndRun(ok ? DriveState.Done : cancelled ? DriveState.Idle : DriveState.Failed, wrote: ok || cancelled);
-        LastReport = report;
         Progress = 0;
         RunHistory.Add(new HistoryEntry
         {

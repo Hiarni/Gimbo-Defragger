@@ -42,11 +42,8 @@ public partial class MainWindow
 
     public bool ReallyClose { get; set; }
 
-    public string CurrentPage { get; private set; } = "drives";
-
     public void ShowPage(string page)
     {
-        CurrentPage = page;
         DrivesPage.Visibility = page == "drives" ? Visibility.Visible : Visibility.Collapsed;
         SchedulePage.Visibility = page == "schedule" ? Visibility.Visible : Visibility.Collapsed;
         HistoryPage.Visibility = page == "history" ? Visibility.Visible : Visibility.Collapsed;
