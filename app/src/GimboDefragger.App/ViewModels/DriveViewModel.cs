@@ -320,6 +320,8 @@ public sealed partial class DriveViewModel : ObservableObject
             var statsBefore = Stats;
             AnalyzedAt = DateTime.UtcNow;
             Model = model;
+            // neue Messung: auch mit gleichen Werten (gleicher Datensatz, Stats bliebe dasselbe Objekt) neu eintragen
+            RememberedStats = null;
             _shadowTask = LoadShadowsAsync();
             // ist das Laufwerk gewählt, hat die Hauptansicht beim Wechsel des Modells die Kennzahlen schon berechnet: nicht doppelt
             if (ReferenceEquals(Stats, statsBefore)) Stats = model.ComputeStats();
@@ -646,6 +648,7 @@ public sealed partial class DriveViewModel : ObservableObject
             Poll();
             // Probelauf: der geplante Wert ist kein echter Stand (sonst landet er in Anzeige, „Stand“ und Verlauf)
             Stats = report.DryRun ? statsBefore : model.ComputeStats();
+            if (!report.DryRun) RememberedStats = null;
             ResultText = report.Summary;
             if (shadowsBefore is { Any: true } && !report.DryRun && report.BytesMoved > 0)
             {
