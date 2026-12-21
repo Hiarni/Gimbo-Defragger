@@ -24,7 +24,16 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- läuft erhöht, auch aus der Aufgabenplanung mit der Umgebung des Benutzers: DOTNET_STARTUP_HOOKS aus HKCU\Environment darf nichts laden -->
     <StartupHookSupport>false</StartupHookSupport>
+    <!-- eigener Start (Program.cs): erst klären, wohin die nativen DLLs entpackt werden, dann WPF -->
+    <StartupObject>GimboDefragger.App.Program</StartupObject>
+    <!-- portabel heißt eine einzige EXE: keine XML-Dokumentation der Pakete daneben -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
 
   <!-- Speicher: große Blöcke (Bitmap, Dateilisten) eher zusammenschieben als den Heap wachsen lassen -->
   <ItemGroup>

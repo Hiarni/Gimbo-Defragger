@@ -65,6 +65,21 @@ public class Audit_round23Tests
     }
 
     [Fact]
+    public void Elevated_single_file_restarts_once_with_an_admin_only_extract_folder()
+    {
+        const string target = @"C:\ProgramData\GimboDefragger\Runtime";
+        // ohne Vorgabe (%TEMP%\.net) oder mit fremdem Ort aus der Benutzerumgebung: einmal neu starten
+        Assert.True(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(true, true, null, target, false));
+        Assert.True(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(true, true, @"C:\Users\x\AppData\Local\Temp\evil", target, false));
+        Assert.True(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(true, true, "\0kaputt", target, false));
+        // schon der eigene Ort (auch anders geschrieben), schon neu gestartet, ohne Adminrechte oder kein Einzel-EXE: nicht
+        Assert.False(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(true, true, @"c:\programdata\gimbodefragger\runtime\", target, false));
+        Assert.False(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(true, true, null, target, true));
+        Assert.False(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(true, false, null, target, false));
+        Assert.False(GimboDefragger.Core.Util.BundleGuard.NeedsRelaunch(false, true, null, target, false));
+    }
+
+    [Fact]
     public void Explorer_drive_argument_with_trailing_quote_is_understood()
     {
         // Explorer startet „--optimize "D:\"“: Windows macht aus \" ein Anführungszeichen, an Gimbo kommt D:"
