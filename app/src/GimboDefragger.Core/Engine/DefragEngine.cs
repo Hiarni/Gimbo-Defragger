@@ -941,6 +941,9 @@ public sealed class DefragEngine
         VolumeLostException? lost = null;
         OperationCanceledException? cancel = null;
         var expected = f.Extents;
+        // bestätigte Schritte, die in VCN und LCN nahtlos weiterlaufen, erst am Stück umrechnen: Remap kopiert alle Stücke der Datei,
+        // je Schritt wären das bei einer stark zerstückelten Riesendatei viele GB
+        long pendVcn = 0, pendCount = 0, pendLcn = 0;
         bool locked = false, hardFail = false;
         bool deleted = false;
         LcnRange? refused = null;
@@ -1003,7 +1006,13 @@ public sealed class DefragEngine
                         }
                         break;
                     }
-                    expected = Extents.Remap(expected, run.Vcn + done, cnt, dest) ?? expected;
+                    long vcn = run.Vcn + done;
+                    if (pendCount > 0 && vcn == pendVcn + pendCount && dest == pendLcn + pendCount) pendCount += cnt;
+                    else
+                    {
+                        if (pendCount > 0) expected = Extents.Remap(expected, pendVcn, pendCount, pendLcn) ?? expected;
+                        (pendVcn, pendCount, pendLcn) = (vcn, cnt, dest);
+                    }
                     done += cnt;
                     toff += cnt;
                     moved += cnt;
@@ -1033,6 +1042,8 @@ public sealed class DefragEngine
             gone = true;
             failed = true;
         }
+
+        if (pendCount > 0) expected = Extents.Remap(expected, pendVcn, pendCount, pendLcn) ?? expected;
 
         // 3. Abgleich mit der Wirklichkeit (ist das Laufwerk weg, gilt der Stand nach den bestätigten Schritten)
         Extent[] after = expected;

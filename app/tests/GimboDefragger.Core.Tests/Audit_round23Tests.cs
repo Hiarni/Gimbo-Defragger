@@ -46,4 +46,25 @@ public class Audit_round23Tests
         Assert.True(report.FilesSkipped <= 1, $"übersprungen: {report.FilesSkipped}");
         Assert.True(files.Count(f => model.Files.Single(m => m.Id == f.Id).Fragments == 1) >= 4);
     }
+
+    [Fact]
+    public void Remap_of_joined_steps_equals_remap_step_by_step()
+    {
+        // die Engine rechnet nahtlos weiterlaufende Schritte erst am Stück um
+        var rnd = new Random(7);
+        var extents = new List<Extent>();
+        long vcn = 0;
+        for (int i = 0; i < 300; i++)
+        {
+            long len = rnd.Next(1, 9);
+            extents.Add(new Extent(vcn, 50_000 + i * 20, len));
+            vcn += len;
+        }
+        Extent[] stepwise = [.. extents];
+        for (long v = 0; v < vcn; v += 3)
+            stepwise = Extents.Remap(stepwise, v, Math.Min(3, vcn - v), 1000 + v)!;
+        var joined = Extents.Remap([.. extents], 0, vcn, 1000)!;
+        Assert.True(Extents.SameLayout(stepwise, joined));
+        Assert.Equal(1, Extents.CountFragments(joined));
+    }
 }
