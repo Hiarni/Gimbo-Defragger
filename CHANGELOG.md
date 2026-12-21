@@ -12,6 +12,29 @@
 
 </div>
 
+## 3.0.5
+
+- **Installierte Fassung abgeschottet:** Programmteile nur noch aus „Programme“, nicht aus dem Temp-Ordner; ihr Update bringt sie mit
+- **Verlässlicher bei fremden Löschungen:** löscht ein anderes Programm Dateien, gelten andere nicht mehr als gesperrt
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-8.svg" alt="8 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Die installierte Fassung lud Programmteile mit Adminrechten aus dem Temp-Ordner, den jedes Programm des Benutzers verändern kann; sie liegen jetzt unter „Programme“, und ihr Update bringt sie mit |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Eine Umgebungsvariable des Benutzers konnte fremden Code in das mit Adminrechten laufende Programm laden |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Löschte ein anderes Programm kurz vor oder während des Laufs Dateien, galten viele andere fälschlich als gesperrt |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Sehr stark zerstückelte große Dateien brauchten beim Verschieben viel Speicher |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | „Vor dem ersten Optimieren prüfen“ galt je Laufwerksbuchstabe; eine neue Platte unter demselben Buchstaben wird jetzt wieder zuerst geprüft |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Der Fragmentierungsverlauf bekam doppelte Punkte, und der Stand zeigte die Zeit von jetzt statt der letzten echten Messung |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Wer während der Frage „Neu starten?“ im Infobereich „Beenden“ wählte, bekam trotzdem einen Neustart |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Beim Einstecken einer anlaufenden USB-Platte fror das Fenster kurz ein |
+
+</details>
+
 ## 3.0.4
 
 - **Berichtsfenster abgeschottet:** Browserdaten nur für Administratoren, lädt nichts aus dem Internet

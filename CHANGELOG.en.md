@@ -12,6 +12,29 @@
 
 </div>
 
+## 3.0.5
+
+- **Installed version sealed off:** program parts only from “Program Files”, not the temp folder; its update brings them along
+- **More reliable when others delete files:** files deleted by another program no longer make others count as locked
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-8.svg" alt="8 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | The installed version loaded program parts with admin rights from the temp folder that any user program can change; they now live in “Program Files”, and its update brings them along |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A user environment variable could load foreign code into the elevated program |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | When another program deleted files just before or during a run, many other files were wrongly treated as locked |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Very heavily fragmented large files needed a lot of memory while being moved |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Check before first optimization” applied per drive letter; a new disk under the same letter is now checked first again |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | The fragmentation history got duplicate points, and the status showed the current time instead of the last real measurement |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Choosing Exit in the tray while the restart question was open still restarted the app |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Plugging in a USB drive that was still spinning up briefly froze the window |
+
+</details>
+
 ## 3.0.4
 
 - **Report window sealed off:** browser data admin-only, nothing loaded from the internet
