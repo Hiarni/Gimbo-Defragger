@@ -65,6 +65,30 @@ public class Audit_round23Tests
     }
 
     [Fact]
+    public void Volume_bitmap_must_be_covered_from_the_start_without_holes()
+    {
+        // 1000 Cluster brauchen 125 Bytes Belegung; Clustergröße 64 Bytes → 2 Cluster
+        Assert.True(MftScanner.CoversFromStart([new Extent(0, 50, 1), new Extent(1, 90, 1)], 125, 64));
+        Assert.False(MftScanner.CoversFromStart([new Extent(0, 50, 1)], 125, 64));                       // zu kurz
+        Assert.False(MftScanner.CoversFromStart([new Extent(1, 90, 1), new Extent(2, 95, 1)], 125, 64)); // Anfang fehlt
+        Assert.False(MftScanner.CoversFromStart([new Extent(0, 50, 1), new Extent(1, -1, 1)], 125, 64));  // Loch (sparse)
+        Assert.True(MftScanner.CoversFromStart([new Extent(1, 90, 1), new Extent(0, 50, 1)], 125, 64));  // Reihenfolge egal
+    }
+
+    [Fact]
+    public void Broken_extension_record_fails_the_bitmap_but_is_skipped_for_the_mft_layout()
+    {
+        var good = MftParserTests.BuildRecord(1, false, "x", 5, [new(0, 10, 3)], 3 * 4096);
+        var streams = MftScanner.DataStreamsOf(good, 40, strict: true);
+        Assert.Equal([new Extent(0, 10, 3)], Assert.Single(streams!).Runs);
+
+        var bad = MftParserTests.BuildRecord(1, false, "x", 5, [new(0, 10, 3)], 3 * 4096);
+        bad[510] ^= 0xFF;
+        Assert.Throws<InvalidDataException>(() => MftScanner.DataStreamsOf((byte[])bad.Clone(), 40, strict: true));
+        Assert.Null(MftScanner.DataStreamsOf(bad, 40, strict: false));
+    }
+
+    [Fact]
     public void Check_before_first_optimize_belongs_to_the_disk_not_the_letter()
     {
         var s = new GimboDefragger.Core.Settings.AppSettings();

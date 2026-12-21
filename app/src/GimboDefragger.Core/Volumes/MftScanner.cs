@@ -76,14 +76,7 @@ internal sealed unsafe class MftScanner
         var words = new ulong[(total + 63) / 64];
         var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(words.AsSpan());
         long needed = (total + 7) / 8;
-        // ohne lückenlose Lage ab Anfang blieben Bereiche 0 und gälten als frei: lieber scheitern (dann liest Gimbo über die Ordner)
-        long covered = 0;
-        foreach (var e in runs.OrderBy(e => e.Vcn))
-        {
-            if (e.Vcn > covered || e.IsVirtual) break;
-            covered = Math.Max(covered, e.Vcn + e.Length);
-        }
-        if (covered * _clusterSize < needed) throw new InvalidDataException("$Bitmap ist unvollständig");
+        if (!CoversFromStart(runs, needed, _clusterSize)) throw new InvalidDataException("$Bitmap ist unvollständig");
         const int chunk = 4 * 1024 * 1024;
         byte* buf = (byte*)NativeMemory.AlignedAlloc(chunk, 4096);
         try
@@ -107,6 +100,18 @@ internal sealed unsafe class MftScanner
         return new ClusterBitmap(total, words);
     }
 
+    /// <summary>Ohne lückenlose Lage ab Anfang blieben Bereiche 0 und gälten als frei: dann lieber scheitern (Gimbo liest über die Ordner).</summary>
+    internal static bool CoversFromStart(IEnumerable<Extent> runs, long neededBytes, long clusterSize)
+    {
+        long covered = 0;
+        foreach (var e in runs.OrderBy(e => e.Vcn))
+        {
+            if (e.Vcn > covered || e.IsVirtual) break;
+            covered = Math.Max(covered, e.Vcn + e.Length);
+        }
+        return covered * clusterSize >= neededBytes;
+    }
+
     /// <summary>Lage des unbenannten Datenstroms eines Datensatzes (samt Erweiterungsdatensätzen).</summary>
     private List<Extent> DataRunsOf(long index, List<Extent> mftRuns)
     {
@@ -122,16 +127,9 @@ internal sealed unsafe class MftScanner
             var attrList = AttributeListOf(r);
             if (attrList != null)
                 foreach (var (type, seg, _) in attrList)
-                {
-                    if (type != MftParser.AttrData || seg == index) continue;
-                    ReadVirtual(mftRuns, seg * _recSize, rb, _recSize, allowPartialCluster: true);
-                    var s2 = new Span<byte>(rb, _recSize);
                     // ein kaputter Erweiterungsdatensatz macht die Lage unvollständig, nicht still kürzer
-                    if (!MftParser.ApplyFixup(s2)) throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist ungültig");
-                    var rx = MftParser.Parse(s2, seg) ?? throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist leer");
-                    segs.AddRange(rx.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0));
-                }
-            var runs = segs.GroupBy(s => s.StartVcn).Select(g => g.First()).OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
+                    if (type == MftParser.AttrData && seg != index) segs.AddRange(ReadDataStreams(seg, mftRuns, strict: true)!);
+            var runs = JoinRuns(segs);
             if (runs.Count == 0) throw new InvalidDataException($"Datensatz {index} ohne Lauflisten");
             return runs;
         }
@@ -152,18 +150,7 @@ internal sealed unsafe class MftScanner
             var r0 = MftParser.Parse(span, 0) ?? throw new InvalidDataException("MFT-Datensatz 0 ist leer");
             var segs = r0.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0).ToList();
             var pending = AttributeListOf(r0)?.Where(a => a.Type == MftParser.AttrData && a.Segment != 0).Select(a => a.Segment).Distinct().ToList() ?? [];
-            var runs = JoinExtensions(segs, pending, _recSize, _clusterSize, (seg, known) =>
-            {
-                byte* rb = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(_recSize, (int)_clusterSize), 4096);
-                try
-                {
-                    ReadVirtual(known, seg * _recSize, rb, _recSize, allowPartialCluster: true);
-                    var s2 = new Span<byte>(rb, _recSize);
-                    if (!MftParser.ApplyFixup(s2)) return null;
-                    return MftParser.Parse(s2, seg)?.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0);
-                }
-                finally { NativeMemory.AlignedFree(rb); }
-            });
+            var runs = JoinExtensions(segs, pending, _recSize, _clusterSize, (seg, known) => ReadDataStreams(seg, known, strict: false));
             if (runs.Count == 0) throw new InvalidDataException("MFT ohne Lauflisten");
             return runs;
         }
@@ -177,8 +164,7 @@ internal sealed unsafe class MftScanner
     internal static List<Extent> JoinExtensions(List<MftStream> segs, List<long> pending, long recSize, long clusterSize,
         Func<long, List<Extent>, IEnumerable<MftStream>?> read)
     {
-        List<Extent> Join() => segs.GroupBy(s => s.StartVcn).Select(g => g.First()).OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
-        var runs = Join();
+        var runs = JoinRuns(segs);
         for (bool progress = true; progress && pending.Count > 0;)
         {
             progress = false;
@@ -190,11 +176,36 @@ internal sealed unsafe class MftScanner
                 progress = true;
                 if (read(seg, runs) is not { } more) continue;
                 segs.AddRange(more);
-                runs = Join();
+                runs = JoinRuns(segs);
             }
         }
         if (pending.Count > 0) throw new InvalidDataException($"MFT-Erweiterungsdatensatz {pending[0]} nicht erreichbar");
         return runs;
+    }
+
+    /// <summary>Teile eines Datenstroms aus mehreren Datensätzen, nach Start-VCN geordnet (doppelte Teile einmal).</summary>
+    internal static List<Extent> JoinRuns(IEnumerable<MftStream> segs) =>
+        segs.GroupBy(s => s.StartVcn).Select(g => g.First()).OrderBy(s => s.StartVcn).SelectMany(s => s.Runs).ToList();
+
+    /// <summary>Unbenannte Datenströme eines Erweiterungsdatensatzes, gelesen über die Lage der MFT.</summary>
+    private IEnumerable<MftStream>? ReadDataStreams(long seg, List<Extent> mftRuns, bool strict)
+    {
+        byte* rb = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(_recSize, (int)_clusterSize), 4096);
+        try
+        {
+            ReadVirtual(mftRuns, seg * _recSize, rb, _recSize, allowPartialCluster: true);
+            return DataStreamsOf(new Span<byte>(rb, _recSize), seg, strict);
+        }
+        finally { NativeMemory.AlignedFree(rb); }
+    }
+
+    /// <summary>strict: ein kaputter Datensatz ist ein Fehler; sonst null (übergangen).</summary>
+    internal static List<MftStream>? DataStreamsOf(Span<byte> record, long seg, bool strict)
+    {
+        if (!MftParser.ApplyFixup(record)) return strict ? throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist ungültig") : null;
+        var r = MftParser.Parse(record, seg);
+        if (r == null) return strict ? throw new InvalidDataException($"MFT-Erweiterungsdatensatz {seg} ist leer") : null;
+        return r.Streams.Where(s => s.Type == MftParser.AttrData && s.Name.Length == 0).ToList();
     }
 
     /// <summary>Attributliste eines Datensatzes; liegt sie außerhalb (nicht-resident), wird sie vom Laufwerk gelesen.</summary>
