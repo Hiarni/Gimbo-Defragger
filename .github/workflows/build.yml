@@ -88,11 +88,11 @@ jobs:
           # Portabel heißt eine einzige EXE
           $extra = @(Get-ChildItem 'publish' -Recurse -File | Where-Object { $_.Name -ne 'GimboDefragger.exe' })
           if ($extra.Count -gt 0) { throw "Neben der EXE liegt noch: $($extra.Name -join ', ')" }
-          # Setup-Fassung: genau die Dateien, die das Update tauscht (AppUpdate.NativeFiles)
+          # Setup-Fassung: EXE und DLLs (nur neben der EXE und unter runtimes\, sonst nimmt das Update sie nicht an)
           $files = 'D3DCompiler_47_cor3.dll', 'GimboDefragger.exe', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll', 'runtimes\win-x64\native\WebView2Loader.dll', 'vcruntime140_cor3.dll', 'WebView2Loader.dll', 'wpfgfx_cor3.dll'
           $base = (Resolve-Path 'publish-setup').Path + '\'
           $have = @(Get-ChildItem 'publish-setup' -Recurse -File | ForEach-Object { $_.FullName.Substring($base.Length) })
-          if (Compare-Object @($files | Sort-Object) @($have | Sort-Object)) { throw "Setup-Dateien weichen ab: $($have -join ', ') (AppUpdate.NativeFiles nachziehen)" }
+          if (Compare-Object @($files | Sort-Object) @($have | Sort-Object)) { throw "Setup-Dateien weichen ab: $($have -join ', ') (Liste, Setup und Update pruefen)" }
           Rename-Item 'publish-setup\GimboDefragger.exe' 'Gimbo Defragger.exe'
           Compress-Archive -Path 'publish-setup\*' -DestinationPath 'Gimbo-Defragger-Update.zip' -CompressionLevel Optimal
           foreach ($d in 'publish', 'publish-setup') {
@@ -220,7 +220,7 @@ jobs:
           $hs = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
           $hz = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           # für das Update installierter Fassungen (EXE und DLLs)
-          $upd = "Gimbo-Defragger-Update-$env:VERSION.zip"
+          $upd = "Update-Gimbo-Defragger-$env:VERSION.zip"
           Copy-Item 'Gimbo-Defragger-Update.zip' $upd
           $hu = (Get-FileHash $upd -Algorithm SHA256).Hash.ToLower()
           $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main"
@@ -257,6 +257,6 @@ jobs:
             gh release create "$env:VERSION" $setup $zip --target "${{ github.sha }}" --title "Gimbo Defragger $env:VERSION" --notes-file notes.md --draft @extra
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release scheiterte (Exit-Code $LASTEXITCODE)" }
-          # einzeln und zuletzt: Updater bis 3.0.4 nehmen die erste ZIP des Releases, das muss die portable sein
+          # Updater bis 3.0.4 nehmen die erste ZIP (nach Namen sortiert): der Name „Update-…“ steht hinter der portablen
           gh release upload "$env:VERSION" $upd --clobber
           if ($LASTEXITCODE -ne 0) { throw "Hochladen von $upd scheiterte (Exit-Code $LASTEXITCODE)" }

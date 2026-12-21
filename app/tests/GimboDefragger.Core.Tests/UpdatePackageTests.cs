@@ -8,6 +8,13 @@ public class UpdatePackageTests
 {
     private static string ValidExe => typeof(object).Assembly.Location;
 
+    // wie die Setup-Fassung heute (der Workflow prüft die Liste)
+    private static readonly string[] Natives =
+    [
+        "D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "WebView2Loader.dll",
+        "wpfgfx_cor3.dll", @"runtimes\win-x64\native\WebView2Loader.dll",
+    ];
+
     private static string Json(params string[] names) => System.Text.Json.JsonSerializer.Serialize(new
     {
         tag_name = "v3.0.5", draft = false, prerelease = false, body = "",
@@ -17,20 +24,23 @@ public class UpdatePackageTests
     [Fact]
     public void Installed_version_takes_the_update_package_portable_the_zip()
     {
-        // Reihenfolge wie im Release: Setup, portable ZIP, Update-Paket
-        var json = Json("Gimbo-Defragger-Setup-v3.0.5.exe", "Gimbo-Defragger-v3.0.5.zip", "Gimbo-Defragger-Update-v3.0.5.zip");
-        Assert.EndsWith("/Gimbo-Defragger-Update-v3.0.5.zip", AppUpdate.ParseGitHub(json, package: true)!.ZipUrl!.AbsolutePath);
+        // GitHub liefert die Pakete nach Namen sortiert; ältere Updater nehmen die erste ZIP, das muss die portable sein
+        string[] names = ["Gimbo-Defragger-Setup-v3.0.5.exe", "Gimbo-Defragger-v3.0.5.zip", "Update-Gimbo-Defragger-v3.0.5.zip"];
+        Assert.Equal(names, names.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(names, names.Order(StringComparer.Ordinal));
+        var json = Json(names);
+        Assert.EndsWith("/Update-Gimbo-Defragger-v3.0.5.zip", AppUpdate.ParseGitHub(json, package: true)!.ZipUrl!.AbsolutePath);
         Assert.EndsWith("/Gimbo-Defragger-v3.0.5.zip", AppUpdate.ParseGitHub(json)!.ZipUrl!.AbsolutePath);
         // auch wenn das Paket vorne stünde, nimmt die portable Fassung ihre ZIP
         Assert.EndsWith("/Gimbo-Defragger-v3.0.5.zip",
-            AppUpdate.ParseGitHub(Json("Gimbo-Defragger-Update-v3.0.5.zip", "Gimbo-Defragger-v3.0.5.zip"))!.ZipUrl!.AbsolutePath);
+            AppUpdate.ParseGitHub(Json("Update-Gimbo-Defragger-v3.0.5.zip", "Gimbo-Defragger-v3.0.5.zip"))!.ZipUrl!.AbsolutePath);
         // ohne Paket bekommt die Setup-Fassung keine portable EXE (die liefe mit den alten DLLs)
         Assert.Null(AppUpdate.ParseGitHub(Json("Gimbo-Defragger-v3.0.5.zip"), package: true));
     }
 
     private static string Package(string dir, IEnumerable<string> natives)
     {
-        var zip = Path.Combine(dir, "Gimbo-Defragger-Update-v3.0.5.zip");
+        var zip = Path.Combine(dir, "Update-Gimbo-Defragger-v3.0.5.zip");
         using var z = ZipFile.Open(zip, ZipArchiveMode.Create);
         z.CreateEntryFromFile(ValidExe, AppUpdate.ExeName, CompressionLevel.NoCompression);
         // Compress-Archive schreibt je nach Version / oder \
@@ -58,22 +68,22 @@ public class UpdatePackageTests
     public Task Package_swaps_exe_and_dlls_and_unswap_restores_everything() => InDir(async (dir, exe) =>
     {
         // ältere Installation: die DLLs der obersten Ebene da, die unter runtimes\ fehlt (kommt neu dazu)
-        foreach (var n in AppUpdate.NativeFiles.Where(n => !n.Contains('\\'))) File.WriteAllText(Path.Combine(dir, n), "ALTDLL");
+        foreach (var n in Natives.Where(n => !n.Contains('\\'))) File.WriteAllText(Path.Combine(dir, n), "ALTDLL");
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, AppUpdate.NativeFiles));
+        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, Natives));
 
         var newExe = await AppUpdate.PrepareAsync(null, release, exe);
         AppUpdate.Swap(exe, newExe);
 
         long size = new FileInfo(ValidExe).Length;
         Assert.Equal(size, new FileInfo(exe).Length);
-        foreach (var n in AppUpdate.NativeFiles) Assert.Equal(size, new FileInfo(Path.Combine(dir, n)).Length);
+        foreach (var n in Natives) Assert.Equal(size, new FileInfo(Path.Combine(dir, n)).Length);
 
         AppUpdate.Unswap(exe);
 
         Assert.Equal("ALT", File.ReadAllText(exe));
-        foreach (var n in AppUpdate.NativeFiles.Where(n => !n.Contains('\\'))) Assert.Equal("ALTDLL", File.ReadAllText(Path.Combine(dir, n)));
-        Assert.False(File.Exists(Path.Combine(dir, AppUpdate.NativeFiles.Single(n => n.Contains('\\')))));
+        foreach (var n in Natives.Where(n => !n.Contains('\\'))) Assert.Equal("ALTDLL", File.ReadAllText(Path.Combine(dir, n)));
+        Assert.False(File.Exists(Path.Combine(dir, Natives.Single(n => n.Contains('\\')))));
         Assert.Empty(Directory.GetFiles(dir, "*.new", SearchOption.AllDirectories));
     });
 
@@ -90,12 +100,40 @@ public class UpdatePackageTests
     });
 
     [Fact]
-    public Task Incomplete_package_is_refused() => InDir(async (dir, exe) =>
+    public Task Package_without_wpf_graphics_dll_is_refused() => InDir(async (dir, exe) =>
     {
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, AppUpdate.NativeFiles.Take(3)));
+        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, Natives.Where(n => n != "wpfgfx_cor3.dll")));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
+        Assert.Empty(Directory.GetFiles(dir, "*.new", SearchOption.AllDirectories));
+    });
+
+    [Fact]
+    public Task Package_from_a_later_version_with_other_dlls_is_taken_as_it_is() => InDir(async (dir, exe) =>
+    {
+        // ein künftiges .NET bringt eine DLL mehr und eine weniger: der ältere Updater nimmt, was im Paket steht
+        string[] later = [.. Natives.Where(n => n != "PenImc_cor3.dll"), "Neu_cor3.dll"];
+        var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
+        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, later));
+
+        AppUpdate.Swap(exe, await AppUpdate.PrepareAsync(null, release, exe));
+
+        Assert.True(File.Exists(Path.Combine(dir, "Neu_cor3.dll")));
+        Assert.False(File.Exists(Path.Combine(dir, "PenImc_cor3.dll")));
+    });
+
+    [Theory]
+    [InlineData(@"..\evil.dll")]
+    [InlineData(@"andere\evil.dll")]
+    [InlineData(@"runtimes\..\..\evil.dll")]
+    public Task Package_dll_outside_its_places_is_refused(string bad) => InDir(async (dir, exe) =>
+    {
+        var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
+        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, [.. Natives, bad]));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(dir)!, "evil.dll.new")));
         Assert.Empty(Directory.GetFiles(dir, "*.new", SearchOption.AllDirectories));
     });
 }

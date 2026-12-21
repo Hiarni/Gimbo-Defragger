@@ -143,6 +143,12 @@ begin
   begin
     DeleteFile(D + 'LICENSE.txt');
     DeleteFile(D + 'THIRD-PARTY-NOTICES.txt');
+    // DLLs, die ein Update aus dem Programm dorthin gebracht hat
+    DelTree(D + '*.dll', False, True, False);
+    DelTree(D + '*.dll.old', False, True, False);
+    DelTree(D + '*.dll.old.*', False, True, False);
+    DelTree(D + '*.dll.new', False, True, False);
+    DelTree(D + 'runtimes', True, True, True);
   end;
   RemoveDir(D);
 end;

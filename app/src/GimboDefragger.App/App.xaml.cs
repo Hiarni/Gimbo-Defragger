@@ -815,7 +815,9 @@ public partial class App
             _settings.LastUpdateCheck = DateTime.Now;
             _settings.Save();
             var current = AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0));
-            _release = AppUpdate.NewerThan(current, stage, found);
+            // installiert, aber ohne DLLs daneben (Update mit einem Updater bis 3.0.4): auch dieselbe Version als Paket nachinstallieren
+            bool repair = InstallInfo.IsInstalled(ExePath) && !AppUpdate.HasNativeFiles(ExePath);
+            _release = AppUpdate.NewerThan(current, repair ? -1 : stage, found);
             if (_release == null)
             {
                 _vm.UpdateAvailable = false;

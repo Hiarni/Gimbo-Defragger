@@ -22,21 +22,25 @@ public static partial class AppUpdate
     public const string OldExeName = "GimboDefragger.exe";
 
     /// <summary>
-    /// Native DLLs der Setup-Fassung neben der EXE (der Workflow prüft dieselbe Liste). Die installierte Fassung entpackt sie nicht
-    /// nach %TEMP%, wo jedes Programm des Benutzers sie tauschen könnte; ihr Update bringt sie im Update-Paket mit.
+    /// Setup-Fassung: native DLLs neben der EXE, statt sie nach %TEMP% zu entpacken, wo jedes Programm des Benutzers sie tauschen
+    /// könnte. Ihr Update bringt sie im Update-Paket mit; welche, sagt das Paket (ein älterer Updater kennt künftige DLLs nicht).
     /// </summary>
-    public static readonly string[] NativeFiles =
-    [
-        "D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "WebView2Loader.dll",
-        "wpfgfx_cor3.dll", @"runtimes\win-x64\native\WebView2Loader.dll",
-    ];
-
-    /// <summary>Setup-Fassung: die DLLs liegen neben der EXE.</summary>
     public static bool HasNativeFiles(string exePath) =>
-        Path.GetDirectoryName(exePath) is { Length: > 0 } dir && File.Exists(Path.Combine(dir, "wpfgfx_cor3.dll"));
+        Path.GetDirectoryName(exePath) is { Length: > 0 } dir && File.Exists(Path.Combine(dir, NativeMarker));
 
-    private static IEnumerable<string> NativePaths(string exePath) =>
-        NativeFiles.Select(f => Path.Combine(Path.GetDirectoryName(exePath)!, f));
+    // immer dabei: WPF zeichnet damit
+    private const string NativeMarker = "wpfgfx_cor3.dll";
+
+    /// <summary>DLLs mit dieser Endung neben der EXE und unter runtimes\, sonst nirgends (portabel liegt die EXE vielleicht in „Downloads“).</summary>
+    private static List<string> NativeWith(string exePath, string suffix)
+    {
+        var found = new List<string>();
+        if (Path.GetDirectoryName(exePath) is not { Length: > 0 } dir || !Directory.Exists(dir)) return found;
+        found.AddRange(Directory.GetFiles(dir, "*.dll" + suffix));
+        var rt = Path.Combine(dir, "runtimes");
+        if (Directory.Exists(rt)) found.AddRange(Directory.GetFiles(rt, "*.dll" + suffix, SearchOption.AllDirectories));
+        return found;
+    }
     public static readonly Uri LatestUrl = new($"https://api.github.com/repos/{Repo}/releases/latest");
 
     [GeneratedRegex(@"v?(?<v>\d+\.\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
@@ -203,7 +207,8 @@ public static partial class AppUpdate
         if (version is null || !root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
         // nur ein Paket genau dieser Version: keine alte signierte ZIP unter neuem Tag, keine Vorabversion derselben Nummer
         // („…-v3.1.0-beta.zip“ unter „v3.1.0“), deren EXE sich ebenfalls als 3.1.0 meldet
-        string wanted = package ? $"Gimbo-Defragger-Update-{tagName}.zip" : $"Gimbo-Defragger-{tagName}.zip";
+        // „Update-…“ steht nach Namen sortiert hinter der portablen ZIP: Updater bis 3.0.4 nehmen die erste ZIP
+        string wanted = package ? $"Update-Gimbo-Defragger-{tagName}.zip" : $"Gimbo-Defragger-{tagName}.zip";
         JsonElement? pick = null;
         foreach (var e in assets.EnumerateArray())
         {
@@ -359,28 +364,36 @@ public static partial class AppUpdate
     }
 
     /// <summary>
-    /// DLLs aus dem Update-Paket als „.new“ neben die EXE. Alle oder keine; keine nur für die portable Fassung, sonst liefe die neue EXE
-    /// mit den alten DLLs der Setup-Fassung.
+    /// DLLs aus dem Update-Paket als „.new“ neben die EXE (nur dort und unter runtimes\). Ohne DLLs nur für die portable Fassung,
+    /// sonst liefe die neue EXE mit den alten DLLs der Setup-Fassung.
     /// </summary>
     private static void ExtractNativeFiles(ZipArchive? zip, string exePath)
     {
+        var dir = Path.GetDirectoryName(exePath)!;
         int found = 0;
-        foreach (var (rel, path) in NativeFiles.Zip(NativePaths(exePath)))
+        bool marker = false;
+        foreach (var e in zip?.Entries ?? (IEnumerable<ZipArchiveEntry>)[])
         {
-            var entry = zip?.Entries.FirstOrDefault(e => e.FullName.Replace('/', '\\').Equals(rel, StringComparison.OrdinalIgnoreCase));
-            if (entry == null) continue;
+            var rel = e.FullName.Replace('/', '\\');
+            if (!rel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+            var parts = rel.Split('\\');
+            if (Path.IsPathRooted(rel) || parts.Any(p => p is "" or "." or "..") || parts.Length > 1 && !parts[0].Equals("runtimes", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(L.T("Das Update enthält eine Datei an falscher Stelle. Es wurde nichts geändert.",
+                                                        "The update contains a file in the wrong place. Nothing was changed."));
+            var path = Path.Combine(dir, rel) + ".new";
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            entry.ExtractToFile(path + ".new");
-            ClearReadOnly(path + ".new");
-            using (var fs = File.OpenRead(path + ".new"))
+            e.ExtractToFile(path);
+            ClearReadOnly(path);
+            using (var fs = File.OpenRead(path))
                 if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
                     throw new InvalidOperationException(L.T("Das Update ist unvollständig.", "The update is incomplete."));
             found++;
+            marker |= parts.Length == 1 && rel.Equals(NativeMarker, StringComparison.OrdinalIgnoreCase);
         }
         if (found == 0 && HasNativeFiles(exePath))
             throw new InvalidOperationException(L.T("Dieses Paket ist für die portable Fassung. Für die installierte bitte das Setup verwenden. Es wurde nichts geändert.",
                                                     "This package is for the portable version. Please use the setup for the installed one. Nothing was changed."));
-        if (found != 0 && found != NativeFiles.Length)
+        if (found != 0 && !marker)
             throw new InvalidOperationException(L.T("Das Update ist unvollständig.", "The update is incomplete."));
     }
 
@@ -388,7 +401,7 @@ public static partial class AppUpdate
     public static void Discard(string exePath)
     {
         DeleteFile(exePath + ".new");
-        foreach (var p in NativePaths(exePath)) DeleteFile(p + ".new");
+        foreach (var p in NativeWith(exePath, ".new")) DeleteFile(p);
     }
 
     public static void CheckExe(string file)
@@ -408,7 +421,7 @@ public static partial class AppUpdate
     public static void Swap(string exePath, string newExe)
     {
         var files = new List<(string Target, string New)> { (exePath, newExe) };
-        files.AddRange(NativePaths(exePath).Where(p => File.Exists(p + ".new")).Select(p => (p, p + ".new")));
+        files.AddRange(NativeWith(exePath, ".new").Select(n => (n[..^4], n)));
         var done = new List<string>();
         lock (_added) _added.Clear();
         try
@@ -465,9 +478,11 @@ public static partial class AppUpdate
     /// <summary>Macht <see cref="Swap"/> rückgängig; scheitert der zweite Schritt, kommt die neue Datei zurück, damit nie gar keine EXE dasteht.</summary>
     public static void Unswap(string exePath)
     {
-        // DLLs zuerst: scheitert die EXE, passt sie wenigstens nicht zu fremden DLLs
-        foreach (var p in NativePaths(exePath)) try { UnswapOne(p); } catch { }
+        // EXE zuerst: scheitert sie, bleiben die neuen DLLs bei der neuen EXE
         UnswapOne(exePath);
+        string[] added;
+        lock (_added) added = [.. _added];
+        foreach (var p in NativeWith(exePath, ".old").Select(o => o[..^4]).Concat(added)) try { UnswapOne(p); } catch { }
     }
 
     private static void UnswapOne(string target)
@@ -516,20 +531,17 @@ public static partial class AppUpdate
 
     public static void CleanupOld(string exePath)
     {
-        foreach (var f in new[] { exePath }.Concat(NativePaths(exePath)).SelectMany(p => new[] { p + ".old", p + ".new" }))
+        foreach (var f in new[] { exePath + ".old", exePath + ".new" })
         {
             try { DeleteFile(f); } catch { }
         }
-        foreach (var p in NativePaths(exePath))
+        try
         {
-            try
-            {
-                if (Path.GetDirectoryName(p) is { } d && Directory.Exists(d))
-                    foreach (var f in Directory.GetFiles(d, Path.GetFileName(p) + ".old.*")) try { DeleteFile(f); } catch { }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            foreach (var f in NativeWith(exePath, ".old").Concat(NativeWith(exePath, ".new")).Concat(NativeWith(exePath, ".old.*")))
+                try { DeleteFile(f); } catch { }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
         // Reste abgebrochener Downloads und umbenannte alte Versionen („<exe>.old.xxxxxx“); eine gerade geschriebene Datei ist gesperrt und bleibt
         try
