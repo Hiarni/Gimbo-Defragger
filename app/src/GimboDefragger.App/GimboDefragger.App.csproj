@@ -22,6 +22,8 @@
     <Copyright>Copyright © 2026 Hiarni</Copyright>
     <ApplicationIcon>Assets\GimboDefragger.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- läuft erhöht, auch aus der Aufgabenplanung mit der Umgebung des Benutzers: DOTNET_STARTUP_HOOKS aus HKCU\Environment darf nichts laden -->
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
 
   <!-- Speicher: große Blöcke (Bitmap, Dateilisten) eher zusammenschieben als den Heap wachsen lassen -->
