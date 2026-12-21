@@ -48,6 +48,33 @@ public class Audit_round23Tests
         Assert.True(files.Count(f => model.Files.Single(m => m.Id == f.Id).Fragments == 1) >= 4);
     }
 
+    [Fact]
+    public void Unmovable_files_do_not_each_wait_at_a_target_only_suspected_fresh()
+    {
+        // Dateien, die NTFS nie verschiebt (z. B. verschlüsselt ohne Zugriff), alle für dieselbe freie Lücke vorne geplant
+        var vol = new SimVolume(Info()) { WindowsErrors = true };
+        var files = Enumerable.Range(0, 6)
+            .Select(i => vol.AddFile(Item($"efs{i}.bin", 20), [new Extent(0, 3000 + i * 100, 10), new Extent(10, 6000 + i * 100, 10)], locked: true))
+            .ToList();
+        // sonst ist alles belegt: die einzige passende Lücke liegt vorne
+        long at = 20;
+        foreach (var lcn in files.SelectMany(f => vol.TruthOf(f.Id)).Select(e => e.Lcn).Order())
+        {
+            vol.Reserve(at, lcn - at);
+            at = lcn + 10;
+        }
+        vol.Reserve(at, 10_000 - at);
+        vol.FinishSetup();
+        var (_, engine) = EngineTests.Prepare(vol);
+
+        var report = engine.Run(JobKind.Defragment, CancellationToken.None);
+
+        Assert.Equal(6, report.FilesSkipped);
+        // je Datei ein Versuch, an der vermuteten Stelle höchstens einmal das volle Warten (BusyRetries)
+        long calls = files.Sum(f => vol.MoveCallsOf(f));
+        Assert.True(calls <= files.Count + engine.BusyRetries + 2, $"Versuche: {calls}");
+    }
+
     [Theory]
     // chosen, saved, stopped, filesOnly, quietKind (Leerlauf/Fortsetzen/Prüfen/TRIM), completed → erwartet
     [InlineData(null, AfterRunAction.Shutdown, false, false, false, 2, AfterRunAction.Shutdown)]

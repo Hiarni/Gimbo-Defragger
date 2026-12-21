@@ -961,8 +961,8 @@ public sealed class DefragEngine
                     var tr = targets[ti];
                     long dest = tr.Lcn + toff;
                     long cnt = Math.Min(chunk, Math.Min(run.Length - done, tr.Length - toff));
-                    bool fresh = false;
-                    var r = _dry ? MoveResult.Ok : MoveWithRetry(f, run.Vcn + done, dest, cnt, out fresh);
+                    bool fresh = false, suspect = false;
+                    var r = _dry ? MoveResult.Ok : MoveWithRetry(f, run.Vcn + done, dest, cnt, out fresh, out suspect);
                     if (r != MoveResult.Ok)
                     {
                         failed = true;
@@ -988,16 +988,30 @@ public sealed class DefragEngine
                             case MoveResult.Refused when !fresh && !_vol.BitmapBlocked:
                                 // Ziel laut Belegung frei und nicht gerade erst frei geworden: die Datei selbst lässt sich nicht verschieben.
                                 // Das Ziel trotzdem als frisch frei merken: hat es ein anderes Programm gerade frei gemacht, wartet die nächste
-                                // Datei dort auf den Prüfpunkt, statt ebenfalls als gesperrt zu gelten
+                                // Datei dort auf den Prüfpunkt, statt ebenfalls als gesperrt zu gelten (nur bis das Warten einmal vergeblich war)
                                 locked = true;
-                                lock (_freed) _freed.Add((step, Environment.TickCount64));
+                                lock (_freed)
+                                    if (!_notFresh.Any(n => n.Overlaps(step.Lcn, step.Length))) _freed.Add((step, Environment.TickCount64, true));
                                 break;
                             case MoveResult.Refused:
                             {
                                 // ohne Belegungsabfrage (oder nach vergeblichem Warten) ist offen, ob Ziel oder Datei schuld ist: erst
                                 // eine Ablehnung an einem zweiten Ziel sperrt die Datei (kostet höchstens einen Schritt Platz, keine Lücke je Phase).
                                 // fresh: selbst frei gemachtes Ziel, nur diesmal auslassen; zählt nicht als Ablehnung der Datei
-                                if (fresh) break;
+                                if (fresh)
+                                {
+                                    // nur vermutet frisch und auch nach dem Warten abgelehnt: die Datei ist schuld, und hier wartet keine mehr
+                                    if (suspect)
+                                    {
+                                        locked = true;
+                                        lock (_freed)
+                                        {
+                                            _freed.RemoveAll(e => e.Suspect && e.Range.Overlaps(step.Lcn, step.Length));
+                                            _notFresh.Add(step);
+                                        }
+                                    }
+                                    break;
+                                }
                                 int times = _refusals[f] = _refusals.GetValueOrDefault(f) + 1;
                                 if (times >= 2) locked = true;
                                 else { refused = step; refusedBlind = true; }
@@ -1107,7 +1121,11 @@ public sealed class DefragEngine
     }
 
     // Bereiche, die dieser Lauf gerade frei gemacht hat, mit Zeitpunkt: NTFS gibt sie erst nach dem nächsten Prüfpunkt wieder her
-    private readonly List<(LcnRange Range, long At)> _freed = new();
+    // Suspect: nicht selbst frei gemacht, nur vermutet (abgelehnt, obwohl laut Belegung frei)
+    private readonly List<(LcnRange Range, long At, bool Suspect)> _freed = new();
+
+    // vermutet frische Ziele, an denen das Warten nichts brachte: dort nicht noch einmal warten
+    private readonly List<LcnRange> _notFresh = new();
 
     /// <summary>So lange gilt ein frei gewordener Bereich als „frisch“ (Ablehnungen dort sind dann kein Zeichen für eine gesperrte Datei).</summary>
     private const long FreshMs = 30_000;
@@ -1126,32 +1144,40 @@ public sealed class DefragEngine
             int stale = 0;
             while (stale < _freed.Count && now - _freed[stale].At > FreshMs) stale++;
             if (stale > 0) _freed.RemoveRange(0, stale);
-            foreach (var r in freed) _freed.Add((r, now));
+            foreach (var r in freed) _freed.Add((r, now, false));
         }
     }
 
-    private bool RecentlyFreed(long lcn, long count)
+    private bool RecentlyFreed(long lcn, long count) => RecentlyFreed(lcn, count, out _);
+
+    /// <param name="suspectOnly">nur vermutet frisch (kein selbst frei gemachter Bereich darunter)</param>
+    private bool RecentlyFreed(long lcn, long count, out bool suspectOnly)
     {
         long now = Environment.TickCount64;
+        bool any = false;
+        suspectOnly = true;
         lock (_freed)
         {
             for (int i = _freed.Count - 1; i >= 0; i--)
             {
-                var (r, at) = _freed[i];
+                var (r, at, s) = _freed[i];
                 if (now - at > FreshMs) break;
-                if (r.Overlaps(lcn, count)) return true;
+                if (!r.Overlaps(lcn, count)) continue;
+                any = true;
+                if (!s) suspectOnly = false;
             }
         }
-        return false;
+        if (!any) suspectOnly = false;
+        return any;
     }
 
     /// <summary>
     /// Wartet nur, wo es lohnt: Ziel belegt gemeldet, aber frei (Wettlauf), oder abgelehnt in selbst frei gemachten Clustern
     /// (<paramref name="fresh"/>; NTFS gibt sie erst nach dem nächsten Prüfpunkt her). Eine gesperrte Datei kostet keine Wartezeit.
     /// </summary>
-    private MoveResult MoveWithRetry(FileItem f, long vcn, long lcn, long count, out bool fresh)
+    private MoveResult MoveWithRetry(FileItem f, long vcn, long lcn, long count, out bool fresh, out bool suspect)
     {
-        fresh = false;
+        fresh = suspect = false;
         for (int attempt = 0; ; attempt++)
         {
             var r = _vol.Move(f, vcn, lcn, count);
@@ -1159,7 +1185,7 @@ public sealed class DefragEngine
             if (r is MoveResult.Ok or MoveResult.Locked or MoveResult.Gone or MoveResult.Failed) return r;
             if (r == MoveResult.Refused)
             {
-                if (!RecentlyFreed(lcn, count)) return r;
+                if (!RecentlyFreed(lcn, count, out suspect)) return r;
                 fresh = true;
             }
             if (attempt >= BusyRetries) return r;
