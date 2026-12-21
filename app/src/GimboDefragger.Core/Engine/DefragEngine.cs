@@ -991,7 +991,8 @@ public sealed class DefragEngine
                                 // Datei dort auf den Prüfpunkt, statt ebenfalls als gesperrt zu gelten (nur bis das Warten einmal vergeblich war)
                                 locked = true;
                                 lock (_freed)
-                                    if (!_notFresh.Any(n => n.Overlaps(step.Lcn, step.Length))) _freed.Add((step, Environment.TickCount64, true));
+                                    if (!_notFresh.Any(n => Environment.TickCount64 - n.At <= FreshMs && n.Range.Overlaps(step.Lcn, step.Length)))
+                                        _freed.Add((step, Environment.TickCount64, true));
                                 break;
                             case MoveResult.Refused:
                             {
@@ -1007,7 +1008,7 @@ public sealed class DefragEngine
                                         lock (_freed)
                                         {
                                             _freed.RemoveAll(e => e.Suspect && e.Range.Overlaps(step.Lcn, step.Length));
-                                            _notFresh.Add(step);
+                                            _notFresh.Add((step, Environment.TickCount64));
                                         }
                                     }
                                     break;
@@ -1124,8 +1125,8 @@ public sealed class DefragEngine
     // Suspect: nicht selbst frei gemacht, nur vermutet (abgelehnt, obwohl laut Belegung frei)
     private readonly List<(LcnRange Range, long At, bool Suspect)> _freed = new();
 
-    // vermutet frische Ziele, an denen das Warten nichts brachte: dort nicht noch einmal warten
-    private readonly List<LcnRange> _notFresh = new();
+    // vermutet frische Ziele, an denen das Warten nichts brachte: dort eine Weile nicht noch einmal warten
+    private readonly List<(LcnRange Range, long At)> _notFresh = new();
 
     /// <summary>So lange gilt ein frei gewordener Bereich als „frisch“ (Ablehnungen dort sind dann kein Zeichen für eine gesperrte Datei).</summary>
     private const long FreshMs = 30_000;
