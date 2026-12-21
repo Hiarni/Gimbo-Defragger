@@ -65,19 +65,6 @@ public sealed class TextVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>Prozent (0–100) mal Breite des Elternelements.</summary>
-public sealed class PercentWidthConverter : IMultiValueConverter
-{
-    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (values.Length < 2 || values[1] is not double w) return 0.0;
-        double p = values[0] switch { double d => d, int i => i, _ => 0 };
-        return Math.Max(0, Math.Min(100, double.IsNaN(p) ? 0 : p)) / 100 * w;
-    }
-
-    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
-}
-
 /// <summary>Anteil 0…1 mal Breite des Elternelements (Balken).</summary>
 public sealed class FractionWidthConverter : IMultiValueConverter
 {

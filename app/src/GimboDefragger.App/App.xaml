@@ -12,7 +12,6 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
                 <c:UiStyles />
-                <ResourceDictionary Source="Controls/Visuals.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <local:BoolVisConverter x:Key="Vis" />
