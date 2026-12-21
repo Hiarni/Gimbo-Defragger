@@ -1,4 +1,4 @@
-; Inno Setup 6, gebaut im Workflow: iscc /DAppVersion=<Version> /DSourceDir=..\publish
+; Inno Setup 6, gebaut im Workflow: iscc /DAppVersion=<Version> /DSourceDir=..\publish-setup
 ; AppId steht auch in Services\InstallInfo.cs.
 
 #ifndef AppVersion
@@ -54,6 +54,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+; native DLLs neben der EXE: die installierte Fassung entpackt nichts nach %TEMP%
+Source: "{#SourceDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\runtimes\*"; DestDir: "{app}\runtimes"; Flags: ignoreversion recursesubdirs
 Source: "{#SourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -82,6 +85,12 @@ Type: files; Name: "{app}\{#AppExe}.new"
 Type: files; Name: "{app}\{#AppExe}.old.*"
 Type: files; Name: "{app}\.gimbo-update-*"
 Type: files; Name: "{app}\.gimbo-schreibtest-*"
+; DLLs, die erst ein Update gebracht hat, und ihre Reste
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.dll.old"
+Type: files; Name: "{app}\*.dll.old.*"
+Type: files; Name: "{app}\*.dll.new"
+Type: filesandordirs; Name: "{app}\runtimes"
 ; Browserdaten des Berichtsfensters (Ordner nur fuer Administratoren)
 Type: filesandordirs; Name: "{commonappdata}\GimboDefragger"
 

@@ -807,7 +807,9 @@ public partial class App
             using var http = AppUpdate.CreateClient();
             // Vorabversionen (Alpha/Beta) nur anbieten, solange selbst eine Vorabversion läuft
             int stage = AppUpdate.ParseStage(MainViewModel.AppVersion);
-            var found = await AppUpdate.CheckGitHubAsync(http, includePrerelease: stage < AppUpdate.Final);
+            // installierte Fassung (auch eine ältere ohne DLLs): Update-Paket mit den DLLs, damit nichts nach %TEMP% entpackt wird
+            var found = await AppUpdate.CheckGitHubAsync(http, includePrerelease: stage < AppUpdate.Final,
+                package: AppUpdate.HasNativeFiles(ExePath) || InstallInfo.IsInstalled(ExePath));
             // inzwischen läuft eine Installation (Suche begann kurz vor dem Klick): nichts überschreiben, keine zweite Meldung
             if (_installingUpdate && _release != null) return;
             _settings.LastUpdateCheck = DateTime.Now;
@@ -881,7 +883,7 @@ public partial class App
             // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen. Auto-Update fragt nie, sondern bietet nur wieder an, sonst ginge der Lauf mit dem Neustart verloren.
             if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
             {
-                try { File.Delete(newExe); } catch { }
+                try { AppUpdate.Discard(exe); } catch { }
                 OfferUpdateAgain(vm, release);
                 return;
             }

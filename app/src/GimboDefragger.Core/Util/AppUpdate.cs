@@ -20,6 +20,23 @@ public static partial class AppUpdate
     public const string Repo = "Hiarni/Gimbo-Defragger";
     public const string ExeName = "Gimbo Defragger.exe";
     public const string OldExeName = "GimboDefragger.exe";
+
+    /// <summary>
+    /// Native DLLs der Setup-Fassung neben der EXE (der Workflow prüft dieselbe Liste). Die installierte Fassung entpackt sie nicht
+    /// nach %TEMP%, wo jedes Programm des Benutzers sie tauschen könnte; ihr Update bringt sie im Update-Paket mit.
+    /// </summary>
+    public static readonly string[] NativeFiles =
+    [
+        "D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "WebView2Loader.dll",
+        "wpfgfx_cor3.dll", @"runtimes\win-x64\native\WebView2Loader.dll",
+    ];
+
+    /// <summary>Setup-Fassung: die DLLs liegen neben der EXE.</summary>
+    public static bool HasNativeFiles(string exePath) =>
+        Path.GetDirectoryName(exePath) is { Length: > 0 } dir && File.Exists(Path.Combine(dir, "wpfgfx_cor3.dll"));
+
+    private static IEnumerable<string> NativePaths(string exePath) =>
+        NativeFiles.Select(f => Path.Combine(Path.GetDirectoryName(exePath)!, f));
     public static readonly Uri LatestUrl = new($"https://api.github.com/repos/{Repo}/releases/latest");
 
     [GeneratedRegex(@"v?(?<v>\d+\.\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
@@ -81,7 +98,8 @@ public static partial class AppUpdate
     /// <summary>Nur die Suche; der Client wartet für Downloads bis zu 15 Minuten.</summary>
     public static TimeSpan CheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    public static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default, bool includePrerelease = true)
+    /// <param name="package">Update-Paket mit den DLLs (Setup-Fassung) statt der portablen ZIP</param>
+    public static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default, bool includePrerelease = true, bool package = false)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(CheckTimeout);
@@ -101,11 +119,11 @@ public static partial class AppUpdate
         {
             throw new TimeoutException(TimeoutText);
         }
-        if (!includePrerelease) return ParseGitHub(json);
+        if (!includePrerelease) return ParseGitHub(json, package: package);
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
         return doc.RootElement.EnumerateArray()
-            .Select(e => ParseGitHub(e.GetRawText(), allowPrerelease: true))
+            .Select(e => ParseGitHub(e.GetRawText(), allowPrerelease: true, package: package))
             .Where(r => r != null)
             .OrderByDescending(r => r!.Version)
             .ThenByDescending(r => r!.Stage)
@@ -174,7 +192,7 @@ public static partial class AppUpdate
         }
     }
 
-    public static AppRelease? ParseGitHub(string json, bool allowPrerelease = false, string publicKey = ReleasePublicKey)
+    public static AppRelease? ParseGitHub(string json, bool allowPrerelease = false, string publicKey = ReleasePublicKey, bool package = false)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -183,20 +201,28 @@ public static partial class AppUpdate
         string? tagName = root.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
         var version = ParseVersion(tagName);
         if (version is null || !root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
-        foreach (var a in assets.EnumerateArray())
+        // nur ein Paket genau dieser Version: keine alte signierte ZIP unter neuem Tag, keine Vorabversion derselben Nummer
+        // („…-v3.1.0-beta.zip“ unter „v3.1.0“), deren EXE sich ebenfalls als 3.1.0 meldet
+        string wanted = package ? $"Gimbo-Defragger-Update-{tagName}.zip" : $"Gimbo-Defragger-{tagName}.zip";
+        JsonElement? pick = null;
+        foreach (var e in assets.EnumerateArray())
         {
-            var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            var name = e.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
             if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Equals(wanted, StringComparison.OrdinalIgnoreCase)) { pick = e; break; }
+            // portabel: sonst die erste ZIP (unsigniert, abgelehnt mit Hinweis); die Setup-Fassung braucht ihre DLLs
+            if (!package) pick ??= e;
+        }
+        if (pick is { } a)
+        {
+            var name = a.GetProperty("name").GetString() ?? "";
             var url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) uri = null;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
-            // nur ein Paket genau dieser Version: keine alte signierte ZIP unter neuem Tag, keine Vorabversion derselben Nummer
-            // („…-v3.1.0-beta.zip“ unter „v3.1.0“), deren EXE sich ebenfalls als 3.1.0 meldet
             var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
-            bool signed = sha is { Length: 64 } && name.Equals($"Gimbo-Defragger-{tagName}.zip", StringComparison.OrdinalIgnoreCase)
-                          && IsSigned(notes, name, sha, publicKey);
-            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed, Notes: notes);
+            bool signed = sha is { Length: 64 } && name.Equals(wanted, StringComparison.OrdinalIgnoreCase) && IsSigned(notes, name, sha, publicKey);
+            if (uri != null) return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed, Notes: notes);
         }
         return null;
     }
@@ -229,6 +255,7 @@ public static partial class AppUpdate
         var download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}{ext}");
         try
         {
+            Discard(exePath);
             string source;
             if (release.LocalFile is { } local)
             {
@@ -267,10 +294,12 @@ public static partial class AppUpdate
                             ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(OldExeName, StringComparison.OrdinalIgnoreCase))
                             ?? throw new InvalidOperationException(L.T("Im Update fehlt das Programm.", "The update does not contain the program."));
                 entry.ExtractToFile(newExe);
+                ExtractNativeFiles(zip, exePath);
             }
             else
             {
                 File.Copy(source, newExe);
+                ExtractNativeFiles(null, exePath);
             }
             // eine schreibgeschützte Quelle vererbt das Attribut; die EXE ließe sich beim nächsten Update nicht löschen
             ClearReadOnly(newExe);
@@ -285,7 +314,7 @@ public static partial class AppUpdate
         }
         catch
         {
-            try { DeleteFile(newExe); } catch { }
+            try { Discard(exePath); } catch { }
             throw;
         }
         finally
@@ -329,6 +358,39 @@ public static partial class AppUpdate
         File.Delete(file);
     }
 
+    /// <summary>
+    /// DLLs aus dem Update-Paket als „.new“ neben die EXE. Alle oder keine; keine nur für die portable Fassung, sonst liefe die neue EXE
+    /// mit den alten DLLs der Setup-Fassung.
+    /// </summary>
+    private static void ExtractNativeFiles(ZipArchive? zip, string exePath)
+    {
+        int found = 0;
+        foreach (var (rel, path) in NativeFiles.Zip(NativePaths(exePath)))
+        {
+            var entry = zip?.Entries.FirstOrDefault(e => e.FullName.Replace('/', '\\').Equals(rel, StringComparison.OrdinalIgnoreCase));
+            if (entry == null) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            entry.ExtractToFile(path + ".new");
+            ClearReadOnly(path + ".new");
+            using (var fs = File.OpenRead(path + ".new"))
+                if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
+                    throw new InvalidOperationException(L.T("Das Update ist unvollständig.", "The update is incomplete."));
+            found++;
+        }
+        if (found == 0 && HasNativeFiles(exePath))
+            throw new InvalidOperationException(L.T("Dieses Paket ist für die portable Fassung. Für die installierte bitte das Setup verwenden. Es wurde nichts geändert.",
+                                                    "This package is for the portable version. Please use the setup for the installed one. Nothing was changed."));
+        if (found != 0 && found != NativeFiles.Length)
+            throw new InvalidOperationException(L.T("Das Update ist unvollständig.", "The update is incomplete."));
+    }
+
+    /// <summary>Vorbereitetes, nicht eingespieltes Update verwerfen (EXE und DLLs „.new“).</summary>
+    public static void Discard(string exePath)
+    {
+        DeleteFile(exePath + ".new");
+        foreach (var p in NativePaths(exePath)) DeleteFile(p + ".new");
+    }
+
     public static void CheckExe(string file)
     {
         var fi = new FileInfo(file);
@@ -339,18 +401,49 @@ public static partial class AppUpdate
             throw new InvalidOperationException(L.T("Das Update ist kein Windows-Programm.", "The update is not a Windows program."));
     }
 
+    // DLLs, die das letzte Swap neu hinzugefügt hat (Setup ohne DLLs aus älteren Versionen): Unswap entfernt sie wieder
+    private static readonly List<string> _added = new();
+
+    /// <summary>EXE und vorbereitete DLLs tauschen; scheitert eine, kommt alles Getauschte zurück.</summary>
     public static void Swap(string exePath, string newExe)
     {
-        var old = exePath + ".old";
-        MoveAsideOld(old);
-        File.Move(exePath, old);
+        var files = new List<(string Target, string New)> { (exePath, newExe) };
+        files.AddRange(NativePaths(exePath).Where(p => File.Exists(p + ".new")).Select(p => (p, p + ".new")));
+        var done = new List<string>();
+        lock (_added) _added.Clear();
         try
         {
-            File.Move(newExe, exePath);
+            foreach (var (target, next) in files)
+            {
+                SwapOne(target, next);
+                done.Add(target);
+            }
         }
         catch
         {
-            File.Move(old, exePath);
+            foreach (var t in done) try { UnswapOne(t); } catch { }
+            throw;
+        }
+    }
+
+    private static void SwapOne(string target, string next)
+    {
+        if (!File.Exists(target))
+        {
+            File.Move(next, target);
+            lock (_added) _added.Add(target);
+            return;
+        }
+        var old = target + ".old";
+        MoveAsideOld(old);
+        File.Move(target, old);
+        try
+        {
+            File.Move(next, target);
+        }
+        catch
+        {
+            File.Move(old, target);
             throw;
         }
     }
@@ -372,22 +465,36 @@ public static partial class AppUpdate
     /// <summary>Macht <see cref="Swap"/> rückgängig; scheitert der zweite Schritt, kommt die neue Datei zurück, damit nie gar keine EXE dasteht.</summary>
     public static void Unswap(string exePath)
     {
-        var old = exePath + ".old";
+        // DLLs zuerst: scheitert die EXE, passt sie wenigstens nicht zu fremden DLLs
+        foreach (var p in NativePaths(exePath)) try { UnswapOne(p); } catch { }
+        UnswapOne(exePath);
+    }
+
+    private static void UnswapOne(string target)
+    {
+        bool added;
+        lock (_added) added = _added.Remove(target);
+        var old = target + ".old";
+        if (added)
+        {
+            DeleteFile(target);
+            return;
+        }
         if (!File.Exists(old)) return;
-        var newExe = exePath + ".new";
-        DeleteFile(newExe);
-        File.Move(exePath, newExe);
+        var next = target + ".new";
+        DeleteFile(next);
+        File.Move(target, next);
         try
         {
-            MoveWithRetry(old, exePath);
+            MoveWithRetry(old, target);
         }
         catch
         {
-            // sonst fehlte die EXE, und nach dem Beenden startete nichts mehr
-            try { MoveWithRetry(newExe, exePath); } catch { }
+            // sonst fehlte die Datei, und nach dem Beenden startete nichts mehr
+            try { MoveWithRetry(next, target); } catch { }
             throw;
         }
-        try { DeleteFile(newExe); } catch { }
+        try { DeleteFile(next); } catch { }
     }
 
     private static void MoveWithRetry(string from, string to, int attempts = 4)
@@ -409,9 +516,20 @@ public static partial class AppUpdate
 
     public static void CleanupOld(string exePath)
     {
-        foreach (var f in new[] { exePath + ".old", exePath + ".new" })
+        foreach (var f in new[] { exePath }.Concat(NativePaths(exePath)).SelectMany(p => new[] { p + ".old", p + ".new" }))
         {
             try { DeleteFile(f); } catch { }
+        }
+        foreach (var p in NativePaths(exePath))
+        {
+            try
+            {
+                if (Path.GetDirectoryName(p) is { } d && Directory.Exists(d))
+                    foreach (var f in Directory.GetFiles(d, Path.GetFileName(p) + ".old.*")) try { DeleteFile(f); } catch { }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
         // Reste abgebrochener Downloads und umbenannte alte Versionen („<exe>.old.xxxxxx“); eine gerade geschriebene Datei ist gesperrt und bleibt
         try
