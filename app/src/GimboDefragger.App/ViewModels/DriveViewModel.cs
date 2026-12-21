@@ -288,6 +288,9 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Zeitpunkt (UTC) der letzten eigenen Analyse (die Nachtpflege liest ältere neu ein).</summary>
     public DateTime AnalyzedAt { get; private set; }
 
+    /// <summary>Zuletzt gemerkte Werte: dieselben ein zweites Mal zu merken gäbe einer alten Messung die Zeit von jetzt.</summary>
+    public VolumeStats? RememberedStats { get; set; }
+
     /// <summary>keepBusy: Teil eines Laufs, danach „wartet“ statt „untätig“, damit kein zweiter Lauf, keine Analyse und kein Neuladen dazwischenrutscht.</summary>
     private async Task AnalyzeCoreAsync(AppSettings settings, CancellationToken outer, bool keepBusy)
     {

@@ -439,6 +439,9 @@ public sealed partial class MainViewModel : ObservableObject
         if (Demo || d.Stats is not { } s || !d.Supported || d.IsWorking) return;
         // Fragmentierung unbekannt (gesperrt, Windows lieferte keinen Wert): nicht als 0 % merken
         if (d.FragUnknown) return;
+        // nichts neu gemessen (Prüfen, Speicher freigeben, Lauf ohne Analyse): nicht erneut mit der Zeit von jetzt eintragen
+        if (ReferenceEquals(s, d.RememberedStats)) return;
+        d.RememberedStats = s;
         var old = Settings.Known.GetValueOrDefault(d.Letter);
         if (old != null && Math.Abs(old.Fragmentation - s.Fragmentation) < 0.0005 && old.Actionable is { } a && Math.Abs(a - s.ActionableFragmentation) < 0.0005
             && old.TotalBytes == d.Info.TotalBytes
