@@ -408,6 +408,7 @@ public partial class App
             if (!Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und beenden?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
                                 "Optimizations are still running. Stop safely and exit?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
                 return;
+            if (_exiting) return; // während der Frage beendet schon ein anderer Weg
         }
         // Symbol gleich entfernen: während des Wartens soll es nicht mehr zum Öffnen einladen
         if (_tray != null) _tray.Visible = false;
@@ -485,7 +486,8 @@ public partial class App
             if (exe.Length == 0
                 || (_vm != null && _vm.AnyRunning && !_stopConfirmed
                     && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
-                                       "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question)))
+                                       "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
+                || _exiting) // während der Frage kam Beenden oder Deinstallieren
             {
                 SettingsArchive.DiscardPending(); // eine bereitgelegte Wiederherstellung käme sonst irgendwann später überraschend
                 return false;
