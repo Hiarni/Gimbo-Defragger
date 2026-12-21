@@ -48,6 +48,24 @@ public class Audit_round23Tests
     }
 
     [Fact]
+    public void Check_before_first_optimize_belongs_to_the_disk_not_the_letter()
+    {
+        var s = new GimboDefragger.Core.Settings.AppSettings();
+        s.MarkChecked("E", 1_000);
+        Assert.True(s.WasChecked("E", 1_000));
+        Assert.False(s.WasChecked("E", 2_000)); // andere Platte mit demselben Buchstaben
+
+        // Eintrag einer älteren Version: nur am Buchstaben, gilt bei passender gemerkter Größe
+        var old = new GimboDefragger.Core.Settings.AppSettings();
+        old.CheckedDrives["F"] = DateTime.Now;
+        old.Known["F"] = new GimboDefragger.Core.Settings.KnownDrive(0.1, DateTime.Now, 3_000);
+        Assert.True(old.WasChecked("F", 3_000));
+        Assert.False(old.WasChecked("F", 4_000));
+        old.MarkChecked("F", 4_000);
+        Assert.False(old.CheckedDrives.ContainsKey("F"));
+    }
+
+    [Fact]
     public void Remap_of_joined_steps_equals_remap_step_by_step()
     {
         // die Engine rechnet nahtlos weiterlaufende Schritte erst am Stück um

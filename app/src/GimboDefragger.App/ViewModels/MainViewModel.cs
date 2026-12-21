@@ -1635,7 +1635,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 // vor der ersten Optimierung einmal das Dateisystem prüfen (wenn eingestellt)
                 bool check = Settings.CheckBeforeFirstOptimize && !Demo && j.Job is JobKind.Optimize or JobKind.Consolidate or JobKind.Defragment
-                             && !j.Drive.Blocked && !Settings.CheckedDrives.ContainsKey(j.Drive.Letter);
+                             && !j.Drive.Blocked && !Settings.WasChecked(j.Drive.Letter, j.Drive.Info.TotalBytes);
                 if (check)
                 {
                     await j.Drive.RunAsync(JobKind.Check, Settings, GateFor(j.Drive), automatic);

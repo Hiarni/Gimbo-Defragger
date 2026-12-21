@@ -248,8 +248,20 @@ public sealed class AppSettings
     /// <summary>chkdsk /scan vor der ersten Optimierung eines Laufwerks.</summary>
     public bool CheckBeforeFirstOptimize { get; set; }
 
-    /// <summary>Letzte Prüfung ohne Befund je Laufwerk.</summary>
+    /// <summary>Letzte Prüfung ohne Befund je Laufwerk (Buchstabe und Größe; ältere Versionen: nur der Buchstabe).</summary>
     public Dictionary<string, DateTime> CheckedDrives { get; set; } = new();
+
+    /// <summary>Wurde dieses Laufwerk schon ohne Befund geprüft? Eine andere Platte mit demselben Buchstaben zählt nicht.</summary>
+    public bool WasChecked(string letter, long totalBytes) =>
+        CheckedDrives.ContainsKey(Automation.FragHistory.KeyOf(letter, totalBytes))
+        // Eintrag einer älteren Version: gilt, wenn der gemerkte Stand dieselbe Größe hat
+        || CheckedDrives.ContainsKey(letter.ToUpperInvariant()) && Known.GetValueOrDefault(letter.ToUpperInvariant())?.TotalBytes == totalBytes;
+
+    public void MarkChecked(string letter, long totalBytes)
+    {
+        CheckedDrives.Remove(letter.ToUpperInvariant());
+        CheckedDrives[Automation.FragHistory.KeyOf(letter, totalBytes)] = DateTime.Now;
+    }
 
     /// <summary>Starttyp fremder Defrag-Dienste vor dem Abschalten, damit sie beim Wiedereinschalten auch nach einem Neustart wie vorher starten.</summary>
     public Dictionary<string, string> ForeignServiceStart { get; set; } = new();

@@ -840,7 +840,7 @@ public sealed partial class DriveViewModel : ObservableObject
         LastCheck = result;
         // ein Stopp nach getaner Arbeit macht das Ergebnis nicht zu „abgebrochen“
         bool cancelled = !result.Ok && ct.IsCancellationRequested;
-        if (result.Ok && !Demo) { settings.CheckedDrives[Letter] = DateTime.Now; settings.Save(); }
+        if (result.Ok && !Demo) { settings.MarkChecked(Letter, Info.TotalBytes); settings.Save(); }
         ResultText = cancelled ? L.T("Prüfung abgebrochen", "Check cancelled")
             : result.Problems ? result.Summary + ". " + DiskCheck.RepairHint(Letter, Info.IsSystem)
             : result.Summary;
