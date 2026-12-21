@@ -983,8 +983,11 @@ public sealed class DefragEngine
                                 refused = step;
                                 break;
                             case MoveResult.Refused when !fresh && !_vol.BitmapBlocked:
-                                // Ziel laut Belegung frei und nicht gerade erst frei geworden: die Datei selbst lässt sich nicht verschieben
+                                // Ziel laut Belegung frei und nicht gerade erst frei geworden: die Datei selbst lässt sich nicht verschieben.
+                                // Das Ziel trotzdem als frisch frei merken: hat es ein anderes Programm gerade frei gemacht, wartet die nächste
+                                // Datei dort auf den Prüfpunkt, statt ebenfalls als gesperrt zu gelten
                                 locked = true;
+                                lock (_freed) _freed.Add((step, Environment.TickCount64));
                                 break;
                             case MoveResult.Refused:
                             {

@@ -108,6 +108,22 @@ public sealed class SimVolume : IVolume
                 if (!e.IsVirtual) _bitmap.Set(e.Lcn, e.Length, false);
     }
 
+    /// <summary>Tests: ein anderes Programm löscht die Datei; ihre Cluster gelten bis zum nächsten Prüfpunkt als frisch frei.</summary>
+    public void DeleteLikeOtherProgram(ulong id)
+    {
+        lock (_sync)
+        {
+            if (!_files.Remove(id, out var f)) return;
+            foreach (var e in f.Extents)
+                if (!e.IsVirtual)
+                {
+                    _bitmap.Set(e.Lcn, e.Length, false);
+                    _pendingFree.Add(new LcnRange(e.Lcn, e.Length));
+                }
+            _movesSinceCheckpoint = 0;
+        }
+    }
+
     /// <summary>Ändert die Lage einer Datei an der Engine vorbei (wie ein anderes Programm).</summary>
     public void Relocate(ulong id, Extent[] extents)
     {
