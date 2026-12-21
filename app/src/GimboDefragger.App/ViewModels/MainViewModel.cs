@@ -397,6 +397,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         foreach (var d in Drives) d.PropertyChanged -= OnDriveChanged;
         Drives.Clear();
+        _syncGeneration++; // ein noch laufender Abgleich käme mit älteren Angaben
         if (Demo)
         {
             foreach (var d in DemoDrives()) Drives.Add(d);
@@ -2167,12 +2168,19 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Neue Laufwerke aufnehmen und verschwundene entfernen, ohne laufende Läufe zu stören; ein arbeitendes Laufwerk bleibt stehen.</summary>
-    public void SyncDrives()
+    public void SyncDrives() => _ = SyncDrivesAsync();
+
+    private int _syncGeneration;
+
+    private async Task SyncDrivesAsync()
     {
         if (Demo) return;
+        int gen = ++_syncGeneration;
         List<VolumeInfo> now;
-        try { now = DriveProbe.ListDrives(); }
+        // eine anlaufende oder kranke Platte hält die Abfrage Sekunden lang auf: nicht im UI-Thread
+        try { now = await Task.Run(DriveProbe.ListDrives); }
         catch { return; }
+        if (gen != _syncGeneration) return; // ein neuerer Abgleich läuft schon
         bool changed = false;
         foreach (var d in Drives.ToList())
         {
