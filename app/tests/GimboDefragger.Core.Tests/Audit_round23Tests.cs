@@ -1,5 +1,6 @@
 using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Model;
+using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
@@ -45,6 +46,22 @@ public class Audit_round23Tests
         // die erste Ablehnung ist von einer gesperrten Datei nicht zu unterscheiden, danach darf das Ziel nicht weitere Dateien sperren
         Assert.True(report.FilesSkipped <= 1, $"übersprungen: {report.FilesSkipped}");
         Assert.True(files.Count(f => model.Files.Single(m => m.Id == f.Id).Fragments == 1) >= 4);
+    }
+
+    [Theory]
+    // chosen, saved, stopped, filesOnly, quietKind (Leerlauf/Fortsetzen/Prüfen/TRIM), completed → erwartet
+    [InlineData(null, AfterRunAction.Shutdown, false, false, false, 2, AfterRunAction.Shutdown)]
+    [InlineData(null, AfterRunAction.Shutdown, false, false, true, 2, AfterRunAction.Nothing)]   // Leerlauf oder TRIM ohne eigene Wahl
+    [InlineData(AfterRunAction.Sleep, AfterRunAction.Nothing, false, false, true, 1, AfterRunAction.Sleep)] // ausdrücklich gewählt
+    [InlineData(AfterRunAction.Sleep, AfterRunAction.Shutdown, true, false, false, 3, AfterRunAction.Nothing)] // gestoppt
+    [InlineData(AfterRunAction.Sleep, AfterRunAction.Shutdown, false, true, false, 3, AfterRunAction.Nothing)] // nur einzelne Dateien
+    [InlineData(null, AfterRunAction.Hibernate, false, false, false, 0, AfterRunAction.Nothing)]   // nichts erledigt
+    [InlineData(null, AfterRunAction.CloseApp, false, false, true, 1, AfterRunAction.Nothing)]
+    public void After_run_action_follows_one_rule(AfterRunAction? chosen, AfterRunAction saved, bool stopped, bool filesOnly, bool quiet,
+        int completed, AfterRunAction expected)
+    {
+        bool blocked = GimboDefragger.App.Services.AfterRunLogic.Blocked(chosen, stopped, filesOnly, quiet);
+        Assert.Equal(expected, GimboDefragger.App.Services.AfterRunLogic.Decide(chosen, saved, blocked, completed));
     }
 
     [Fact]

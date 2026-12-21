@@ -2022,15 +2022,13 @@ public sealed partial class MainViewModel : ObservableObject
         });
         StatusLine = title;
         LoadHistory();
-        // keine Danach-Aktion nach Stopp, nur einzelnen Dateien oder nur Leerlauf (jemand sitzt evtl. davor), Fortsetzen (beliebige Zeit),
-        // Prüfen oder TRIM, außer sie wurde ausdrücklich für diesen Durchgang gewählt
         var after = AfterThisRun;
         bool stopped = _userStopped || cancelled > 0;
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
-        bool noAfter = stopped || filesOnly || ((_batchIdleOnly || _batchResumedOnly || _batchLightOnly) && after == null);
+        bool noAfter = AfterRunLogic.Blocked(after, stopped, filesOnly, _batchIdleOnly || _batchResumedOnly || _batchLightOnly);
         // Berichte nur nach selbst gestartetem Durchgang öffnen, nicht nach einzelnen Dateien, beim Beenden oder mit --exit
         bool userRun = !automatic && !_batchIdleOnly && !_batchResumedOnly && !_batchQuiet && !filesOnly && !ShuttingDown;
-        var plannedAfter = noAfter ? AfterRunAction.Nothing : after ?? Settings.After;
+        var plannedAfter = AfterRunLogic.Decide(after, Settings.After, noAfter, done.Count);
         // zurückgehaltene Berichte eines früheren selbst gestarteten Durchgangs: dessen Regeln, außer der neue ist automatisch
         var held = _heldReports ?? [];
         _heldReports = null;

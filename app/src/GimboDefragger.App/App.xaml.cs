@@ -723,15 +723,12 @@ public partial class App
         bool automatic = outcome.Automatic;
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped) _closeAfterAuto = false;
-        // für diesen Durchgang gewählt (Leiste, Infobereich), sonst die gespeicherte Einstellung (die Leiste zeigt sie ohne
-        // eigene Wahl an, also muss sie auch gelten); die Leerlauf-Automatik nie
-        var action = outcome.AfterThisRun ?? (outcome.IdleOnly ? AfterRunAction.Nothing : _settings.After);
-        // nur wenn dieser Durchgang wirklich etwas erledigt hat (nicht nach Stopp oder „nichts zu tun“)
-        if (_vm.Demo || outcome.Completed == 0 || outcome.Stopped) action = AfterRunAction.Nothing;
+        // Stopp, nur einzelne Dateien und Fortsetzen hat FinishBatch schon in Completed = 0 gefasst
+        var action = _vm.Demo ? AfterRunAction.Nothing
+            : AfterRunLogic.Decide(outcome.AfterThisRun, _settings.After,
+                AfterRunLogic.Blocked(outcome.AfterThisRun, outcome.Stopped, filesOnly: false, outcome.IdleOnly || outcome.LightOnly), outcome.Completed);
         bool power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
-        // Leerlauf-Automatik, Prüfen und TRIM schalten den PC nur aus, wenn es für diesen Durchgang ausdrücklich gewählt ist
-        if (power && (outcome.IdleOnly || outcome.LightOnly) && outcome.AfterThisRun == null) action = AfterRunAction.Nothing;
-        else if (power && PcInUse(outcome.Started) is { } why)
+        if (power && PcInUse(outcome.Started) is { } why)
         {
             ShowNotice(new Notice(NoticeKind.Warning, action switch
             {
