@@ -12,7 +12,7 @@
 
 </div>
 
-## 3.0.5
+## 3.0.6
 
 - **Installierte Fassung abgeschottet:** Programmteile nur noch aus „Programme“, nicht aus dem Temp-Ordner; ihr Update bringt sie mit
 - **Verlässlicher bei fremden Löschungen:** löscht ein anderes Programm Dateien, gelten andere nicht mehr als gesperrt

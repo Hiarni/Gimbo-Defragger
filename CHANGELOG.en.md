@@ -12,7 +12,7 @@
 
 </div>
 
-## 3.0.5
+## 3.0.6
 
 - **Installed version sealed off:** program parts only from “Program Files”, not the temp folder; its update brings them along
 - **More reliable when others delete files:** files deleted by another program no longer make others count as locked

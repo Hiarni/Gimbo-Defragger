@@ -135,7 +135,11 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "Exit-Code $($p.ExitCode) ($lang)" }
             Get-ChildItem $shots | Format-Table Name, Length
           }
-          # Setup-Fassung startet mit den DLLs neben der EXE
+
+      - name: Setup-Fassung starten (DLLs neben der EXE)
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
           $p = Start-Process -FilePath 'publish-setup\Gimbo Defragger.exe' -ArgumentList '--screenshots', "`"$PWD\screenshots-setup`"", '--lang', 'de' -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill($true); throw 'Setup-Fassung haengt' }
           if (Test-Path 'screenshots-setup\FEHLER.txt') { Get-Content 'screenshots-setup\FEHLER.txt'; throw 'Fehler in der Setup-Fassung' }
