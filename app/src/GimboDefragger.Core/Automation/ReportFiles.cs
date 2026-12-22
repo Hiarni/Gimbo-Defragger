@@ -57,7 +57,6 @@ public static partial class ReportFiles
         return (kind, subject);
     }
 
-    /// <summary>Neueste zuerst; fremde HTML-Dateien ohne Meta-Angabe erscheinen nicht, sonst lägen sie einen Klick vom Papierkorb entfernt.</summary>
     /// <summary>
     /// Antwortet der Ordner rechtzeitig? Ein schlafendes Netzlaufwerk hält jeden Zugriff über eine Minute fest, im UI-Thread friert dann das Fenster ein.
     /// Die Probe selbst läuft notfalls im Hintergrund weiter.
@@ -73,6 +72,7 @@ public static partial class ReportFiles
 
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);
 
+    /// <summary>Neueste zuerst; fremde HTML-Dateien ohne Meta-Angabe erscheinen nicht, sonst lägen sie einen Klick vom Papierkorb entfernt.</summary>
     public static List<ReportFile> List(string folder)
     {
         var list = new List<ReportFile>();
