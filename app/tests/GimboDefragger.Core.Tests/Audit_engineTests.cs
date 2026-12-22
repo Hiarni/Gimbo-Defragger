@@ -816,12 +816,29 @@ public class Audit_engineTests
         for (long lcn = 1000; lcn + 60 <= 10_000; lcn += 100) vol.AddFile(ids.Item($"n{lcn}.dat", lcn % 200 == 0 ? 60 : 30), [new Extent(0, lcn, lcn % 200 == 0 ? 60 : 30)]);
         vol.FinishSetup();
         var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
-        for (int run = 0; run < 2; run++)
-        {
-            engine.Run(JobKind.Optimize, CancellationToken.None);
-            EngineTests.AssertConsistent(vol, model);
-        }
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // schon im ersten Lauf: die Automatik startet bei 0 % Fragmentierung keinen zweiten
         Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 8000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void One_optimize_puts_all_old_large_files_at_the_end(int seed)
+    {
+        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 3000, Seed = seed, Fill = 0.7, Root = @"T:\" });
+        var s = new AppSettings { LargeFileMb = 2, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // ein zweiter Lauf (frisch analysiert wie in der App) findet keine große alte Datei mehr, die nach hinten müsste
+        var again = Analyze(vol, s);
+        var cold = again.Files.Where(f => f.Movable && Classifier.IsCold(f, s)).ToDictionary(f => f.Id, f => f.FirstLcn);
+        Assert.NotEmpty(cold);
+        Engine(vol, again, s).Run(JobKind.Optimize, CancellationToken.None);
+        int moved = cold.Count(c => vol.TruthOf(c.Key)[0].Lcn != c.Value);
+        Assert.True(moved == 0, $"{moved} von {cold.Count} großen alten Dateien erst im zweiten Lauf verschoben");
     }
 
     [Fact]

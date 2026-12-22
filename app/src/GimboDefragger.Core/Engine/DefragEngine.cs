@@ -186,6 +186,12 @@ public sealed class DefragEngine
                         long firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
                         est.Add(Math.Max(0, limit - firstGap - _m.Free.TotalFree));
                     }
+                    // erst „Lücken schließen“ räumt gewöhnliche Dateien aus dem Bereich am Ende: was davor dort keinen Platz fand, im selben Lauf nachziehen
+                    if (_coldList != null)
+                    {
+                        phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEndAgain));
+                        est.Add(0);
+                    }
                 }
                 phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
                 est.Add(0);
@@ -535,6 +541,17 @@ public sealed class DefragEngine
             if (target >= 0) MoveFile(f, target);
             Advance(f.Clusters);
         }
+    }
+
+    /// <summary>Zweiter Durchgang nach „Lücken schließen“; was dabei vorn frei wird, gleich wieder schließen.</summary>
+    private void LargeToEndAgain()
+    {
+        bool left;
+        lock (_m.Sync) left = _coldList!.Any(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart));
+        if (!left) return;
+        long before = _bytesMoved;
+        LargeToEnd();
+        if (_bytesMoved != before) Consolidate();
     }
 
     /// <summary>Dateien aus Prefetch\Layout.ini in Ladereihenfolge nach vorn, jede am Stück: eine HDD liest beim Start fast ohne Sprünge.</summary>
