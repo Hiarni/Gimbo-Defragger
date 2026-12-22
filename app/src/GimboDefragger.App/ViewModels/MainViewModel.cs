@@ -1724,7 +1724,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Dictionary<PendingRun, (DateTime At, DateTime Until)> _heatLeftovers = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Etwas wartet, bis ein zu warmes Laufwerk abgekühlt ist (ein kurzlebiger Start bleibt so lange).</summary>
-    public bool HeatWaiting => _heatRetry.Count > 0 || _heatRetrying
+    public bool HeatWaiting => _heatRetry.Any(Drives.Contains) || _heatRetrying || AutomaticRun && _hotDrives.Count > 0
         || _heatLeftovers.Any(kv => kv.Value.Until > DateTime.Now && _leftovers.Contains(kv.Key) && DriveOf(kv.Key) != null);
 
     /// <summary>Eine Nachholung liest gerade die Temperatur oder startet.</summary>
@@ -1768,6 +1768,8 @@ public sealed partial class MainViewModel : ObservableObject
             try { await Task.WhenAll(list.Select(d => d.LoadHealthAsync())); } catch { }
             var hot = list.Where(d => d.Health is { Hot: true }).ToList();
             var cool = list.Except(hot).ToList();
+            // inzwischen läuft etwas (Lauf von Hand): beim nächsten Takt erneut, nicht still verlieren
+            if (cool.Count > 0 && (AnyRunning || PowerWaits > 0 || SchedulePending)) { _heatRetry.UnionWith(cool); cool.Clear(); }
             if (cool.Count > 0 && !ShuttingDown) await RunAutomaticAsync("schedule", cool);
             _hotDrives.UnionWith(hot);
             PlanHeatRetry(again: true);
@@ -2041,13 +2043,15 @@ public sealed partial class MainViewModel : ObservableObject
                 if (_resumeAfter is { } a && AfterThisRun == null) AfterThisRun = a;
                 _resumeAfter = null; // nur dieses eine Mal
             }));
+        var untils = new Dictionary<PendingRun, DateTime?>(ReferenceEqualityComparer.Instance);
+        foreach (var (run, _) in jobs) untils[run] = _heatLeftovers.Remove(run, out var w) ? w.Until : null;
         await Task.WhenAll(tasks);
         // während der Vorbereitung anderweitig belegt (z. B. Analyse von Hand): später erneut versuchen, nicht erst beim nächsten Start
         var now = DateTime.Now;
         foreach (var (run, drive) in jobs)
         {
             bool hot = _hotDrives.Remove(drive);
-            DateTime? until = _heatLeftovers.Remove(run, out var w) ? w.Until : null;
+            var until = untils[run];
             if (ShuttingDown || !Settings.Pending.Any(p => ReferenceEquals(p, run)) || _leftovers.Contains(run)) continue;
             // zu warm: nach der Wartezeit erneut, höchstens 6 h lang (danach beim nächsten Start)
             if (hot && AutoPlan.HeatRetry(now, until) is { } r)
@@ -2557,7 +2561,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Im Leerlauf höchstens so oft wie eingestellt (täglich, wöchentlich, monatlich) automatisch pflegen.</summary>
     private void CheckIdleAutomation()
     {
-        if (PowerWaits > 0 || SchedulePending) return;
+        if (PowerWaits > 0 || SchedulePending || _heatRetrying) return;
         // auch nicht, solange eine Platte noch eingelesen wird (sie fiele sonst bis zum nächsten Termin aus der Pflege) oder beim Beenden
         if (!Settings.IdleAutomation || Demo || !CanWork || AnyRunning || ShuttingDown || Drives.Any(d => d.State == DriveState.Analyzing)) return;
         if (DateTime.Now < _idleRetryAfter) return;

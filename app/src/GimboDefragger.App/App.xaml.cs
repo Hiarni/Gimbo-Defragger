@@ -801,7 +801,7 @@ public partial class App
     private async Task<bool> UpdateThenExitAsync()
     {
         if (await UpdateBeforeQuitAsync() || _exiting || _vm == null) return false;
-        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0) return true;
+        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0 || !_heldForHeat.IsCompleted) return true;
         if (MayQuit(_exitShown)) ExitApp();
         return false;
     }
@@ -820,17 +820,14 @@ public partial class App
         try
         {
             // installiert gerade die stündliche Prüfung: abwarten, sie startet dann ebenfalls leise neu
-            while (_installingUpdate && !_exiting) await Task.Delay(500);
+            while (_installingUpdate) await Task.Delay(500); // endet nur bei gescheitertem Neustart, sonst endet der Prozess
             if (_exiting) return true;
             // fand die Suche etwas und darf installieren, installiert sie selbst
             if (_release == null && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20)) await CheckUpdateAsync(false);
             else if (_release != null && _vm.UpdateAvailable && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
                 await InstallUpdateAsync(auto: true);
         }
-        finally
-        {
-            if (!_exiting) _quietRestart = false;
-        }
+        finally { _quietRestart = false; }
         return _exiting;
     }
 
@@ -874,6 +871,7 @@ public partial class App
                 while (!_exiting && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.AutomaticRun)) await Task.Delay(2000);
                 // eine inzwischen gemeldete Zeitplan-Pflege erst erledigen lassen (wie beim Befehl mit --exit), sonst fiele sie still aus
                 if (!_autoTask.IsCompleted) { await _autoTask; continue; }
+                if (!_heldForHeat.IsCompleted) { await _heldForHeat; continue; }
                 if (_exiting || !(_vm.HasLeftovers || _vm.HeatWaiting)) break;
                 _vm.ResumeLeftovers();
                 await Task.Delay(2000);
@@ -932,7 +930,7 @@ public partial class App
         if (_vm == null) return;
         // auch die eigene Danach-Wahl der Pflege abwarten (wartet sie auf Ruhe, um herunterzufahren, schlösse Gimbo sonst vorher)
         while (!_exiting && (_closeAfterAuto || _powerAfterAuto != null)
-               && (_vm.AnyRunning || _vm.PowerWaits > 0 || (heat && (_vm.HeatWaiting || _vm.AutomaticRun || _autoPending))))
+               && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.HeatWaiting || (heat && (_vm.AutomaticRun || _autoPending))))
             await Task.Delay(heat ? 2000 : 500);
         bool close = _closeAfterAuto && !_exiting;
         var power = _exiting ? null : _powerAfterAuto;
@@ -978,7 +976,16 @@ public partial class App
 
     private void HoldForHeat(bool heatHold, DateTime started)
     {
-        if (heatHold && _heldForHeat.IsCompleted) _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
+        if (!heatHold || !_heldForHeat.IsCompleted) return;
+        _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
+        _ = QuitAfterHeldAsync();
+    }
+
+    private async Task QuitAfterHeldAsync()
+    {
+        await _heldForHeat;
+        // wartet ResumeThenQuitAsync schon, beendet das
+        if (_resumeStart.IsCompleted && !_exiting && _startedAuto && !_autoPending && MayQuit(null)) QuitTransient();
     }
 
     private void FinishAfterRun(BatchOutcome outcome)
@@ -1191,7 +1198,8 @@ public partial class App
     /// <summary>Automatisch installieren dürfen: niemand arbeitet, nichts läuft oder wartet.</summary>
     private bool MayAutoInstall() =>
         _vm != null && _settings.AutoUpdate && AppUpdate.CanWrite(ExePath) && !_vm.AnyRunning && !_vm.AutomaticRun
-        && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(_vm);
+        && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(_vm)
+        && !_vm.HeatWaiting && _heldForHeat.IsCompleted; // die Nachholung lebt nur im Speicher, ein Neustart verlöre sie
 
     /// <summary>Automatisch versucht und fehlgeschlagen: die Schleife versucht es erst nach der nächsten Suche wieder (sonst stündlich ein Fehler).</summary>
     private AppRelease? _autoFailed;
