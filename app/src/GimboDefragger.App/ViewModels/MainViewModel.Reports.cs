@@ -110,13 +110,23 @@ public sealed partial class MainViewModel
     {
         get
         {
+            if (_reportFolderAsleep) return L.T("Der Berichtsordner antwortet nicht (Netzlaufwerk im Ruhezustand?).", "The report folder is not responding (network drive asleep?).");
             if (Reports.Count == 0) return L.T("Noch keine Berichte gespeichert.", "No reports saved yet.");
             long size = Reports.Sum(r => r.File.Size);
             return L.T($"{Reports.Count} Berichte · {Fmt.Bytes(size)}", $"{Reports.Count} reports · {Fmt.Bytes(size)}");
         }
     }
 
-    private bool _oldReportsMoved;
+    private bool _oldReportsMoved, _reportFolderAsleep;
+
+    /// <summary>Antwortet der Ordner nicht rechtzeitig (schlafendes Netzlaufwerk), meldet es und gibt false; sonst fröre das Fenster über eine Minute ein.</summary>
+    private bool FolderResponds(string folder, bool warn)
+    {
+        if (ReportFiles.Responds(folder, ReportFiles.ProbeTimeout)) return true;
+        if (warn) Dialog.Info(L.T($"{ReportWriter.Friendly(folder)} antwortet nicht (Netzlaufwerk im Ruhezustand?). Bitte gleich noch einmal versuchen.",
+                                  $"{ReportWriter.Friendly(folder)} is not responding (network drive asleep?). Please try again in a moment."), DialogKind.Warning);
+        return false;
+    }
 
     public void LoadReports()
     {
@@ -129,7 +139,8 @@ public sealed partial class MainViewModel
         }
         ReportDrive ??= Selected ?? Drives.FirstOrDefault();
         Reports.Clear();
-        if (ReportFiles.Responds(ReportFolder, ReportFiles.ProbeTimeout))
+        _reportFolderAsleep = !FolderResponds(ReportFolder, warn: false);
+        if (!_reportFolderAsleep)
             foreach (var f in ReportFiles.List(ReportFolder)) Reports.Add(new ReportRow(f));
         OnPropertyChanged(nameof(ReportSummary));
         OnPropertyChanged(nameof(ReportOverallHint));
@@ -139,6 +150,7 @@ public sealed partial class MainViewModel
 
     private void CreateReport(Func<string> write)
     {
+        if (!FolderResponds(ReportWriter.FolderFor(Settings), warn: true)) return;
         try
         {
             string file = write();
@@ -208,6 +220,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void OpenReportFolder()
     {
+        if (!FolderResponds(ReportFolder, warn: true)) return;
         try
         {
             Directory.CreateDirectory(ReportFolder);
@@ -225,7 +238,8 @@ public sealed partial class MainViewModel
         var dlg = new Microsoft.Win32.OpenFolderDialog
         {
             Title = L.T("Ordner für Berichte wählen", "Choose a folder for reports"),
-            InitialDirectory = Directory.Exists(ReportWriter.ConfiguredFolder(Settings)) ? ReportWriter.ConfiguredFolder(Settings) : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            InitialDirectory = ReportFiles.Responds(ReportWriter.ConfiguredFolder(Settings), ReportFiles.ProbeTimeout) && Directory.Exists(ReportWriter.ConfiguredFolder(Settings))
+                ? ReportWriter.ConfiguredFolder(Settings) : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog() != true) return;
         Settings.ReportFolder = dlg.FolderName;
@@ -256,7 +270,9 @@ public sealed partial class MainViewModel
         Exception? first = null;
         var written = new List<string>();
         string target = ReportWriter.FolderFor(Settings);
-        if (!ReportFiles.Responds(target, ReportFiles.ProbeTimeout))
+        // sitzt niemand davor (Nachtpflege), darf das Anlaufen eines Netzlaufwerks dauern: das Fenster sieht keiner
+        var wait = Services.UserPresence.IdleTime() < TimeSpan.FromMinutes(2) ? ReportFiles.ProbeTimeout : TimeSpan.FromMinutes(2);
+        if (!ReportFiles.Responds(target, wait))
         {
             Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Bericht nicht gespeichert", "Report not saved"),
                 L.T($"{ReportWriter.Friendly(target)} antwortet nicht (Netzlaufwerk im Ruhezustand?).", $"{ReportWriter.Friendly(target)} is not responding (network drive asleep?).")));
