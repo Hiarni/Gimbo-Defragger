@@ -667,7 +667,17 @@ public partial class App
         ConsoleOut.Write(result);
         // eine wartende Zeitplan-Pflege erst erledigen lassen (dann beendet OnBatchFinished)
         await _autoTask;
-        if (startedByIt && cmd.Exit && !_vm.AnyRunning && _windowShown == shownAtStart) QuitTransient();
+        await PowerSettledAsync();
+        if (startedByIt && cmd.Exit && MayQuit(shownAtStart)) QuitTransient();
+    }
+
+    private bool MayQuit(bool? shownWhenAsked) =>
+        _vm != null && AfterRunLogic.MayQuit(shownWhenAsked, _windowShown, _settings.StartWithWindows, _vm.AnyRunning, _vm.PowerWaits > 0);
+
+    /// <summary>Wartet „Danach“ auf Ruhe (<see cref="WaitForQuietAsync"/>), erst das abwarten: wer vorher endet, lässt die Aktion fallen.</summary>
+    private async Task PowerSettledAsync()
+    {
+        while (!_exiting && _vm is { PowerWaits: > 0 }) await Task.Delay(1000);
     }
 
     private Task _resumeStart = Task.CompletedTask;
@@ -729,9 +739,9 @@ public partial class App
             await Task.Delay(2000);
             if (!_vm.AnyRunning) break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
         }
+        await PowerSettledAsync();
         // nur für das Fortsetzen gestartet und nie geöffnet, oder ein kurzlebiger Start, dessen Fenster seither niemand geöffnet hat
-        bool quit = _exitShown is { } shown ? _windowShown == shown : !_windowShown && !_settings.StartWithWindows;
-        if (_quitAfterResume && quit && !_vm.AnyRunning && !_exiting) ExitApp();
+        if (_quitAfterResume && MayQuit(_exitShown) && !_exiting) ExitApp();
     }
 
 
@@ -818,7 +828,7 @@ public partial class App
         }
         if (power) _vm.ReleaseHeldReports(show: false);
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
-        if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) QuitTransient();
+        if (automatic && !_autoPending && _startedAuto && MayQuit(null)) QuitTransient();
     }
 
     private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.IdleTime());

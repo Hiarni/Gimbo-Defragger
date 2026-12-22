@@ -33,4 +33,12 @@ public static class AfterRunLogic
             return idle >= TimeSpan.FromMinutes(2) ? PowerCheck.Go : PowerCheck.Wait;
         return PowerCheck.InUse;
     }
+
+    /// <summary>
+    /// Darf ein kurzlebiger Start (Zeitplan, --exit, --resume) jetzt enden? Nicht, solange etwas läuft oder „Danach“ auf Ruhe wartet
+    /// (die Aktion fiele still weg), und nicht, wenn der Nutzer das Fenster seither geöffnet hat. shownWhenAsked: Fenster offen, als
+    /// der Start enden wollte; null: nur fürs Fortsetzen gestartet, dann nur ohne je geöffnetes Fenster und ohne Autostart.
+    /// </summary>
+    public static bool MayQuit(bool? shownWhenAsked, bool windowShown, bool startWithWindows, bool running, bool powerWaiting) =>
+        !running && !powerWaiting && (shownWhenAsked is { } shown ? windowShown == shown : !windowShown && !startWithWindows);
 }
