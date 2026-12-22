@@ -482,6 +482,9 @@ public sealed unsafe class WindowsVolume : IVolume
             }
         }
 
+        // mittendrin abgezogen: jeder weitere Ordner scheiterte still, das Ergebnis wäre eine „fertige“ Analyse mit zu wenigen Dateien
+        EnsureAlive();
+
         // Gesperrt und keine einzige Datei lesbar (z. B. Xbox-Spielefilter): hier darf nur Windows selbst defragmentieren
         if (RawBlocked && !files.Any(f => f.Clusters > 0 && (f.Flags & (FileFlags.Mft | FileFlags.Metafile)) == 0))
             throw Blocked();
