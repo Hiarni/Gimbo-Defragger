@@ -1527,12 +1527,22 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Verschiedene Platten gleichzeitig, dieselbe nacheinander. resumed: Fortsetzen ohne Rückfragen (schon beim ursprünglichen Start beantwortet).</summary>
+    /// <summary>Beschäftigte Laufwerke auslassen; Dateiaufträge (Explorer, --files) sagen das, sonst gingen sie still verloren.</summary>
+    private void DropBusy(List<(DriveViewModel Drive, JobKind Job)> jobs)
+    {
+        var busy = jobs.Where(j => j.Job == JobKind.Files && j.Drive.Supported && j.Drive.IsWorking).Select(j => j.Drive.Name).Distinct().ToList();
+        jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
+        if (busy.Count > 0 && !ShuttingDown)
+            Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Nicht möglich", "Not possible"),
+                string.Join("\n", busy.Select(n => L.T($"{n} ist gerade beschäftigt", $"{n} is busy right now")))));
+    }
+
     private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, Dictionary<DriveViewModel, List<string>>? paths = null,
         bool resumed = false, bool idle = false, Action? started = null, bool quiet = false)
     {
         // SSD: „Optimieren“ defragmentiert nur sehr zersplitterte Dateien statt umzuordnen; so stimmen auch Bericht und Verlauf
-        jobs = jobs.Select(j => j.Job == JobKind.Optimize && j.Drive.IsSsd ? (j.Drive, Job: JobKind.Defragment) : j)
-            .Where(j => j.Drive.Supported && !j.Drive.IsWorking).ToList();
+        jobs = jobs.Select(j => j.Job == JobKind.Optimize && j.Drive.IsSsd ? (j.Drive, Job: JobKind.Defragment) : j).ToList();
+        DropBusy(jobs);
         if (jobs.Count == 0 || !CanWork || ShuttingDown)
         {
             ForgetAfterIfIdle();
@@ -1568,7 +1578,7 @@ public sealed partial class MainViewModel : ObservableObject
             EndPrep(prep);
         }
         // während der Rückfragen kann ein Laufwerk anders in Arbeit gegangen sein (Analyse, Fortsetzen, zweiter Klick)
-        jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
+        DropBusy(jobs);
         // ein Dialog kann lange offen stehen: endet das Programm inzwischen, nichts mehr starten
         if (jobs.Count == 0 || ShuttingDown)
         {
