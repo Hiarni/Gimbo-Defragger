@@ -135,6 +135,41 @@ public static class Extents
         return Compact(res);
     }
 
+    /// <summary>
+    /// Wie <see cref="Remap"/> für viele Schritte (nach VCN sortiert, ohne Überschneidung) in einem Durchgang; null, wenn ein
+    /// Schritt nicht ganz auf belegten Stücken liegt (dann einzeln umrechnen).
+    /// </summary>
+    public static Extent[]? RemapAll(ReadOnlySpan<Extent> extents, List<Extent> steps)
+    {
+        var res = new List<Extent>(extents.Length + steps.Count * 2);
+        long need = 0, covered = 0;
+        foreach (var s in steps) need += s.Length;
+        int j = 0;
+        bool added = false;
+        foreach (var e in extents)
+        {
+            long cur = e.Vcn, ee = e.Vcn + e.Length;
+            while (j < steps.Count && steps[j].Vcn < ee)
+            {
+                var s = steps[j];
+                long send = s.Vcn + s.Length;
+                if (send <= cur) return null;
+                if (e.IsVirtual) return null;
+                if (s.Vcn > cur) { res.Add(new Extent(cur, e.Lcn + (cur - e.Vcn), s.Vcn - cur)); cur = s.Vcn; }
+                if (!added) { res.Add(s); added = true; }
+                long oe = Math.Min(ee, send);
+                covered += oe - cur;
+                cur = oe;
+                if (send > ee) break;
+                j++;
+                added = false;
+            }
+            if (cur == e.Vcn) res.Add(e);
+            else if (cur < ee) res.Add(new Extent(cur, e.Lcn + (cur - e.Vcn), ee - cur));
+        }
+        return covered == need && j == steps.Count ? Compact(res) : null;
+    }
+
     /// <summary>Fasst aufeinanderfolgende, physisch anschließende Stücke zusammen.</summary>
     public static Extent[] Compact(List<Extent> list)
     {

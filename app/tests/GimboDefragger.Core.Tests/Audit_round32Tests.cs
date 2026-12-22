@@ -40,4 +40,69 @@ public class Audit_round32Tests
         Assert.False(m.Free.IsFree(7000, 1));
         Assert.False(m.Free.IsFree(7001, 1));
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Remapping_all_steps_at_once_equals_one_by_one(int seed)
+    {
+        var rnd = new Random(seed);
+        for (int round = 0; round < 300; round++)
+        {
+            // Datei aus Stücken (einige virtuell), dazu Schritte auf belegten Teilen
+            var ext = new List<Extent>();
+            long vcn = 0;
+            int n = rnd.Next(1, 12);
+            for (int i = 0; i < n; i++)
+            {
+                long len = rnd.Next(1, 20);
+                ext.Add(new Extent(vcn, rnd.Next(10) == 0 ? -1 : 1000 + rnd.Next(5000), len));
+                vcn += len;
+            }
+            var file = Extents.Compact(ext);
+            var steps = new List<Extent>();
+            long at = 0;
+            while (at < vcn)
+            {
+                at += rnd.Next(0, 6);
+                long len = rnd.Next(1, 15);
+                if (at + len > vcn) break;
+                steps.Add(new Extent(at, 100_000 + rnd.Next(100_000), len));
+                at += len;
+            }
+            var one = steps.Aggregate(file, (x, s) => Extents.Remap(x, s.Vcn, s.Length, s.Lcn) ?? x);
+            if (Extents.RemapAll(file, steps) is { } all) Assert.Equal(one, all);
+            else Assert.Contains(steps, s => Extents.Remap(file, s.Vcn, s.Length, s.Lcn) == null);
+        }
+    }
+
+    [Fact]
+    public void Many_pieces_into_many_small_gaps_stay_fast()
+    {
+        // 40 000 Stücke, freier Platz nur in kleinen Lücken: vorher etwa 22 s (Remap je Zielwechsel)
+        const int frags = 40_000;
+        long total = 1000 + frags * 8L;
+        var info = new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096, Media = MediaKind.Hdd, MftZoneStart = -1, MftZoneEnd = -1 };
+        var sim = new SimVolume(info) { CheckpointEvery = 0 };
+        sim.Reserve(0, 1000);
+        var fe = new Extent[frags];
+        var xe = new Extent[frags];
+        for (int i = 0; i < frags; i++)
+        {
+            long b = 1000 + i * 8L;
+            fe[i] = new Extent(i * 2L, b, 2);
+            xe[i] = new Extent(i * 2L, b + 2, 2);
+        }
+        sim.AddFile(new FileItem { Id = 10, Name = "torrent.bin", Path = @"T:\torrent.bin", Size = frags * 2L * 4096 }, fe);
+        sim.AddFile(new FileItem { Id = 11, Name = "locked.bin", Path = @"T:\locked.bin", Size = frags * 2L * 4096 }, xe, locked: true);
+        sim.FinishSetup();
+        // Probelauf: misst nur die Engine, nicht die Simulation
+        var s = new AppSettings { DryRun = true };
+        var m = Analyzer.Analyze(sim, s, null, CancellationToken.None);
+        m.BuildMap(1000);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.Defragment, CancellationToken.None);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6), sw.Elapsed.ToString());
+    }
 }

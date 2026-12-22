@@ -1212,9 +1212,10 @@ public sealed class DefragEngine
         VolumeLostException? lost = null;
         Exception? cancel = null;
         var expected = f.Extents;
-        // bestätigte Schritte, die in VCN und LCN nahtlos weiterlaufen, erst am Stück umrechnen: Remap kopiert alle Stücke der Datei,
-        // je Schritt wären das bei einer stark zerstückelten Riesendatei viele GB
+        // bestätigte Schritte erst am Ende in einem Durchgang umrechnen: Remap kopiert alle Stücke der Datei, je Schritt oder
+        // Zielwechsel wäre das bei einer stark zerstückelten Riesendatei quadratisch viel
         long pendVcn = 0, pendCount = 0, pendLcn = 0;
+        var steps = new List<Extent>();
         bool locked = false, hardFail = false;
         bool deleted = false;
         LcnRange? refused = null;
@@ -1301,7 +1302,7 @@ public sealed class DefragEngine
                     if (pendCount > 0 && vcn == pendVcn + pendCount && dest == pendLcn + pendCount) pendCount += cnt;
                     else
                     {
-                        if (pendCount > 0) expected = Extents.Remap(expected, pendVcn, pendCount, pendLcn) ?? expected;
+                        if (pendCount > 0) steps.Add(new Extent(pendVcn, pendLcn, pendCount));
                         (pendVcn, pendCount, pendLcn) = (vcn, cnt, dest);
                     }
                     done += cnt;
@@ -1340,7 +1341,12 @@ public sealed class DefragEngine
             failed = true;
         }
 
-        if (pendCount > 0) expected = Extents.Remap(expected, pendVcn, pendCount, pendLcn) ?? expected;
+        if (pendCount > 0) steps.Add(new Extent(pendVcn, pendLcn, pendCount));
+        if (steps.Count > 0)
+        {
+            steps.Sort((a, b) => a.Vcn.CompareTo(b.Vcn));
+            expected = Extents.RemapAll(expected, steps) ?? steps.Aggregate(expected, (x, s) => Extents.Remap(x, s.Vcn, s.Length, s.Lcn) ?? x);
+        }
 
         // 3. Abgleich mit der Wirklichkeit (ist das Laufwerk weg, gilt der Stand nach den bestätigten Schritten)
         Extent[] after = expected;
