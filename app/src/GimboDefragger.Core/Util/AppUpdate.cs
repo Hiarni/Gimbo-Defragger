@@ -573,7 +573,9 @@ public static partial class AppUpdate
     {
         // Tausch abgebrochen, nachdem die EXE schon neu war (Absturz, Strom weg): die restlichen DLLs nachziehen statt sie zu löschen,
         // sonst bliebe die neue EXE bis zum nächsten Release bei alten DLLs (diese Sitzung hat die alten schon geladen, ab dem nächsten Start passt es)
-        if (File.Exists(exePath + ".old"))
+        // nur wenn die EXE schon getauscht ist (Swap beginnt mit ihr, die .exe.new ist dann weg); liegt noch eine .exe.new, sind die
+        // .dll.new ein nie eingespieltes nächstes Update und die .old ein Rest von früher
+        if (File.Exists(exePath + ".old") && !File.Exists(exePath + ".new"))
             try
             {
                 foreach (var n in NativeWith(exePath, ".new"))

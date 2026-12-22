@@ -104,6 +104,13 @@ public partial class AppUpdateSwapTests
             AppUpdate.CleanupOld(exe);
             Assert.Equal("NEU", File.ReadAllText(dll));
             Assert.False(File.Exists(dll + ".new"));
+            // alte .old blieb liegen, das nächste Update ist vorbereitet (.exe.new) und nie eingespielt: nicht dessen DLLs zur jetzigen EXE
+            File.WriteAllText(exe + ".old", "ALT");
+            File.WriteAllText(exe + ".new", "NAECHSTE");
+            File.WriteAllText(dll + ".new", "NAECHSTE");
+            AppUpdate.CleanupOld(exe);
+            Assert.Equal("NEU", File.ReadAllText(dll));
+            Assert.Equal("NEU", File.ReadAllText(exe));
         }
         finally
         {
