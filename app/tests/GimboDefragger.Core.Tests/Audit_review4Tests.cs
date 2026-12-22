@@ -28,6 +28,9 @@ public class Audit_review4Tests
         // portable Version im Benutzerordner und ein Ordner, der nur so ähnlich heißt
         Assert.NotNull(WindowsTasks.UnsafeLocation(@"C:\Users\x\Tools\Gimbo\Gimbo Defragger.exe"));
         Assert.NotNull(WindowsTasks.UnsafeLocation(pf + @" Evil\Gimbo Defragger.exe"));
+        // eine EXE ohne ihre DLLs daneben (portable, nach „Programme“ kopiert) lädt sie aus %TEMP%: auch dort nicht
+        string single = Path.Combine(pf, "dotnet", "dotnet.exe");
+        if (File.Exists(single)) Assert.NotNull(WindowsTasks.UnsafeLocation(single));
     }
 
     [Fact]

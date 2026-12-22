@@ -45,7 +45,7 @@ public static partial class AppUpdate
     public static string? RunningExe { get; set; } = Environment.ProcessPath;
 
     // immer dabei: WPF zeichnet damit
-    private const string NativeMarker = "wpfgfx_cor3.dll";
+    internal const string NativeMarker = "wpfgfx_cor3.dll";
 
     /// <summary>DLLs mit dieser Endung neben der EXE und unter runtimes\, sonst nirgends; nur wo Gimbos DLLs liegen (<see cref="OwnsNativeFiles"/>).</summary>
     private static List<string> NativeWith(string exePath, string suffix)

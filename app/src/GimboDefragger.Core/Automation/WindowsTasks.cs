@@ -83,10 +83,19 @@ public static class WindowsTasks
     {
         string full = Path.GetFullPath(exePath);
         foreach (var root in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath))
-            if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !ChangeableByOthers(full)) return null;
+            if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !ChangeableByOthers(full))
+                return SelfExtracts(full)
+                    ? Util.L.T("Geht nur mit dem Setup: Diese portable Version entpackt beim Start Programmteile in den Temp-Ordner, wo andere Programme sie austauschen könnten.",
+                               "Only available with the setup: this portable version unpacks program parts into the temp folder at start, where other programs could replace them.")
+                    : null;
         return Util.L.T("Geht nur, wenn Gimbo unter „Programme“ liegt (mit dem Setup neu installieren): Dieser Ordner (portable Version oder eigener Installationsordner) lässt sich von anderen Programmen ändern, die Gimbo dann ohne Rückfrage mit Administratorrechten starten würde.",
                         "Only available when Gimbo is in “Program Files” (reinstall with the setup): this folder (portable version or a custom install folder) can be changed by other programs, which Gimbo would then start with administrator rights without asking.");
     }
+
+    /// <summary>Portable Fassung (eine EXE ohne ihre DLLs daneben): lädt die DLLs aus %TEMP%. Nur für eine vorhandene EXE.</summary>
+    private static bool SelfExtracts(string exe) =>
+        exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe)
+        && !File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, Util.AppUpdate.NativeMarker));
 
     /// <summary>Manche Programme geben ihren Ordner unter „Programme“ für alle frei: dort könnte jedes Programm die EXE tauschen.
     /// Nicht lesbare Rechte zählen als änderbar.</summary>
