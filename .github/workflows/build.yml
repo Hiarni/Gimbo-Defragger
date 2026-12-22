@@ -48,14 +48,12 @@ jobs:
           $tag = $env:VERSION
           if (-not ($tag -match '^v(\d+\.\d+\.\d+)(-[0-9A-Za-z][0-9A-Za-z.-]*)?$')) { throw "Versionsnummer '$tag' passt nicht zum Muster vX.Y.Z oder vX.Y.Z-zusatz" }
           $ver = $tag.Substring(1)
-          $base = $Matches[1]
           [xml]$proj = Get-Content 'app/src/GimboDefragger.App/GimboDefragger.App.csproj' -Raw -Encoding utf8
           $projVer = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
           if (-not $projVer) { throw 'Keine <Version> in GimboDefragger.App.csproj' }
           if ($ver -ne $projVer) { throw "Tag $tag passt nicht zur Version $projVer in GimboDefragger.App.csproj" }
-          # Vorabversion nur bei 0.x mit Zusatz; ab 1.0 gilt jedes Release als „Latest“.
-          $major = [int]$base.Split('.')[0]
-          $pre = if ($tag.Contains('-') -and $major -lt 1) { 'true' } else { 'false' }
+          # mit Zusatz (-beta …) immer Vorabversion: fertige Versionen fragen nur „Latest“ ab, eine Beta dort hielte ihr Update zurück
+          $pre = if ($tag.Contains('-')) { 'true' } else { 'false' }
           "version=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "Version $tag passt zu $projVer (Vorabversion: $pre)"
