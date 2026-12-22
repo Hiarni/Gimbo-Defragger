@@ -39,12 +39,12 @@ public class Audit_round30Tests
         Assert.Equal(0, sim.ClustersMoved);
     }
 
-    [Fact]
-    public void A_large_old_file_at_the_end_is_not_rewritten_for_a_small_tail()
+    private const long Total = 4_000_000;
+
+    /// <summary>3000 gewöhnliche Dateien vorn, dazu eine große alte Datei (vm.vhdx) mit den angegebenen Stücken; cur: Ende der gewöhnlichen.</summary>
+    private static (SimVolume Sim, VolumeModel Model, FileItem Vm) ColdVm(Func<long, Extent[]> vmExtents)
     {
-        // VM-Datei: großes Stück hinten, kleiner Rest vorn; „Große Dateien nach hinten“ schrieb sie für 0,8 MB ganz neu
-        long total = 4_000_000;
-        var info = new VolumeInfo { Root = @"D:\", Label = "x", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096, Media = MediaKind.Hdd, MftZoneStart = 100, MftZoneEnd = 200 };
+        var info = new VolumeInfo { Root = @"D:\", Label = "x", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = Total, TotalBytes = Total * 4096, Media = MediaKind.Hdd, MftZoneStart = 100, MftZoneEnd = 200 };
         var sim = new SimVolume(info) { CheckpointEvery = 0 };
         sim.Reserve(0, 16);
         ulong id = 100;
@@ -54,18 +54,40 @@ public class Audit_round30Tests
             sim.AddFile(new FileItem { Id = id++, Name = "f" + i, Path = @"D:\d\f" + i, Size = 500 * 4096, Modified = DateTime.Now.AddDays(-1) }, [new Extent(0, cur, 500)]);
             cur += 500;
         }
-        sim.AddFile(new FileItem { Id = 5, Name = "vm.vhdx", Path = @"D:\vm.vhdx", Size = 18_200L * 4096, Modified = DateTime.Now.AddDays(-100) },
-            [new Extent(0, total - 20_000, 18_000), new Extent(18_000, cur + 5000, 200)]);
+        var ext = vmExtents(cur);
+        sim.AddFile(new FileItem { Id = 5, Name = "vm.vhdx", Path = @"D:\vm.vhdx", Size = ext.Sum(e => e.Length) * 4096, Modified = DateTime.Now.AddDays(-100) }, ext);
         sim.FinishSetup();
-        var s = new AppSettings { LargeFileMb = 64 };
-        var m = Analyzer.Analyze(sim, s, null, CancellationToken.None);
+        var m = Analyzer.Analyze(sim, new AppSettings { LargeFileMb = 64 }, null, CancellationToken.None);
         m.BuildMap(300);
-        var vm = m.Files.First(x => x.Id == 5);
+        return (sim, m, m.Files.First(x => x.Id == 5));
+    }
+
+    private static void Optimize(SimVolume sim, VolumeModel m) =>
+        new DefragEngine(sim, m, new AppSettings { LargeFileMb = 64 }) { BusyWait = TimeSpan.Zero }.Run(JobKind.Optimize, CancellationToken.None);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_large_old_file_at_the_end_is_not_rewritten_for_a_small_tail(bool tailFirst)
+    {
+        // VM-Datei: großes Stück hinten, kleiner Rest (0,8 MB) vorn, vor oder nach dem großen; „Große Dateien nach hinten“ schrieb sie ganz neu
+        var (sim, m, vm) = ColdVm(cur => tailFirst
+            ? [new Extent(0, cur + 5000, 200), new Extent(200, Total - 20_000, 18_000)]
+            : [new Extent(0, Total - 20_000, 18_000), new Extent(18_000, cur + 5000, 200)]);
         Assert.True(m.LeftAsIs(vm));
-        var big = vm.Extents[0];
-        new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.Optimize, CancellationToken.None);
+        Optimize(sim, m);
         // das große Stück bleibt, wo es ist (höchstens der Rest kommt dazu)
-        Assert.Equal(big.Lcn, vm.Extents[0].Lcn);
+        Assert.Contains(vm.Extents, e => e.Lcn <= Total - 20_000 && e.Lcn + e.Length >= Total - 2000);
+    }
+
+    [Fact]
+    public void A_large_piece_in_front_still_goes_to_the_end()
+    {
+        // zwei große Stücke, das erste schon hinten: das vordere muss trotzdem nach hinten
+        var (sim, m, vm) = ColdVm(cur => [new Extent(0, Total - 20_000, 18_000), new Extent(18_000, cur + 5000, 17_000)]);
+        Assert.True(m.LeftAsIs(vm));
+        Optimize(sim, m);
+        Assert.All(vm.Extents, e => Assert.True(e.Lcn > Total / 2, $"Stück bei {e.Lcn}"));
     }
 
     /// <summary>Schreibfehler an einer Stelle des freien Platzes (z. B. defekte Sektoren): Verschieben dorthin scheitert dauerhaft.</summary>
