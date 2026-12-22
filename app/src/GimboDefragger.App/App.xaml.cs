@@ -783,7 +783,34 @@ public partial class App
             if (_resumeStart.IsCompleted) _resumeStart = ResumeThenQuitAsync();
             return;
         }
-        ExitApp();
+        _ = UpdateThenExitAsync();
+    }
+
+    private async Task UpdateThenExitAsync()
+    {
+        if (!await UpdateBeforeQuitAsync() && !_exiting) ExitApp();
+    }
+
+    /// <summary>Neustart nach einem Update aus einem kurzlebigen Start: der neue Prozess beendet sich ebenfalls gleich (--resume).</summary>
+    private bool _quietRestart;
+
+    /// <summary>
+    /// Kurzlebiger Start (Zeitplan, Fortsetzen, --exit) vor dem Beenden: ein Update jetzt installieren, sonst käme es bei reinen
+    /// Zeitplan-Nutzern nie an (während der Pflege wird nicht installiert, danach endet der Prozess). true: der Neustart läuft.
+    /// </summary>
+    private async Task<bool> UpdateBeforeQuitAsync()
+    {
+        if (_vm == null || _vm.Demo || _exiting || !_settings.AutoUpdate || !_settings.UpdateCheck) return false;
+        _quietRestart = true;
+        try
+        {
+            // fand die Suche etwas und darf installieren, installiert sie selbst
+            if (_release == null && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20)) await CheckUpdateAsync(false);
+            else if (_release != null && _vm.UpdateAvailable && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
+                await InstallUpdateAsync(auto: true);
+        }
+        finally { _quietRestart = false; }
+        return _exiting;
     }
 
     /// <summary>Beim Start: unterbrochene Läufe fortsetzen. Mit --resume (Aufgabe „Fortsetzen“) danach leise beenden.</summary>
@@ -836,7 +863,7 @@ public partial class App
         }
         await PowerSettledAsync();
         // nur für das Fortsetzen gestartet und nie geöffnet, oder ein kurzlebiger Start, dessen Fenster seither niemand geöffnet hat
-        if (_quitAfterResume && MayQuit(_exitShown) && !_exiting) ExitApp();
+        if (_quitAfterResume && MayQuit(_exitShown) && !_exiting && !await UpdateBeforeQuitAsync() && !_exiting) ExitApp();
     }
 
 
@@ -1177,7 +1204,7 @@ public partial class App
                 _settings.ResumeAfter = keep;
                 _settings.Save();
             }
-            if (!await RestartAsync([_win?.IsVisible == true ? "" : "--tray"]))
+            if (!await RestartAsync(_quietRestart ? ["--resume", "--tray"] : [_win?.IsVisible == true ? "" : "--tray"]))
             {
                 if (_settings.ResumeAfter != null)
                 {
