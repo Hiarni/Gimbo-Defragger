@@ -1062,6 +1062,8 @@ public partial class App
     private async Task QuitAfterHeldAsync()
     {
         await _heldForHeat;
+        // die eingelöste Aktion wartet noch auf Ruhe oder ein Update: erst danach steht fest, ob der PC ausgeht
+        while (!_exiting && (_vm is { PowerWaits: > 0 } || _shutdownUpdate is { IsCompleted: false })) await Task.Delay(1000);
         // wartet ResumeThenQuitAsync schon, beendet das
         if (_resumeStart.IsCompleted && !_exiting && _startedAuto && !_autoPending && MayQuit(null)) QuitTransient();
     }
