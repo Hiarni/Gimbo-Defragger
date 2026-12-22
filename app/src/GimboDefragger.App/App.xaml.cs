@@ -1244,6 +1244,9 @@ public partial class App
                     {
                         await rep.SearchForScreenshotAsync("SMART");
                         await rep.SaveScreenshotAsync(Path.Combine(folder, "bericht-fenster.png"));
+                        // Prüfbild: halber 1920er-Bildschirm bei 125 %
+                        rep.Width = 768;
+                        await rep.SaveScreenshotAsync(Path.Combine(folder, "bericht-fenster-schmal.png"));
                     }
                     await Task.WhenAny(Take(), Task.Delay(40000));
                     rep.Close();

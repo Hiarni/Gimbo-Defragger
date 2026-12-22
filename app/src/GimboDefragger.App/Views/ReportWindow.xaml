@@ -54,7 +54,18 @@
                     PlaceholderText="{l:T 'Im Bericht suchen', 'Search report'}"
                     TextChanged="OnSearchChanged"
                     ToolTip="{l:T 'Suchen (Strg+F) · Enter: nächster, Umschalt+Enter: vorheriger Treffer', 'Search (Ctrl+F) · Enter: next, Shift+Enter: previous match'}" />
-                <TextBlock x:Name="Count" MinWidth="74" Margin="8,0,2,0" VerticalAlignment="Center" Style="{StaticResource Muted}" TextAlignment="Center" />
+                <TextBlock x:Name="Count" MinWidth="74" Margin="8,0,2,0" VerticalAlignment="Center" TextAlignment="Center">
+                    <TextBlock.Style>
+                        <!--  nur während einer Suche: spart im schmalen Fenster Platz  -->
+                        <Style BasedOn="{StaticResource Muted}" TargetType="TextBlock">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <ui:Button x:Name="BtnPrev" Padding="7" Appearance="Transparent" Click="OnPrev" Icon="{ui:SymbolIcon ChevronUp24}" IsEnabled="False" ToolTip="{l:T 'Vorheriger Treffer (Umschalt+F3)', 'Previous match (Shift+F3)'}" AutomationProperties.Name="{l:T 'Vorheriger Treffer (Umschalt+F3)', 'Previous match (Shift+F3)'}" />
                 <ui:Button x:Name="BtnNext" Padding="7" Appearance="Transparent" Click="OnNext" Icon="{ui:SymbolIcon ChevronDown24}" IsEnabled="False" ToolTip="{l:T 'Nächster Treffer (F3)', 'Next match (F3)'}" AutomationProperties.Name="{l:T 'Nächster Treffer (F3)', 'Next match (F3)'}" />
 
@@ -66,8 +77,8 @@
 
                 <Border Width="1" Height="22" Margin="10,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
-                <ui:Button Margin="0,0,6,0" Click="OnPrint" Content="{l:T 'Drucken', 'Print'}" Icon="{ui:SymbolIcon Print24}" ToolTip="{l:T 'Mit Vorschau drucken (Strg+P)', 'Print with preview (Ctrl+P)'}" />
-                <ui:Button Margin="0,0,6,0" Click="OnPdf" Content="PDF" Icon="{ui:SymbolIcon DocumentPdf24}" ToolTip="{l:T 'Als PDF speichern (Strg+S)', 'Save as PDF (Ctrl+S)'}" />
+                <ui:Button x:Name="BtnPrint" Margin="0,0,6,0" Click="OnPrint" Content="{l:T 'Drucken', 'Print'}" Icon="{ui:SymbolIcon Print24}" ToolTip="{l:T 'Mit Vorschau drucken (Strg+P)', 'Print with preview (Ctrl+P)'}" AutomationProperties.Name="{l:T 'Drucken', 'Print'}" />
+                <ui:Button x:Name="BtnPdf" Margin="0,0,6,0" Click="OnPdf" Content="PDF" Icon="{ui:SymbolIcon DocumentPdf24}" ToolTip="{l:T 'Als PDF speichern (Strg+S)', 'Save as PDF (Ctrl+S)'}" AutomationProperties.Name="PDF" />
                 <ui:Button Padding="7" Appearance="Transparent" Click="OnBrowser" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Im Browser öffnen', 'Open in browser'}" AutomationProperties.Name="{l:T 'Im Browser öffnen', 'Open in browser'}" />
                 <ui:Button Padding="7" Appearance="Transparent" Click="OnFolder" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Ordner zeigen', 'Show in folder'}" AutomationProperties.Name="{l:T 'Im Ordner zeigen', 'Show in folder'}" />
             </StackPanel>

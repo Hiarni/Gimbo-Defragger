@@ -193,6 +193,7 @@ public partial class ReportWindow : FluentWindow
         Height = Math.Min(Height, area.Height - 40);
 
         _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); Status.Visibility = Visibility.Collapsed; };
+        SizeChanged += (_, e) => Narrow(e.NewSize.Width < NarrowBelow);
         Loaded += async (_, _) => await InitAsync();
         PreviewKeyDown += OnKeys;
         ApplicationThemeManager.Changed += OnThemeChanged;
@@ -321,6 +322,26 @@ public partial class ReportWindow : FluentWindow
     {
         try { ApplyTheme(); }
         catch (Exception ex) { Debug.WriteLine(ex); }
+    }
+
+    /// <summary>Darunter passt die volle Leiste nicht (etwa 830 DIP); ein halber 1920er-Bildschirm bei 125 % hat 768.</summary>
+    private const double NarrowBelow = 1000;
+
+    private bool? _narrow;
+
+    /// <summary>Schmales Fenster: kürzeres Suchfeld, Drucken und PDF nur als Symbol, damit rechts nichts abgeschnitten wird.</summary>
+    private void Narrow(bool on)
+    {
+        if (_narrow == on) return;
+        _narrow = on;
+        Search.Width = on ? 140 : 230;
+        Search.PlaceholderText = on ? L.T("Suchen", "Search") : L.T("Im Bericht suchen", "Search report");
+        foreach (var (b, text) in new[] { (BtnPrint, L.T("Drucken", "Print")), (BtnPdf, "PDF") })
+        {
+            b.Content = on ? null : text;
+            if (on) b.Padding = new Thickness(7);
+            else b.ClearValue(PaddingProperty);
+        }
     }
 
     private async void OnSearchChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => await FindAsync();
