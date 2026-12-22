@@ -1041,7 +1041,9 @@ public sealed partial class MainViewModel : ObservableObject
             CheckBattery();
             CheckUserPresence();
             // Windows nur wach halten, solange wirklich gearbeitet wird (nicht während einer Pause, z. B. im Akkubetrieb)
-            bool awake = Drives.Any(d => d.State is DriveState.Running or DriveState.Analyzing);
+            // oder solange „Danach“ noch auf Ruhe oder auf ein abkühlendes Laufwerk wartet: schliefe er ein, fielen Nachholung und Aktion aus
+            bool awake = Drives.Any(d => d.State is DriveState.Running or DriveState.Analyzing)
+                || (PowerWaits > 0 || HeatWaiting && HeldAfter?.Invoke() is not (null or AfterRunAction.CloseApp)) && !OnBattery();
             if (awake != _keepAwake)
             {
                 _keepAwake = awake;
