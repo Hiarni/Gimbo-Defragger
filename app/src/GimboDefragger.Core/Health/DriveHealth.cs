@@ -292,6 +292,8 @@ public static class HealthProbe
         foreach (int id in LifeIds)
         {
             if (attrs.FirstOrDefault(a => a.Id == id) is not { } life) continue;
+            // 233 ist nur bei manchen Herstellern der Verschleiß (Rohwert 0 oder Prozent); bei WD, SanDisk u. a. zählt es geschriebene GiB
+            if (id == 233 && life.Raw > 100) continue;
             if (SmartReader.UsedUp(id, life.Current, life.Threshold, life.Raw)) return 100;
             if (life.Current is > 0 and <= 100) return 100 - life.Current;
         }

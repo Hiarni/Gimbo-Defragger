@@ -53,6 +53,14 @@ public class Audit_round33Tests
     public void Mx500_flips_one_pending_sector_without_a_defect(string model, long raw, SmartStatus expected) =>
         Assert.Equal(expected, SmartReader.Describe(197, 100, 100, 0, raw, model).Status);
 
+    [Fact]
+    public void Written_gigabytes_are_not_wear()
+    {
+        Assert.Null(HealthProbe.WearOf(Smart((233, 100, 0, 5231)))); // WD/SanDisk: geschriebene GiB, der Wert von Windows bleibt
+        Assert.Equal(3, HealthProbe.WearOf(Smart((233, 97, 0, 0)))); // Intel: Verschleiß
+        Assert.Equal(12, HealthProbe.WearOf(Smart((233, 100, 0, 5231), (177, 88, 0, 120))));
+    }
+
     /// <summary>100-MB-Datei am Stück, davor eine Lücke; verschoben wird in 64-MB-Schritten, der zweite wird abgelehnt.</summary>
     [Theory]
     [InlineData(JobKind.Consolidate, false)]
