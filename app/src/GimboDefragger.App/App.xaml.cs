@@ -34,8 +34,6 @@ public partial class App
     /// direkten Start, damit ein Update zurückgerollt wird und diese Instanz weiterläuft.</summary>
     private static void StartGimbo(string exe, string args)
     {
-        // aus einer Konsole aufgerufen: sie loslassen, sonst hielte sich der Starter an ihr fest und wartete auf das neue Gimbo
-        ConsoleOut.Release();
         string launch = LaunchPath(exe);
         using var p = Process.Start(new ProcessStartInfo(launch, args) { UseShellExecute = false })!;
         // der Starter endet gleich nach dem Start und gibt dessen Fehlercode zurück
@@ -236,8 +234,7 @@ public partial class App
         if (helpOnly)
         {
             string text = cmd.Error != null ? cmd.Error + Environment.NewLine + Environment.NewLine + CommandLine.Help : CommandLine.Help;
-            if (ConsoleOut.Available) ConsoleOut.Write(text);
-            else Dialog.Info(text, cmd.Error != null ? DialogKind.Warning : DialogKind.Info);
+            if (!ConsoleOut.Write(text)) Dialog.Info(text, cmd.Error != null ? DialogKind.Warning : DialogKind.Info);
             Shutdown(cmd.Error != null ? 2 : 0);
             return;
         }
