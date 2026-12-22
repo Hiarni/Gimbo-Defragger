@@ -12,7 +12,7 @@ Bestandteile anderer Hersteller, jeweils unter deren eigener Lizenz. Die vollst√
 | [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (in WPF-UI) | 1.1.242 | Symbols / Symbole | MIT |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | View models / Ansichtsmodelle | MIT |
 | [Microsoft.Toolkit.Uwp.Notifications](https://github.com/CommunityToolkit/WindowsCommunityToolkit) | 7.1.3 | Windows notifications / Windows-Benachrichtigungen | MIT |
-| [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | 1.0.4370.26 | Report window / Berichtsfenster | BSD-3-Clause |
+| [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | 1.0.4402.50 | Report window / Berichtsfenster | BSD-3-Clause |
 | [.NET](https://github.com/dotnet/runtime) incl. WPF, Windows Forms, System.Management | 10 | Runtime, included in the EXE / Laufzeit, in der EXE enthalten | MIT |
 | Microsoft.Windows.SDK.NET (Windows SDK projection / Windows-SDK-Projektion) | 10.0.19041 | Access to Windows notifications / Zugriff auf Windows-Benachrichtigungen | [Windows SDK license terms](https://aka.ms/WinSDKLicenseURL) (redistributable / weitergabef√§hig) |
 

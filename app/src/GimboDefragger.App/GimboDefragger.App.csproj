@@ -43,7 +43,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
     <!-- Berichtsfenster: zeigt den HTML-Bericht mit der Edge-Engine von Windows (WebView2-Runtime ist in Windows 11 enthalten) -->
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
   </ItemGroup>
 
   <ItemGroup>
