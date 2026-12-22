@@ -971,4 +971,152 @@ public class Audit_engineTests
         EngineTests.AssertConsistent(vol, again);
         Assert.Equal(0, vol.ClustersMoved - before);
     }
+
+    // Regeln gegen Hin-und-her-Schieben: jede schlägt hier an, wenn sie wegfällt
+
+    [Fact]
+    public void Closing_gaps_alone_leaves_boot_files_in_the_front_zone()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var b = ids.Item("b.pf", 500);
+        vol.AddFile(b, [new Extent(0, 10, 500)]);
+        vol.AddFile(ids.Item("o1.dat", 2000), [new Extent(0, 510, 2000)]);
+        vol.AddFile(ids.Item("o2.dat", 2000), [new Extent(0, 2510, 2000)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, new AppSettings { HddBootFilesFront = true, HddLargeToEnd = false, HddConsolidate = true });
+        model.Files.First(f => f.Id == b.Id).Flags |= FileFlags.Boot;
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // eine Startdatei in der vorderen Zone weicht einer kleinen Lücke nicht nach hinten aus (Optimieren holte sie zurück)
+        Assert.Equal(10, vol.TruthOf(b.Id)[0].Lcn);
+    }
+
+    [Fact]
+    public void A_boot_file_outside_the_front_zone_moves_only_for_a_clear_gain()
+    {
+        var vol = Small(100_000);
+        var ids = new Ids();
+        for (int i = 0; i < 58; i++) vol.AddFile(ids.Item($"o{i}.dat", 1000), [new Extent(0, i * 1000L, 1000)]);
+        vol.AddFile(ids.Item("x.dat", 1800), [new Extent(0, 58_200, 1800)]);
+        var h = ids.Item("h.pf", 100);
+        vol.AddFile(h, [new Extent(0, 60_000, 100)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, new AppSettings { HddBootFilesFront = true, HddLargeToEnd = false, HddConsolidate = false });
+        model.Files.First(f => f.Id == h.Id).Flags |= FileFlags.Boot;
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // nur 2000 Cluster weiter vorn frei: kein Gewinn, sonst kröche die Datei je Lauf ein Stück
+        Assert.Equal(60_000, vol.TruthOf(h.Id)[0].Lcn);
+    }
+
+    [Fact]
+    public void Closing_gaps_alone_does_not_push_ordinary_files_into_the_area_for_old_large_ones()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        var o1 = ids.Item("o1.dat", 1000);
+        vol.AddFile(o1, [new Extent(0, 10, 1000)]);
+        vol.AddFile(ids.Item("p.dat", 1010), [new Extent(0, 1010, 1010)]);
+        vol.AddFile(ids.Item("film.mkv", 2000, modified: new DateTime(2000, 1, 1)), [new Extent(0, 3000, 2000)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        // Bereich für große alte Dateien: ab 10 000 - 2000 - 50
+        var places = new List<long>();
+        engine.AfterEachMove = f => { if (f.Id != model.Files.First(x => x.Name == "film.mkv").Id) places.Add(f.FirstLcn); };
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.All(places, l => Assert.True(l < 7950, $"gewöhnliche Datei nach {l}"));
+    }
+
+    [Theory]
+    [InlineData(512, true)]
+    [InlineData(10, false)]
+    public void Old_large_files_make_room_up_to_the_set_maximum(int maxMb, bool moved)
+    {
+        var vol = Small(20_000);
+        var ids = new Ids();
+        // 5000 Cluster = 20 MB: mehr als die 16 MB, die eine gewöhnliche Datei für eine kleine Lücke ausweichen darf
+        var film = ids.Item("film.mkv", 5000, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 10, 5000)]);
+        vol.AddFile(ids.Item("n.dat", 8000), [new Extent(0, 5010, 8000)]);
+        vol.FinishSetup();
+        var s = ColdToEnd();
+        s.ConsolidateMoveMaxMb = maxMb;
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(moved, vol.TruthOf(film.Id)[0].Lcn >= 14_900);
+        if (!moved) Assert.Equal(10, vol.TruthOf(film.Id)[0].Lcn);
+    }
+
+    [Fact]
+    public void Closing_gaps_tries_the_next_file_when_one_is_locked()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("f1.dat", 4900), [new Extent(0, 100, 4900)]);
+        vol.AddFile(ids.Item("a.dat", 100), [new Extent(0, 5000, 100)], locked: true);
+        vol.AddFile(ids.Item("f2.dat", 900), [new Extent(0, 5100, 900)]);
+        var b = ids.Item("b.dat", 90);
+        vol.AddFile(b, [new Extent(0, 6000, 90)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, new AppSettings { HddBootFilesFront = false, HddLargeToEnd = false, HddConsolidate = true });
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // die passendste (a) ist gesperrt: die nächste füllt die Lücke trotzdem
+        Assert.Equal(0, vol.TruthOf(b.Id)[0].Lcn);
+    }
+
+    [Fact]
+    public void A_split_old_large_file_in_the_back_area_is_joined_there()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        vol.AddFile(ids.Item("o.dat", 2000), [new Extent(0, 0, 2000)]);
+        vol.AddFile(ids.Item("c2.mkv", 3000, modified: new DateTime(2000, 1, 1)), [new Extent(0, 3000, 3000)]);
+        var film = ids.Item("film.mkv", 300, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 8000, 150), new Extent(150, 9000, 150)]);
+        // Wände um beide Stücke: am Ort lässt sie sich nicht zusammenfügen
+        vol.AddFile(ids.Item("y.dat", 150), [new Extent(0, 7850, 150)]);
+        vol.AddFile(ids.Item("x.dat", 150), [new Extent(0, 8150, 150)]);
+        vol.AddFile(ids.Item("z.dat", 150), [new Extent(0, 8850, 150)]);
+        vol.AddFile(ids.Item("w.dat", 150), [new Extent(0, 9150, 150)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // am Stück im Bereich am Ende, nicht vorn (Optimieren schöbe sie sonst wieder zurück)
+        Assert.Single(vol.TruthOf(film.Id));
+        Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 6650, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
+    }
+
+    [Fact]
+    public void A_file_laid_in_few_pieces_is_not_laid_again_in_the_final_pass()
+    {
+        var sim = Small();
+        var ids = new Ids();
+        var f = ids.Item("big.dat", 1000);
+        var pieces = new List<Extent>();
+        for (int i = 0; i < 10; i++)
+        {
+            pieces.Add(new Extent(i * 100L, i * 200L, 100));
+            sim.AddFile(ids.Item($"x{i}.dat", 100), [new Extent(0, i * 200L + 100, 100)]);
+        }
+        sim.AddFile(f, pieces.ToArray());
+        // keine Lücke fasst sie ganz, sechs Lücken zu 400: in wenigen Stücken
+        sim.AddFile(ids.Item("w.dat", 500), [new Extent(0, 2000, 500)]);
+        for (int i = 0; i < 6; i++) sim.AddFile(ids.Item($"w{i}.dat", 100), [new Extent(0, 2900 + i * 500L, 100)]);
+        sim.AddFile(ids.Item("tail.dat", 4500), [new Extent(0, 5500, 4500)]);
+        sim.FinishSetup();
+        var probe = new Probe(sim);
+        var s = new AppSettings { HddBootFilesFront = false, HddLargeToEnd = false, HddConsolidate = false };
+        var model = Analyze(probe, s);
+        var r = Engine(probe, model, s).Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(sim, model);
+        Assert.True(sim.TruthOf(f.Id).Length < 10);
+        Assert.Equal(1000, probe.Moved.GetValueOrDefault(f.Id));
+        // gilt als erledigt, nicht als „übersprungen, keine Lücke“
+        Assert.Equal(0, r.FilesSkipped);
+    }
 }
