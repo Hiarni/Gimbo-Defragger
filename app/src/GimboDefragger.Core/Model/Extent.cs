@@ -41,6 +41,30 @@ public static class Extents
         return n;
     }
 
+    /// <summary>Zusammenhängende Läufe wie bei <see cref="CountFragments"/>: Summe der Läufe unter <paramref name="limit"/> Clustern und der längste.</summary>
+    public static (long Small, long Largest) Pieces(ReadOnlySpan<Extent> extents, long limit)
+    {
+        long small = 0, largest = 0, run = 0, next = -1;
+        foreach (var e in extents)
+        {
+            if (e.IsVirtual || e.Length <= 0) continue;
+            if (e.Lcn != next && run > 0)
+            {
+                if (run < limit) small += run;
+                largest = Math.Max(largest, run);
+                run = 0;
+            }
+            run += e.Length;
+            next = e.End;
+        }
+        if (run > 0)
+        {
+            if (run < limit) small += run;
+            largest = Math.Max(largest, run);
+        }
+        return (small, largest);
+    }
+
     public static long CountClusters(ReadOnlySpan<Extent> extents)
     {
         long n = 0;

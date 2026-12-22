@@ -58,6 +58,9 @@ public sealed class VolumeModel
 
     public VolumeInfo Info { get; }
 
+    /// <summary>Ab dieser Größe (64 MB, wie Windows) zählt ein Stück nicht mehr als Zersplitterung.</summary>
+    public long BigPiece => Math.Max(1, (64L << 20) / Math.Max(1, Info.ClusterSize));
+
     public ClusterBitmap Bitmap { get; }
 
     /// <summary>Freie Lücken, in die verschoben werden darf (ohne MFT-Reserve).</summary>
@@ -112,6 +115,7 @@ public sealed class VolumeModel
         lock (Sync)
         {
             long files = 0, folders = 0, fragFiles = 0, excess = 0, fragClusters = 0, movableFrag = 0, fileClusters = 0, mft = 0, unmovable = 0;
+            long big = BigPiece;
             foreach (var f in Files)
             {
                 if (f.IsDirectory) folders++; else files++;
@@ -122,8 +126,10 @@ public sealed class VolumeModel
                 {
                     fragFiles++;
                     excess += f.Fragments - 1;
-                    fragClusters += f.Clusters;
-                    if (f.Movable) movableFrag += f.Clusters;
+                    // wie Windows: Stücke ab 64 MB zählen nicht (eine gewachsene VM-Datei zählt mit ihrem kleinen Rest, nicht ganz)
+                    long small = Extents.Pieces(f.Extents, big).Small;
+                    fragClusters += small;
+                    if (f.Movable) movableFrag += small;
                 }
             }
             long free = Bitmap.FreeClusters;

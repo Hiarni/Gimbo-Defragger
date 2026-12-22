@@ -40,6 +40,8 @@ public sealed class DefragEngine
     private readonly HashSet<FileItem> _skippedThisRun = new(ReferenceEqualityComparer.Instance);
     // in wenige große Stücke gelegt: die Nacharbeit versucht sie nur noch am Stück, zerlegt sie nicht erneut
     private readonly HashSet<FileItem> _inPieces = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Ein großes Stück mit kleinem Rest woanders: bleibt so (ganz neu schreiben lohnt nicht).</summary>
+    private readonly HashSet<FileItem> _bigLeft = new(ReferenceEqualityComparer.Instance);
     /// <summary>Ohne passende Lücke geblieben (je Lauf, ein späterer Schritt kann sie noch zusammenfügen).</summary>
     private readonly HashSet<FileItem> _noSpace = new(ReferenceEqualityComparer.Instance);
 
@@ -257,6 +259,13 @@ public sealed class DefragEngine
                       "1 large file: no gap for the whole file, so it was joined into a few large pieces")
                 : L.T($"{Fmt.Number(inPieces)} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
                       $"{Fmt.Number(inPieces)} large files: no gap for the whole file, so they were joined into a few large pieces"));
+        int bigLeft = _bigLeft.Count(f => f.Fragments > 1);
+        if (bigLeft > 0)
+            Remark(bigLeft == 1
+                ? L.T("1 große Datei: nur ein kleiner Rest liegt woanders, ganz neu schreiben lohnt nicht; sie bleibt so",
+                      "1 large file: only a small remainder lies elsewhere, rewriting it whole is not worth it; it stays as is")
+                : L.T($"{Fmt.Number(bigLeft)} große Dateien: nur ein kleiner Rest liegt woanders, ganz neu schreiben lohnt nicht; sie bleiben so",
+                      $"{Fmt.Number(bigLeft)} large files: only a small remainder lies elsewhere, rewriting them whole is not worth it; they stay as they are"));
         if (_noSpace.Count > 0)
             Remark(L.T($"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
                      $"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
@@ -330,7 +339,7 @@ public sealed class DefragEngine
         if (split.Any(f => f.Movable))
         {
             var set = new HashSet<FileItem>(split, ReferenceEqualityComparer.Instance);
-            Defragment(2, set.Contains);
+            Defragment(2, set.Contains, whole: true);
         }
         // Gründe getrennt nennen: komprimiert ist weder gesperrt noch ausgeschlossen
         foreach (var f in split)
@@ -362,7 +371,8 @@ public sealed class DefragEngine
     /// <summary>Fügt fragmentierte Dateien zusammen (bei SSDs nur stark zersplitterte).</summary>
     private void Defragment(int minFragments) => Defragment(minFragments, null);
 
-    private void Defragment(int minFragments, Func<FileItem, bool>? only)
+    /// <summary><paramref name="whole"/>: auch ein großes Stück mit kleinem Rest zusammenfügen (vom Nutzer gewählte Dateien).</summary>
+    private void Defragment(int minFragments, Func<FileItem, bool>? only, bool whole = false)
     {
         List<FileItem> list;
         // unter der Sperre nur auswählen, sortiert wird danach (die Oberfläche liest dasselbe Modell)
@@ -388,6 +398,13 @@ public sealed class DefragEngine
             if (!ok) ok = JoinInPlace(f, aroundLargest: true);
             // 2. Am Ort verlängern: hinter dem ersten Stück ist genug frei für den Rest
             if (!ok) ok = JoinInPlace(f, aroundLargest: false);
+            // 2b. ein großes Stück (ab 64 MB) mit höchstens 10 % Rest, z. B. eine gewachsene VM-Datei: nicht für ein paar MB ganz
+            //     neu schreiben (Optimieren schriebe sie sonst zweimal, jede Nacht wieder); zählt auch nicht als Zersplitterung
+            if (!ok && !whole && MostlyOnePiece(f))
+            {
+                _bigLeft.Add(f);
+                ok = true;
+            }
 
             // 3. Sonst als Ganzes in die erste passende Lücke (vorn = schneller auf HDDs); war das Ziel seit der Analyse
             //    belegt worden, ist es jetzt als fremd gebucht: mit der nächsten Lücke neu planen
@@ -423,6 +440,12 @@ public sealed class DefragEngine
             if (!ok && f.Fragments > 1) Skip(f);
             Advance(n);
         }
+    }
+
+    private bool MostlyOnePiece(FileItem f)
+    {
+        long big = _m.BigPiece, largest = Extents.Pieces(f.Extents, big).Largest;
+        return largest >= big && largest * 10 >= f.Clusters * 9;
     }
 
     /// <summary>Am Ort zusammenfügen: das größte bzw. erste Stück bleibt, die übrigen direkt davor und dahinter, wenn dort frei.</summary>

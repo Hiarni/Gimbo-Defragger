@@ -1119,4 +1119,47 @@ public class Audit_engineTests
         // gilt als erledigt, nicht als „übersprungen, keine Lücke“
         Assert.Equal(0, r.FilesSkipped);
     }
+
+    /// <summary>800-MB-VM-Datei mit 1 MB Anhang woanders, hinter beiden Stücken liegt etwas (am Ort geht es nicht).</summary>
+    private static (SimVolume Vol, FileItem Vm) GrownVm()
+    {
+        var vol = new SimVolume(new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = 800_000, TotalBytes = 800_000 * 4096L, Media = MediaKind.Hdd });
+        ulong id = 100;
+        FileItem Item(string name, long clusters, int ageDays) => new() { Id = id++, ParentId = 5, Name = name, Size = clusters * 4096, Modified = DateTime.Now.AddDays(-ageDays) };
+        for (int i = 0; i < 200; i++) vol.AddFile(Item($"f{i}", 100, 400), [new Extent(0, i * 100L, 100)]);
+        var vm = Item("disk.vhdx", 200_256, 1);
+        vol.AddFile(vm, [new Extent(0, 20_000, 200_000), new Extent(200_000, 300_000, 256)]);
+        vol.AddFile(Item("after", 100, 400), [new Extent(0, 220_000, 100)]);
+        vol.AddFile(Item("after2", 100, 400), [new Extent(0, 300_256, 100)]);
+        vol.FinishSetup();
+        return (vol, vm);
+    }
+
+    [Theory]
+    [InlineData(JobKind.Defragment)]
+    [InlineData(JobKind.Optimize)]
+    public void A_grown_vm_file_is_not_rewritten_whole_for_a_small_remainder(JobKind job)
+    {
+        var (vol, vm) = GrownVm();
+        var s = new AppSettings { LargeFileMb = 100, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        // zählt mit 1 MB, nicht mit 800 MB (löste sonst die Pflege aus)
+        Assert.True(model.ComputeStats().Fragmentation < 0.01, $"{model.ComputeStats().Fragmentation:P1}");
+        var r = engine.Run(job, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.True(r.BytesMoved < 10L << 20, $"{r.BytesMoved >> 20} MB verschoben");
+        Assert.Equal(20_000, vol.TruthOf(vm.Id)[0].Lcn);
+        Assert.Contains(r.Notes, n => n.Contains("1 große Datei") || n.Contains("1 large file"));
+    }
+
+    [Fact]
+    public void A_chosen_large_file_is_still_joined_whole()
+    {
+        var (vol, vm) = GrownVm();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Only = f => f.Id == vm.Id;
+        engine.Run(JobKind.Files, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Single(vol.TruthOf(vm.Id));
+    }
 }
