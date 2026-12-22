@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using GimboDefragger.Core.Automation;
+using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Tests;
 
@@ -99,6 +100,80 @@ public class StarterTests
             using var p = Process.Start(psi)!;
             Assert.True(p.WaitForExit(10000));
             Assert.Equal(7, p.ExitCode);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void The_starter_tells_gimbo_the_callers_folder()
+    {
+        // Gimbo läuft im Programmordner; „--files spiel.pak“ aus D:\Spiele meint D:\Spiele\spiel.pak
+        if (Starter.Embedded is not { } bytes) return;
+        string dir = NewDir(), caller = NewDir(), exe = Path.Combine(dir, "Gimbo Defragger.exe"), output = Path.Combine(dir, "env.txt");
+        try
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+            var psi = new ProcessStartInfo(Starter.Provide(exe, bytes), $"/c (cd & set GIMBO_CWD) > \"{output}\"") { UseShellExecute = false, WorkingDirectory = caller };
+            psi.Environment["__COMPAT_LAYER"] = "RunAsInvoker";
+            psi.Environment["GIMBO_CWD"] = @"C:\untergeschoben";
+            using (var p = Process.Start(psi)!) Assert.True(p.WaitForExit(10000));
+            string text = "";
+            for (int i = 0; i < 100 && !text.Contains("GIMBO_CWD", StringComparison.Ordinal); i++)
+            {
+                Thread.Sleep(100);
+                try { text = File.ReadAllText(output); } catch (IOException) { }
+            }
+            var lines = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(dir.TrimEnd('\\'), lines[0].TrimEnd('\\'), ignoreCase: true); // Gimbo selbst im Programmordner
+            Assert.Equal("GIMBO_CWD=" + caller.TrimEnd('\\'), lines[1].TrimEnd('\\'), ignoreCase: true);
+            Assert.Equal(Path.Combine(caller, "spiel.pak"), CommandLine.Parse(["--files", "spiel.pak"], caller).Paths.Single());
+            Assert.Equal(@"D:\", CommandLine.Parse(["--files", "D:"], caller).Paths.Single());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+            try { Directory.Delete(caller, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void The_starter_passes_the_exit_code_to_a_console()
+    {
+        // Befehlszeile: Gimbo hängt sich an die Konsole seines Aufrufers (des Starters), Fehlercodes kommen bei „start /wait“ an
+        if (Starter.Embedded is not { } bytes) return;
+        string dir = NewDir(), exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        try
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+            string start = Starter.Provide(exe, bytes);
+            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{start}\" /c exit 5\"") { UseShellExecute = false, CreateNoWindow = true };
+            psi.Environment["__COMPAT_LAYER"] = "RunAsInvoker";
+            using var p = Process.Start(psi)!;
+            Assert.True(p.WaitForExit(10000));
+            Assert.Equal(5, p.ExitCode);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void A_missing_program_fails_quietly_for_gimbos_own_restart()
+    {
+        // ohne EXE: Fehlercode statt Meldungsfenster, sonst hinge Gimbos Neustart (wartet auf den Starter, um zurückzurollen)
+        if (Starter.Embedded is not { } bytes) return;
+        string dir = NewDir();
+        try
+        {
+            var psi = new ProcessStartInfo(Starter.Provide(Path.Combine(dir, "Gimbo Defragger.exe"), bytes), "--restart") { UseShellExecute = false };
+            psi.Environment["__COMPAT_LAYER"] = "RunAsInvoker";
+            using var p = Process.Start(psi)!;
+            Assert.True(p.WaitForExit(10000));
+            Assert.Equal(2, p.ExitCode);
         }
         finally
         {

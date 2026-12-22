@@ -69,7 +69,22 @@ public static class CommandLine
     }
 
     /// <summary>Action None, wenn die Argumente nur Programmschalter enthalten.</summary>
-    public static CliCommand Parse(IReadOnlyList<string> args)
+    /// <summary>Vom Starter (app\starter): der Ordner, aus dem Gimbo aufgerufen wurde; Gimbo selbst läuft im Programmordner.</summary>
+    public const string CallerDirVariable = "GIMBO_CWD";
+
+    private static string? _callerDir;
+
+    /// <summary>Einmal beim Start: Ordner des Aufrufers übernehmen und aus der Umgebung nehmen (sonst erbten ihn Programme, die Gimbo startet).</summary>
+    public static void TakeCallerDir()
+    {
+        var d = Environment.GetEnvironmentVariable(CallerDirVariable);
+        Environment.SetEnvironmentVariable(CallerDirVariable, null);
+        _callerDir = d is { Length: > 0 } && Path.IsPathFullyQualified(d) ? d : null;
+    }
+
+    public static CliCommand Parse(IReadOnlyList<string> args) => Parse(args, _callerDir);
+
+    internal static CliCommand Parse(IReadOnlyList<string> args, string? callerDir)
     {
         CliAction action = CliAction.None;
         JobKind job = JobKind.Analyze;
@@ -103,7 +118,8 @@ public static class CommandLine
                 try
                 {
                     // reines „D:“ meint das ganze Laufwerk, nicht den aktuellen Ordner darauf (so löst Windows „D:“ auf)
-                    paths.Add(DriveOf(p) is { } dr && p.TrimEnd('\\', '/').Length == 2 ? dr + "\\" : Path.GetFullPath(p));
+                    paths.Add(DriveOf(p) is { } dr && p.TrimEnd('\\', '/').Length == 2 ? dr + "\\"
+                        : callerDir != null ? Path.GetFullPath(p, callerDir) : Path.GetFullPath(p));
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
                 {

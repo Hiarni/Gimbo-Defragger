@@ -29,6 +29,18 @@ public static partial class ConsoleOut
         }
     }
 
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FreeConsole();
+
+    public static void Release()
+    {
+        if (_attached != true) return;
+        try { Console.Out.Flush(); } catch { }
+        FreeConsole();
+        _attached = false;
+    }
+
     public static void Write(string text)
     {
         if (!Available) return;

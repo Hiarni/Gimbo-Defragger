@@ -5,7 +5,24 @@
 #include <windows.h>
 #include <wchar.h>
 
+#pragma comment(lib, "user32.lib")
+
 static const wchar_t* const Prefixes[] = { L"DOTNET_", L"COMPlus_", L"CORECLR_", L"COR_", L"COREHOST_" };
+
+// Aufrufe, die Gimbo selbst oder der Deinstaller macht, und der Zeitplan nachts: dort hält ein Meldungsfenster nur auf
+static const wchar_t* const Quiet[] = { L"--restart", L"--deinstallieren", L"--auto" };
+
+static void ShowStartError(const wchar_t* exe, const wchar_t* args, DWORD error)
+{
+    for (int i = 0; i < (int)(sizeof Quiet / sizeof *Quiet); i++)
+        if (wcsstr(args, Quiet[i])) return;
+    wchar_t reason[512] = L"";
+    FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error, 0, reason, 512, NULL);
+    BOOL german = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+    static wchar_t text[33000];
+    swprintf_s(text, 33000, german ? L"Gimbo Defragger lässt sich nicht starten:\n%s\n\n%s" : L"Gimbo Defragger cannot be started:\n%s\n\n%s", exe, reason);
+    MessageBoxW(NULL, text, L"Gimbo Defragger", MB_OK | MB_ICONERROR);
+}
 
 static void ClearRuntimeVariables(void)
 {
@@ -50,6 +67,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     swprintf_s(line, len, L"\"%s\" %s", exe, rest);
 
     ClearRuntimeVariables();
+    // Gimbo läuft im Programmordner (DLL-Suche); relative Pfade auf der Befehlszeile meinen aber den Ordner des Aufrufers
+    static wchar_t cwd[32768];
+    DWORD c = GetCurrentDirectoryW(32768, cwd);
+    SetEnvironmentVariableW(L"GIMBO_CWD", c > 0 && c < 32768 ? cwd : NULL);
+    // aus einer Konsole aufgerufen: an sie hängen, damit Gimbo dort Hilfe und Ergebnis ausgibt (es hängt sich an die Konsole seines
+    // Aufrufers, also dieses Starters), und auf das Ende warten, um den Exit-Code weiterzugeben
+    BOOL console = AttachConsole(ATTACH_PARENT_PROCESS);
 
     wchar_t dir[32768];
     wcscpy_s(dir, 32768, exe);
@@ -61,11 +85,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     si.wShowWindow = own.wShowWindow;
     si.lpTitle = own.lpTitle;
     PROCESS_INFORMATION pi;
-    if (!CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) return (int)GetLastError();
+    if (!CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi))
+    {
+        DWORD error = GetLastError();
+        ShowStartError(exe, rest, error);
+        return (int)error;
+    }
     CloseHandle(pi.hThread);
     // Deinstallieren: der Deinstaller wartet auf das Aufräumen, bevor er die Dateien löscht
     DWORD code = 0;
-    if (wcsstr(rest, L"--deinstallieren") && WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    if ((console || wcsstr(rest, L"--deinstallieren")) && WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     return (int)code;
 }

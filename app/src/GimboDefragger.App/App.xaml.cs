@@ -34,6 +34,8 @@ public partial class App
     /// direkten Start, damit ein Update zurückgerollt wird und diese Instanz weiterläuft.</summary>
     private static void StartGimbo(string exe, string args)
     {
+        // aus einer Konsole aufgerufen: sie loslassen, sonst hielte sich der Starter an ihr fest und wartete auf das neue Gimbo
+        ConsoleOut.Release();
         string launch = LaunchPath(exe);
         using var p = Process.Start(new ProcessStartInfo(launch, args) { UseShellExecute = false })!;
         // der Starter endet gleich nach dem Start und gibt dessen Fehlercode zurück
@@ -129,6 +131,7 @@ public partial class App
         ProcessGuard.EnableRedirectionGuard();
         if (!File.Exists(ExePath) && File.Exists(final)) AppUpdate.RunningExe = ExePath = final;
         base.OnStartup(e);
+        CommandLine.TakeCallerDir();
         var args = e.Args;
         if (Has(args, "--deinstallieren"))
         {
