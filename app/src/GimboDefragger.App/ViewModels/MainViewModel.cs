@@ -1952,12 +1952,18 @@ public sealed partial class MainViewModel : ObservableObject
             }
             if (_afterThisRun == value) return;
             _afterThisRun = value;
+            _afterChosen = DateTime.Now;
             OnPropertyChanged();
             OnPropertyChanged(nameof(AfterThisRunIndex));
         }
     }
 
     private AfterRunAction? _afterThisRun;
+
+    /// <summary>Wann „Danach“ während des Laufs gewählt wurde: Ruhe am PC zählt erst ab da.</summary>
+    private DateTime _afterChosen;
+
+    private DateTime QuietSince => _afterChosen > _batchStarted ? _afterChosen : _batchStarted;
 
     /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (Prüfen/TRIM, Leerlauf, Fortsetzen: nichts).</summary>
     private AfterRunAction AfterDefault =>
@@ -2046,10 +2052,10 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AfterThisRunIndex));
         _userStopped = false;
         _batchDrives.Clear();
-        BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, _batchStarted, after));
+        BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, QuietSince, after));
         // die Danach-Aktion nachreichen, falls aus der Vorbereitung kein neuer Durchgang wird (sonst ginge sie verloren)
         _deferredAfter = preparing && !noAfter && done.Count > 0
-            ? new BatchOutcome(automatic, done.Count, false, _batchIdleOnly, _batchLightOnly, _batchStarted, after)
+            ? new BatchOutcome(automatic, done.Count, false, _batchIdleOnly, _batchLightOnly, QuietSince, after)
             : null;
     }
 

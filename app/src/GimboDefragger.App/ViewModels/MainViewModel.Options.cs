@@ -304,6 +304,7 @@ public sealed partial class MainViewModel
         {
             Settings.After = (AfterRunAction)Math.Clamp(value, 0, 4);
             Settings.Save();
+            if (AnyRunning) _afterChosen = DateTime.Now;
             OnPropertyChanged();
             OnPropertyChanged(nameof(AfterThisRunIndex));
         }

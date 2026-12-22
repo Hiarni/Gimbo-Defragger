@@ -90,6 +90,20 @@ public class Audit_round24Tests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Theory]
+    [InlineData(0.7, 0.7, "Wait")]   // TRIM von 40 s, seither niemand am PC: warten statt auslassen
+    [InlineData(0.7, 0.5, "Wait")]   // nach dem Klick noch kurz die Maus bewegt
+    [InlineData(1.5, 2.5, "Go")]     // vor 1,5 Minuten gewählt, seit 2,5 Minuten Ruhe
+    [InlineData(7.5, 7.6, "Go")]     // „Danach“ 30 s nach dem Start eines 8-Minuten-Laufs gewählt: zählt ab der Wahl
+    [InlineData(8, 1, "InUse")]      // jemand hat vor einer Minute etwas eingegeben
+    [InlineData(0.7, 0.3, "InUse")]  // kurzer Lauf, aber seither benutzt
+    [InlineData(60, 10, "Go")]       // langer Lauf: 10 Minuten Ruhe reichen
+    public void Power_after_a_run_waits_for_quiet_instead_of_giving_up(double sinceMin, double idleMin, string expected)
+    {
+        var r = GimboDefragger.App.Services.AfterRunLogic.Power(TimeSpan.FromMinutes(sinceMin), TimeSpan.FromMinutes(idleMin));
+        Assert.Equal(expected, r.ToString());
+    }
+
     [Fact]
     public void Uninstall_leaves_a_data_folder_that_another_program_created()
     {

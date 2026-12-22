@@ -17,4 +17,18 @@ public static class AfterRunLogic
     /// <summary>chosen: für diesen Durchgang gewählt (Leiste, Infobereich), sonst gilt die gespeicherte Einstellung.</summary>
     public static AfterRunAction Decide(AfterRunAction? chosen, AfterRunAction saved, bool blocked, int completed) =>
         blocked || completed == 0 ? AfterRunAction.Nothing : chosen ?? saved;
+
+    public enum PowerCheck { Go, Wait, InUse }
+
+    /// <summary>
+    /// Ausschalten nur, wenn seit Beginn des Durchgangs (oder seit „Danach“ gewählt wurde) niemand etwas eingegeben hat, höchstens
+    /// 10 Minuten zurück, mindestens 2: endet der Lauf früher und kam seither nichts, warten, bis 2 Minuten Ruhe sind.
+    /// </summary>
+    public static PowerCheck Power(TimeSpan sinceStart, TimeSpan idle)
+    {
+        var need = TimeSpan.FromMinutes(Math.Clamp(sinceStart.TotalMinutes, 2, 10));
+        if (idle >= need) return PowerCheck.Go;
+        // die Maus nach dem Klick auf Start noch wegbewegen zählt nicht als Benutzen
+        return idle + TimeSpan.FromSeconds(15) >= sinceStart ? PowerCheck.Wait : PowerCheck.InUse;
+    }
 }

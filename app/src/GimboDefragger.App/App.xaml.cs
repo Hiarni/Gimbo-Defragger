@@ -740,6 +740,12 @@ public partial class App
             : AfterRunLogic.Decide(outcome.AfterThisRun, _settings.After,
                 AfterRunLogic.Blocked(outcome.AfterThisRun, outcome.Stopped, filesOnly: false, outcome.IdleOnly || outcome.LightOnly), outcome.Completed);
         bool power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
+        if (power && outcome.Started == default) outcome = outcome with { Started = DateTime.Now };
+        if (power && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait && UserPresence.FullscreenApp() == null)
+        {
+            _ = WaitForQuietAsync(outcome);
+            return;
+        }
         if (power && PcInUse(outcome.Started) is { } why)
         {
             ShowNotice(new Notice(NoticeKind.Warning, action switch
@@ -777,16 +783,30 @@ public partial class App
         if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
     }
 
-    /// <summary>Grund, den PC nicht auszuschalten, oder null: keine Eingabe seit Beginn des Durchgangs, höchstens in den letzten 10 Minuten (wer „Danach“ kurz nach dem Start wählt, soll nicht ausgebremst werden), mindestens 2 Minuten.</summary>
+    private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.IdleTime());
+
+    /// <summary>Grund, den PC nicht auszuschalten, oder null (Regel in <see cref="AfterRunLogic.Power"/>).</summary>
     private static string? PcInUse(DateTime started)
     {
-        var since = started == default ? TimeSpan.Zero : DateTime.Now - started;
-        var need = TimeSpan.FromMinutes(Math.Clamp(since.TotalMinutes, 2, 10));
         if (UserPresence.FullscreenApp() != null)
             return L.T("Ein Programm läuft im Vollbild.", "A program is running full screen.");
-        if (UserPresence.IdleTime() < need)
+        if (QuietCheck(started) != AfterRunLogic.PowerCheck.Go)
             return L.T("Der PC wurde während des Laufs benutzt.", "The PC was in use during the run.");
         return null;
+    }
+
+    /// <summary>Kurzer Lauf ohne Eingabe seither: bis 2 Minuten Ruhe warten, dann wie sonst entscheiden; startet inzwischen ein Lauf, gilt dessen Ende.</summary>
+    private async Task WaitForQuietAsync(BatchOutcome outcome)
+    {
+        while (!_exiting && _vm is { AnyRunning: false } && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait)
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        if (_exiting || _vm == null) return;
+        if (_vm.AnyRunning)
+        {
+            _vm.ReleaseHeldReports(show: !outcome.Automatic);
+            return;
+        }
+        OnBatchFinished(outcome);
     }
 
     /// <summary>Windows hat Energiesparen, Ruhezustand oder Herunterfahren abgelehnt: sagen, warum der PC noch an ist (powercfg-Hinweis nur beim Ruhezustand).</summary>
