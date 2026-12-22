@@ -57,7 +57,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - Page file, hibernation file, NTFS metadata, shadow copies and locked files stay where they are; the MFT only on request.
 - On drives with restore points Gimbo only joins files, so Windows does not delete restore points.
 - Windows locks Xbox game drives against other programs; Gimbo maintains them through Windows' drive optimizer.
-- Schedule, start with Windows and resuming are only available with the setup, not the portable version.
+- Schedule, start with Windows and resuming are only available with the setup and from Windows 11; on Windows 10 and with the portable version, you start Gimbo by hand.
 
 ## What you can rely on
 

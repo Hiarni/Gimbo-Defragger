@@ -57,7 +57,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien bleiben, wo sie sind; die MFT nur auf Wunsch.
 - Auf Laufwerken mit Wiederherstellungspunkten fügt Gimbo nur Dateien zusammen, damit Windows keine Punkte löscht.
 - Xbox-Spielelaufwerke sperrt Windows für Fremdprogramme; die pflegt Gimbo über die Laufwerksoptimierung von Windows.
-- Zeitplan, Start mit Windows und Fortsetzen gibt es nur mit dem Setup, nicht mit der portablen Version.
+- Zeitplan, Start mit Windows und Fortsetzen gibt es nur mit dem Setup und ab Windows 11; unter Windows 10 und mit der portablen Version startet man Gimbo von Hand.
 
 ## Darauf ist Verlass
 
