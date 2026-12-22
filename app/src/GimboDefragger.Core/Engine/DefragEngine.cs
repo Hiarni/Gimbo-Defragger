@@ -556,7 +556,9 @@ public sealed class DefragEngine
             // nur nach vorn oder zum Zusammenfügen, nie nach hinten
             if (target >= 0 && (target < f.FirstLcn || f.Fragments > 1))
             {
-                if (MoveFile(f, target)) cursor = target + f.Clusters;
+                // nur nach vorn gelegt rückt die Stelle weiter; weiter hinten zusammengefügt käme sonst keine weitere mehr nach vorn
+                long was = f.FirstLcn;
+                if (MoveFile(f, target) && target < was) cursor = target + f.Clusters;
             }
             // liegt schon direkt am Gelegten: die nächsten dahinter statt in Löcher davor (Ladereihenfolge); weiter hinten
             // nicht, sonst käme keine weitere mehr nach vorn

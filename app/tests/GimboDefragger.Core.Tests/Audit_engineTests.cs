@@ -763,6 +763,30 @@ public class Audit_engineTests
     }
 
     [Fact]
+    public void Boot_optimize_joining_a_split_file_far_back_does_not_hold_back_the_next()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        // wie oben, nur liegt A in zwei Stücken: sie wird hinten zusammengefügt, B soll trotzdem nach vorn
+        vol.AddFile(ids.Item("fill1.dat", 4900), [new Extent(0, 100, 4900)]);
+        var b = ids.Item("b.pf", 50);
+        vol.AddFile(b, [new Extent(0, 5000, 50)]);
+        vol.AddFile(ids.Item("fill2.dat", 2950), [new Extent(0, 5050, 2950)]);
+        var a = ids.Item("a.pf", 300);
+        vol.AddFile(a, [new Extent(0, 8000, 150), new Extent(150, 8200, 150)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        var boot = new[] { a, b }.Select(x => model.Files.First(f => f.Id == x.Id)).ToList();
+        foreach (var f in boot) f.Flags |= FileFlags.Boot;
+        model.BuildMap(2000);
+        engine.BootOrder = boot.Select(f => model.PathOf(f)).ToList();
+        engine.Run(JobKind.BootOptimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Single(vol.TruthOf(a.Id));
+        Assert.True(vol.TruthOf(b.Id)[0].Lcn < 100, $"B {vol.TruthOf(b.Id)[0].Lcn}");
+    }
+
+    [Fact]
     public void Closing_gaps_alone_moves_old_large_files_in_front_out_of_the_way()
     {
         var vol = Small();
