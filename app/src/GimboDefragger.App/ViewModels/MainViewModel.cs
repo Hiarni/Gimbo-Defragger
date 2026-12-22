@@ -1963,6 +1963,10 @@ public sealed partial class MainViewModel : ObservableObject
                 _resumeAfter = null; // nur dieses eine Mal
             }));
         await Task.WhenAll(tasks);
+        // während der Vorbereitung anderweitig belegt (z. B. Analyse von Hand): später erneut versuchen, nicht erst beim nächsten Start
+        foreach (var (run, drive) in jobs)
+            if (drive.IsWorking && !_batchDrives.Contains(drive) && !ShuttingDown && Settings.Pending.Any(p => ReferenceEquals(p, run)) && !_leftovers.Contains(run))
+                _leftovers.Add(run);
         if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
     }
 
