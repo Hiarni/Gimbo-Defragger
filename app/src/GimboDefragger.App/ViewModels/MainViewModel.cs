@@ -1963,7 +1963,8 @@ public sealed partial class MainViewModel : ObservableObject
             }
             if (_afterThisRun == value) return;
             _afterThisRun = value;
-            _afterChosen = DateTime.Now;
+            // nur eine Wahl stempelt: das Vergessen am Ende des Durchgangs setzte sonst „seit wann Ruhe“ auf jetzt
+            if (value != null) _afterChosen = DateTime.Now;
             OnPropertyChanged();
             OnPropertyChanged(nameof(AfterThisRunIndex));
         }
@@ -2040,6 +2041,7 @@ public sealed partial class MainViewModel : ObservableObject
         StatusLine = title;
         LoadHistory();
         var after = AfterThisRun;
+        var quietSince = QuietSince;
         bool stopped = _userStopped || cancelled > 0;
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
         bool noAfter = AfterRunLogic.Blocked(after, stopped, filesOnly, _batchIdleOnly || _batchResumedOnly || _batchLightOnly);
@@ -2063,10 +2065,10 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AfterThisRunIndex));
         _userStopped = false;
         _batchDrives.Clear();
-        BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, QuietSince, after));
+        BatchFinished?.Invoke(new BatchOutcome(automatic, completed, stopped, _batchIdleOnly, _batchLightOnly, quietSince, after));
         // die Danach-Aktion nachreichen, falls aus der Vorbereitung kein neuer Durchgang wird (sonst ginge sie verloren)
         _deferredAfter = preparing && !noAfter && done.Count > 0
-            ? new BatchOutcome(automatic, done.Count, false, _batchIdleOnly, _batchLightOnly, QuietSince, after)
+            ? new BatchOutcome(automatic, done.Count, false, _batchIdleOnly, _batchLightOnly, quietSince, after)
             : null;
     }
 
