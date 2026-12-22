@@ -1022,8 +1022,17 @@ public sealed class DefragEngine
                 if (_vol.IsFreeNow(r.Lcn, r.Length)) continue;
                 if (!_vol.IsAlive()) throw Gone();
                 // inzwischen von außen belegt: nur die wirklich belegten Teile merken, nicht den ganzen Zielbereich
-                // (eine kleine Protokolldatei soll keine 20-GB-Lücke kosten); ohne Belegungsabfrage nichts buchen
-                BookForeign(_vol.UsedIn(r.Lcn, r.Length));
+                // (eine kleine Protokolldatei soll keine 20-GB-Lücke kosten); ohne Belegungsabfrage nichts buchen.
+                // Abgefragt wird die ganze Lücke um das Ziel (höchstens ±16 Mi Cluster): ein Download dort belegt meist mehr als
+                // dieses eine Ziel, sonst bekäme die nächste Datei den Platz direkt dahinter und scheiterte ebenso
+                long from = r.Lcn, to = r.End;
+                lock (_m.Sync)
+                    if (_m.Free.GapAtOrAfter(r.Lcn) is { } g && g.Lcn <= r.Lcn)
+                    {
+                        from = Math.Max(g.Lcn, r.Lcn - (1L << 24));
+                        to = Math.Min(g.End, r.End + (1L << 24));
+                    }
+                BookForeign(_vol.UsedIn(from, to - from));
                 return false;
             }
         }

@@ -1243,4 +1243,36 @@ public class Audit_engineTests
         var r = engine.Run(JobKind.Defragment, CancellationToken.None);
         Assert.True(est.Bytes < 10L << 20 && r.BytesMoved < 10L << 20, $"Schätzung {est.Bytes >> 20} MB, geschrieben {r.BytesMoved >> 20} MB");
     }
+
+    [Fact]
+    public void Space_taken_after_the_analysis_does_not_make_every_following_file_fail()
+    {
+        var vol = new SimVolume(new VolumeInfo { Root = @"X:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = 100_000, TotalBytes = 100_000 * 4096L, Media = MediaKind.Hdd })
+        { CheckpointEvery = 0 };
+        vol.Reserve(0, 16);
+        ulong id = 100;
+        long at = 16;
+        var files = new List<FileItem>();
+        FileItem Tiny(string name) => new() { Id = id++, ParentId = 5, Name = name, Size = 4096, Modified = DateTime.Now.AddDays(-400) };
+        for (int i = 0; i < 40; i++)
+        {
+            var f = new FileItem { Id = id++, ParentId = 5, Name = $"spiel{i}.pak", Size = 100 * 4096, Modified = DateTime.Now.AddDays(-400) };
+            // zwei Stücke, ringsum belegt: am Ort zusammenfügen geht nicht
+            vol.AddFile(Tiny($"n{i}a"), [new Extent(0, at, 1)]);
+            vol.AddFile(f, [new Extent(0, at + 1, 50), new Extent(50, at + 52, 50)]);
+            vol.AddFile(Tiny($"n{i}b"), [new Extent(0, at + 51, 1)]);
+            vol.AddFile(Tiny($"n{i}c"), [new Extent(0, at + 102, 1)]);
+            files.Add(f);
+            at += 103;
+        }
+        vol.FinishSetup();
+        var s = new AppSettings { HddLargeToEnd = false, HddConsolidate = false, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        // nach der Analyse schreibt ein anderes Programm 20 000 Cluster direkt hinter die Dateien
+        vol.AddFile(new FileItem { Id = 999_999, ParentId = 5, Name = "neues Spiel.pak", Size = 20_000 * 4096 }, [new Extent(0, at, 20_000)]);
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        Assert.Null(vol.Verify());
+        int joined = files.Count(f => vol.TruthOf(f.Id).Length == 1);
+        Assert.True(joined >= 38, $"zusammengefügt {joined}/40");
+    }
 }
