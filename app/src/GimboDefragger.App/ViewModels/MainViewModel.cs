@@ -2153,6 +2153,8 @@ public sealed partial class MainViewModel : ObservableObject
         _autoPausedDrives.Remove(d);
         _batteryPausedDrives.Remove(d);
         if (resume) _autoJobs.Remove(d);
+        // im Akkubetrieb von Hand fortgesetzt: die Akku-Prüfung soll es nicht gleich wieder anhalten
+        if (resume && OnBattery()) _batterySeen.Add(d);
     }
 
     [RelayCommand]
@@ -2217,6 +2219,8 @@ public sealed partial class MainViewModel : ObservableObject
             _autoJobs.ExceptWith(running);
             _autoPausedDrives.Clear();
             _batteryPausedDrives.Clear();
+            // „Alle pausieren“ davor hat vergessen, was im Akkubetrieb schon weiterlaufen durfte
+            if (OnBattery()) _batterySeen.UnionWith(running);
         }
     }
 
