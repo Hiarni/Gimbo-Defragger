@@ -135,6 +135,9 @@ begin
   DeleteFile(D + '{#AppExe}');
   DeleteFile(D + '{#AppExe}.old');
   DeleteFile(D + '{#AppExe}.new');
+  // den Starter legt Gimbo nach einem Update selbst ab, dazu Reste von Updates
+  DeleteFile(D + '{#AppStart}');
+  DelTree(D + '.gimbo-update-*', False, True, False);
   // der Deinstaller aus dem alten Eintrag, nur wenn er wirklich in diesem Ordner liegt
   if (OldUninst <> '') and (CompareText(AddBackslash(ExtractFileDir(OldUninst)), D) = 0) then
   begin

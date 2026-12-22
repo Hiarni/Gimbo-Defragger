@@ -44,7 +44,7 @@ public static class InstallInfo
     }
 
     /// <summary>Beim Deinstallieren (--deinstallieren): Gimbo sicher beenden, Aufgaben und Explorer-Menü entfernen, die Laufwerksoptimierung von Windows wieder einschalten; Einstellungen und Verlauf bleiben.</summary>
-    public static void Cleanup()
+    public static void Cleanup(string exePath)
     {
         try
         {
@@ -74,6 +74,8 @@ public static class InstallInfo
         }
         catch { }
         try { WindowsTasks.RemoveAll(); } catch { }
+        // den Starter legt Gimbo nach einem Update selbst ab: ein älterer Deinstaller kennt ihn nicht (läuft er gerade, löscht ihn der Deinstaller)
+        try { if (exePath.Length > 0) File.Delete(Path.Combine(Path.GetDirectoryName(exePath)!, Starter.Name)); } catch { }
         try { ExplorerMenu.Set(false, ""); } catch { }
         // Browserdaten des Berichtsfensters
         try { AdminFolder.DeleteIfSafe(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GimboDefragger")); } catch { }

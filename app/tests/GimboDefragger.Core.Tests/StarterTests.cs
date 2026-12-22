@@ -180,4 +180,36 @@ public class StarterTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void Old_shortcuts_to_the_exe_are_pointed_at_the_starter()
+    {
+        // Setup 3.0.6 trug Startmenü und Desktop auf die EXE ein; ein Update aus dem Programm stellt sie auf den Starter um
+        string dir = NewDir(), exe = Path.Combine(dir, "Gimbo Defragger.exe"), start = Path.Combine(dir, Starter.Name);
+        string lnk = Path.Combine(dir, "Gimbo Defragger.lnk"), other = Path.Combine(dir, "Anderes.lnk"), otherExe = Path.Combine(dir, "Anderes.exe");
+        try
+        {
+            File.WriteAllBytes(exe, [0]);
+            File.WriteAllBytes(start, [0]);
+            File.WriteAllBytes(otherExe, [0]);
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            foreach (var (path, target) in new[] { (lnk, exe), (other, otherExe) })
+            {
+                var s = shell.CreateShortcut(path);
+                s.TargetPath = target;
+                s.Save();
+            }
+            Assert.True(StarterLinks.Repoint(lnk, exe, start));
+            Assert.Equal(start, (string)shell.CreateShortcut(lnk).TargetPath, ignoreCase: true);
+            Assert.StartsWith(exe, (string)shell.CreateShortcut(lnk).IconLocation, StringComparison.OrdinalIgnoreCase);
+            Assert.False(StarterLinks.Repoint(lnk, exe, start)); // schon umgestellt
+            Assert.False(StarterLinks.Repoint(other, exe, start));
+            Assert.Equal(otherExe, (string)shell.CreateShortcut(other).TargetPath, ignoreCase: true);
+            Assert.False(StarterLinks.Repoint(Path.Combine(dir, "fehlt.lnk"), exe, start));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }

@@ -136,7 +136,7 @@ public partial class App
         if (Has(args, "--deinstallieren"))
         {
             // vom Setup beim Entfernen gestartet: ohne Fenster aufräumen
-            InstallInfo.Cleanup();
+            InstallInfo.Cleanup(ExePath);
             Shutdown(0);
             return;
         }
@@ -342,6 +342,12 @@ public partial class App
             ShowNotice(new Notice(NoticeKind.Warning, L.T("Wiederherstellung unvollständig", "Restore incomplete"),
                 L.T($"Nicht eingespielt (Datei gesperrt oder eine Verknüpfung): {string.Join(", ", _restoreFailed)}. Bitte die Sicherung erneut wiederherstellen.",
                     $"Not restored (file locked or a link): {string.Join(", ", _restoreFailed)}. Please restore the backup again.")));
+        if (!demo)
+        {
+            // ältere Setups trugen Startmenü, Desktop und Win+R auf die EXE ein, ein Update aus dem Programm ändert das nicht
+            var exe = ExePath;
+            _ = Task.Run(() => { try { StarterLinks.PointToStarter(exe, LaunchPath(exe)); } catch (Exception ex) { Debug.WriteLine(ex); } });
+        }
         if (!demo && _settings.ExplorerMenu)
         {
             // Pfad auffrischen, falls die EXE verschoben wurde (im Hintergrund); klappt das nicht, den Schalter an den echten Zustand angleichen.
