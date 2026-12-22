@@ -61,6 +61,8 @@ public class StarterTests
             psi.Environment["DOTNET_EnableEventPipe"] = "1";
             psi.Environment["COMPlus_EnableEventPipe"] = "1";
             psi.Environment["CORECLR_ENABLE_PROFILING"] = "1";
+            psi.Environment["COR_ENABLE_PROFILING"] = "1";
+            psi.Environment["COR_PROFILER_PATH"] = @"C:\x.dll";
             psi.Environment["dotnet_DbgEnableMiniDump"] = "1";
             psi.Environment["COREHOST_TRACEFILE"] = @"C:\x.txt";
             psi.Environment["GIMBO_KEEP"] = "1";
@@ -77,7 +79,7 @@ public class StarterTests
                 try { text = File.ReadAllText(output); } catch (IOException) { }
             }
             Assert.Contains("GIMBO_KEEP=1", text);
-            foreach (var name in new[] { "DOTNET_EnableEventPipe", "COMPlus_EnableEventPipe", "CORECLR_ENABLE_PROFILING", "dotnet_DbgEnableMiniDump", "COREHOST_TRACEFILE" })
+            foreach (var name in new[] { "DOTNET_EnableEventPipe", "COMPlus_EnableEventPipe", "CORECLR_ENABLE_PROFILING", "COR_ENABLE_PROFILING", "COR_PROFILER_PATH", "dotnet_DbgEnableMiniDump", "COREHOST_TRACEFILE" })
                 Assert.DoesNotContain(name + "=", text, StringComparison.OrdinalIgnoreCase);
         }
         finally
@@ -100,6 +102,29 @@ public class StarterTests
             using var p = Process.Start(psi)!;
             Assert.True(p.WaitForExit(10000));
             Assert.Equal(7, p.ExitCode);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void The_starter_runs_the_uninstaller_next_to_it()
+    {
+        // der Eintrag „Deinstallieren“ in Windows: Starter --uninstaller startet unins000.exe daneben (bereinigt), nicht Gimbo
+        if (Starter.Embedded is not { } bytes) return;
+        string dir = NewDir(), exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        try
+        {
+            // Gimbo wäre hier whoami (scheitert an den Argumenten mit Code 1), der Deinstaller ein cmd
+            File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), exe);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Path.Combine(dir, "unins000.exe"));
+            var psi = new ProcessStartInfo(Starter.Provide(exe, bytes), "--uninstaller /c exit 9 & rem --deinstallieren") { UseShellExecute = false };
+            psi.Environment["__COMPAT_LAYER"] = "RunAsInvoker";
+            using var p = Process.Start(psi)!;
+            Assert.True(p.WaitForExit(10000));
+            Assert.Equal(9, p.ExitCode);
         }
         finally
         {
