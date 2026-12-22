@@ -2045,6 +2045,12 @@ public sealed partial class MainViewModel : ObservableObject
         if (!ShuttingDown) BatchFinished?.Invoke(o);
     }
 
+    /// <summary>
+    /// Gestoppt, während ein Danach wartete: als gestoppt nachreichen statt verwerfen, damit das Ende ohne Aktion durchläuft und
+    /// zurückgehaltene Berichte freigibt (sonst gingen sie erst mit dem nächsten Lauf auf).
+    /// </summary>
+    private BatchOutcome? StoppedAfter() => _deferredAfter is { } o ? o with { Completed = 0, Stopped = true } : null;
+
     /// <summary>Laufwerke des laufenden Durchgangs: nur deren Stopp unterdrückt die Danach-Aktion.</summary>
     private readonly HashSet<DriveViewModel> _batchDrives = [];
 
@@ -2178,7 +2184,7 @@ public sealed partial class MainViewModel : ObservableObject
             _lastStop = DateTime.Now;
         }
         foreach (var (cts, drive) in _preps.ToList())
-            if (drive == d) { cts.Cancel(); _deferredAfter = null; } // wer stoppt, will weiterarbeiten: kein nachgereichtes Danach
+            if (drive == d) { cts.Cancel(); _deferredAfter = StoppedAfter(); } // wer stoppt, will weiterarbeiten: kein nachgereichtes Danach
         d.Stop();
     }
 
@@ -2245,7 +2251,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         // Vorbereitungen abbrechen: nach der laufenden Analyse bzw. dem Start-Layout startet nichts mehr
         foreach (var (cts, _) in _preps.ToList()) cts.Cancel();
-        _deferredAfter = null; // wer stoppt, will weiterarbeiten: auch kein nachgereichtes Danach (Schließen, Herunterfahren)
+        _deferredAfter = StoppedAfter(); // wer stoppt, will weiterarbeiten: auch kein nachgereichtes Danach (Schließen, Herunterfahren)
         foreach (var d in Drives.Where(d => d.IsWorking)) d.Stop();
         ClearAutoPause();
     }
