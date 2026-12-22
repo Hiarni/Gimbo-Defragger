@@ -1830,10 +1830,21 @@ public sealed partial class MainViewModel : ObservableObject
         QueueResumeTask(on);
     }
 
+    private bool _resumeWarned;
+
     private void QueueResumeTask(bool on)
     {
         string exe = App.ExePath;
-        _resumeChain = _resumeChain.ContinueWith(_ => WindowsTasks.SetResume(on, exe), TaskScheduler.Default);
+        _resumeChain = _resumeChain.ContinueWith(_ =>
+        {
+            string? err = WindowsTasks.SetResume(on, exe);
+            // Windows 10 ohne Schutz: Gimbo startet nach dem Anmelden nicht selbst, weiter geht es erst beim nächsten Start; einmal sagen warum
+            if (on && Core.Util.ProcessGuard.GuardMissing && WindowsTasks.RefusedAsUnsafe(err, exe) && !_resumeWarned)
+            {
+                _resumeWarned = true;
+                Later(() => Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Weiter erst beim nächsten Start", "Continues at the next start"), err)));
+            }
+        }, TaskScheduler.Default);
     }
 
     private void RemoveResumeTask()
