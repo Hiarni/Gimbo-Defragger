@@ -37,9 +37,12 @@ public static partial class AppUpdate
     /// <summary>Für das laufende Programm zählt nur der Ordner des Setups: dieselbe WPF-DLL eines anderen Programms neben der
     /// portablen EXE machte sie sonst zur Setup-Fassung. Andere Pfade (Tests) entscheidet allein die Datei.</summary>
     private static bool SetupFolder(string exePath, string dir) =>
-        !string.Equals(Path.GetFullPath(exePath), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)
+        !string.Equals(Path.GetFullPath(exePath), RunningExe, StringComparison.OrdinalIgnoreCase)
         || (Automation.WindowsTasks.InstallDir() is { } setup
             && string.Equals(Path.GetFullPath(setup).TrimEnd('\\'), Path.GetFullPath(dir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Pfad des laufenden Programms; über eine Verknüpfung gestartet der aufgelöste (setzt der Start).</summary>
+    public static string? RunningExe { get; set; } = Environment.ProcessPath;
 
     // immer dabei: WPF zeichnet damit
     private const string NativeMarker = "wpfgfx_cor3.dll";

@@ -99,7 +99,7 @@ public partial class App
         // nur wenn der Schutz den gestarteten Pfad sperrt (Junction eines Benutzers): sonst bleibt er, z. B. „Programme“ auf eine andere Platte verlegt
         string final = ExePath.Length > 0 ? ProcessGuard.FinalPath(ExePath) : ExePath;
         ProcessGuard.EnableRedirectionGuard();
-        if (!File.Exists(ExePath) && File.Exists(final)) ExePath = final;
+        if (!File.Exists(ExePath) && File.Exists(final)) AppUpdate.RunningExe = ExePath = final;
         base.OnStartup(e);
         var args = e.Args;
         if (Has(args, "--deinstallieren"))
