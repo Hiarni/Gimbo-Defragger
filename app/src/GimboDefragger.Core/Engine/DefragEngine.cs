@@ -223,6 +223,12 @@ public sealed class DefragEngine
                 // mit der ganzen Kette dahinter neu füllte
                 phases.Add((L.T("Startdateien zusammenfügen", "Joining boot files"), () => Defragment(2, f => (f.Flags & FileFlags.Boot) != 0)));
                 phases.Add((L.T("Startdateien nach vorn", "Boot files to the front"), BootFront));
+                // Gewichte nach Arbeit: sonst stünde der Balken nach dem Zusammenfügen weniger Dateien schon bei der Hälfte
+                lock (_m.Sync)
+                {
+                    var boot = _m.Files.Where(f => (f.Flags & FileFlags.Boot) != 0 && f.Movable).ToList();
+                    weights = Weights([boot.Where(f => f.Fragments >= 2).Sum(f => f.Clusters), boot.Sum(f => f.Clusters)]);
+                }
                 break;
             case JobKind.Consolidate:
                 // Bereich am Ende kennen: sonst füllten dessen große Dateien die Lücken vorn, und Optimieren schöbe sie zurück

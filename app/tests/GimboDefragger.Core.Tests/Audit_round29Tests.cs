@@ -69,18 +69,41 @@ public class Audit_round29Tests
         var e = Engine(vol, model, s);
         var layout = model.Files.ToDictionary(f => f, f => f.Extents);
         var writes = new Dictionary<FileItem, int>();
+        double last = 0;
         e.AfterEachMove = f =>
         {
+            last = Math.Max(last, e.Status.Overall);
             if (Extents.SameLayout(layout[f], f.Extents)) return;
             layout[f] = f.Extents;
             writes[f] = writes.GetValueOrDefault(f) + 1;
         };
         e.Run(JobKind.Optimize, CancellationToken.None);
         Assert.Empty(writes.Where(kv => kv.Value > 1 && Classifier.IsCold(kv.Key, s)).Select(kv => model.PathOf(kv.Key)));
+        // was der zweite Durchgang „nach hinten“ nicht mehr braucht, gibt sein Gewicht ab: sonst stünde der Balken beim letzten Verschieben bei drei Vierteln
+        Assert.True(last >= 0.9, $"letztes Verschieben bei {last:P0}");
         long before = vol.ClustersMoved;
         Engine(vol, model, s).Run(JobKind.Optimize, CancellationToken.None);
         Assert.Equal(0, vol.ClustersMoved - before);
         EngineTests.AssertConsistent(vol, model);
+    }
+
+    [Theory]
+    [InlineData(9, 0.6)]
+    [InlineData(4, 0.6)]
+    [InlineData(11, 0.9)]
+    public void Boot_optimize_progress_follows_the_work(int seed, double fill)
+    {
+        // zwei Schritte ohne Gewicht: waren kaum Startdateien zersplittert, sprang der Balken sofort auf 50 %
+        var s = new AppSettings();
+        var (vol, model) = Disk(seed, fill, s, clusters: 300_000, files: 2500, map: 500);
+        var order = model.Files.Where(f => (f.Flags & FileFlags.Boot) != 0).Select(f => model.PathOf(f)).ToList();
+        var e = new DefragEngine(vol, model, s) { BusyWait = TimeSpan.Zero, BootOrder = order, ChunkClusters = 1000 };
+        var seen = new List<(double Overall, long Moved)>();
+        e.AfterEachMove = _ => seen.Add((e.Status.Overall, vol.ClustersMoved));
+        e.Run(JobKind.BootOptimize, CancellationToken.None);
+        Assert.NotEmpty(seen);
+        foreach (var (overall, moved) in seen)
+            Assert.True((double)moved / vol.ClustersMoved >= overall - 0.15, $"bei {overall:P0} erst {100.0 * moved / vol.ClustersMoved:F0} % verschoben");
     }
 
     [Theory]
