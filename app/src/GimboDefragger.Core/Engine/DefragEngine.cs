@@ -176,7 +176,7 @@ public sealed class DefragEngine
                 if (_s.HddLargeToEnd)
                 {
                     phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEnd));
-                    var todo = _coldList?.Where(f => f.Fragments > 1 || f.FirstLcn < _backStart).ToList() ?? [];
+                    var todo = _coldList?.Where(f => (f.Fragments > 1 && !_m.LeftAsIs(f)) || f.FirstLcn < _backStart).ToList() ?? [];
                     coldEst = todo.Sum(f => f.Clusters);
                     List<LcnRange> back;
                     lock (_m.Sync) back = _backStart < _m.TotalClusters ? FreeIn(_backStart, _m.TotalClusters - _backStart) : [];
@@ -641,7 +641,7 @@ public sealed class DefragEngine
             Remark(L.T("Große Dateien bleiben, wo sie sind: Das Laufwerk besteht überwiegend aus ihnen.", "Large files stay where they are: they make up most of this drive."));
         if (_coldList == null) return;
         List<FileItem> todo;
-        lock (_m.Sync) todo = _coldList.Where(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart)).ToList();
+        lock (_m.Sync) todo = _coldList.Where(f => f.Movable && ((f.Fragments > 1 && !_m.LeftAsIs(f)) || f.FirstLcn < _backStart)).ToList();
         BeginPhase(todo.Sum(f => f.Clusters));
         foreach (var f in todo)
         {
@@ -658,7 +658,7 @@ public sealed class DefragEngine
     private void LargeToEndAgain()
     {
         bool left;
-        lock (_m.Sync) left = _coldList!.Any(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart));
+        lock (_m.Sync) left = _coldList!.Any(f => f.Movable && ((f.Fragments > 1 && !_m.LeftAsIs(f)) || f.FirstLcn < _backStart));
         if (!left) return;
         long before = _bytesMoved;
         LargeToEnd();
@@ -880,7 +880,7 @@ public sealed class DefragEngine
         // was der zweite Durchgang „nach hinten“ noch vor sich hat (nur im ersten Lückenschließen)
         long coldLeft = 0;
         if (_againPhase >= 0 && _coldList != null && Status.PhaseIndex < _againPhase)
-            lock (_m.Sync) coldLeft = _coldList.Where(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart)).Sum(f => f.Clusters);
+            lock (_m.Sync) coldLeft = _coldList.Where(f => f.Movable && ((f.Fragments > 1 && !_m.LeftAsIs(f)) || f.FirstLcn < _backStart)).Sum(f => f.Clusters);
         var bySize = new OrderedIndex<SizeKey>(Comparer<SizeKey>.Create((a, b) =>
         {
             int c = a.Clusters.CompareTo(b.Clusters);
