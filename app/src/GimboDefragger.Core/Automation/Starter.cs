@@ -10,6 +10,9 @@ public static class Starter
 
     internal static readonly byte[]? Embedded = Load();
 
+    // Autostart, Zeitplan und Fortsetzen tragen ihre Aufgaben gleichzeitig ein: das Ersetzen scheitert, solange ein anderer Thread liest
+    private static readonly object Sync = new();
+
     private static byte[]? Load()
     {
         using var s = typeof(Starter).Assembly.GetManifestResourceStream("GimboDefragger.Starter.exe");
@@ -34,7 +37,7 @@ public static class Starter
         try
         {
             var path = CommandFor(exe, starter);
-            return File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(starter);
+            lock (Sync) return File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(starter);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -48,7 +51,13 @@ public static class Starter
     internal static string Provide(string exe, byte[]? starter)
     {
         var path = CommandFor(exe, starter);
-        if (starter == null || Current(exe, starter)) return path;
+        if (starter == null) return path;
+        lock (Sync) return Write(exe, path, starter);
+    }
+
+    private static string Write(string exe, string path, byte[] starter)
+    {
+        if (Current(exe, starter)) return path;
         // erst daneben schreiben, dann ersetzen: ein halb geschriebener Starter startete nichts (Reste räumt CleanupOld weg)
         var tmp = Path.Combine(Path.GetDirectoryName(path)!, $".gimbo-update-start-{Guid.NewGuid():N}");
         try
