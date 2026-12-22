@@ -167,10 +167,17 @@ public sealed class DefragEngine
                 var est = new List<long>();
                 phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(2, cold == null ? null : f => !cold.Contains(f))));
                 lock (_m.Sync) est.Add(_m.Files.Where(f => f.Fragments >= 2 && f.Movable && (cold == null || !cold.Contains(f))).Sum(f => f.Clusters));
+                // was hinten noch keinen Platz hat (dort liegen gewöhnliche Dateien), kommt erst nach „Lücken schließen“
+                long coldEst = 0, coldNow = 0, firstLeft = long.MaxValue;
                 if (_s.HddLargeToEnd)
                 {
                     phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEnd));
-                    est.Add(_coldList?.Where(f => f.Fragments > 1 || f.FirstLcn < _backStart).Sum(f => f.Clusters) ?? 0);
+                    var todo = _coldList?.Where(f => f.Fragments > 1 || f.FirstLcn < _backStart).ToList() ?? [];
+                    coldEst = todo.Sum(f => f.Clusters);
+                    List<LcnRange> back;
+                    lock (_m.Sync) back = _backStart < _m.TotalClusters ? FreeIn(_backStart, _m.TotalClusters - _backStart) : [];
+                    (coldNow, firstLeft) = FitsNow(todo, back);
+                    est.Add(coldNow);
                 }
                 bool fast;
                 lock (_m.Sync) fast = _s.FastFolders.Count > 0 && _m.Files.Any(f => (f.Flags & FileFlags.Fast) != 0);
@@ -182,17 +189,26 @@ public sealed class DefragEngine
                 if (_s.HddConsolidate)
                 {
                     phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
+                    long work, span1, span2 = 0;
                     lock (_m.Sync)
                     {
                         long limit = Math.Min(_backStart, _m.TotalClusters);
                         long firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
-                        est.Add(Math.Max(0, limit - firstGap - _m.Free.TotalFree));
+                        work = Math.Max(0, limit - firstGap - _m.Free.TotalFree);
+                        span1 = Math.Max(0, limit - firstGap);
+                        // findet „nach hinten“ jetzt keinen Platz für alles, schließt ein zweites Mal ab der vordersten davon: die Arbeit nach Strecke aufteilen
+                        if (_coldList != null && firstLeft < limit) span2 = limit - firstLeft;
                     }
+                    long work2 = span1 + span2 > 0 ? work * span2 / (span1 + span2) : 0;
+                    est.Add(work - work2);
                     // erst „Lücken schließen“ räumt gewöhnliche Dateien aus dem Bereich am Ende: was davor dort keinen Platz fand, im selben Lauf nachziehen
                     if (_coldList != null)
                     {
                         phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEndAgain));
-                        est.Add(0);
+                        est.Add(coldEst - coldNow);
+                        // eigener Schritt: im vorigen setzte er den Fortschritt zurück
+                        phases.Add((L.T("Lücken schließen", "Closing gaps"), () => { if (_againMoved) Consolidate(); }));
+                        est.Add(work2);
                     }
                 }
                 phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
@@ -300,6 +316,28 @@ public sealed class DefragEngine
     private void Advance(long clusters)
     {
         SetStatus(s => s with { Done = Math.Min(s.Total, s.Done + clusters), PartDone = 0, FilesMoved = _filesMoved, FilesSkipped = _filesSkipped, BytesMoved = _bytesMoved });
+    }
+
+    /// <summary>Schätzung: wie viel davon jetzt schon am Stück in die Lücken passt (jede Datei in die größte, wie LastFit nur ohne Lage).</summary>
+    /// <remarks>FirstLeft: Lage der vordersten, die nicht passt (dort beginnt das zweite Lückenschließen).</remarks>
+    private static (long Fit, long FirstLeft) FitsNow(List<FileItem> files, List<LcnRange> gaps)
+    {
+        var q = new PriorityQueue<long, long>();
+        foreach (var g in gaps) q.Enqueue(g.Length, -g.Length);
+        long fit = 0, firstLeft = long.MaxValue;
+        foreach (var f in files)
+        {
+            long c = f.Clusters;
+            if (q.Count == 0 || q.Peek() < c)
+            {
+                firstLeft = Math.Min(firstLeft, f.FirstLcn);
+                continue;
+            }
+            long g = q.Dequeue();
+            fit += c;
+            if (g > c) q.Enqueue(g - c, c - g);
+        }
+        return (fit, firstLeft);
     }
 
     /// <summary>Anteil je Schritt nach geschätzter Arbeit (Cluster), damit sofort fertige Schritte den Balken nicht springen lassen; mindestens 2 %.</summary>
@@ -579,8 +617,11 @@ public sealed class DefragEngine
         if (!left) return;
         long before = _bytesMoved;
         LargeToEnd();
-        if (_bytesMoved != before) Consolidate();
+        _againMoved = _bytesMoved != before;
     }
+
+    /// <summary>Der zweite Schritt „nach hinten“ hat etwas verschoben: die frei gewordenen Lücken danach noch einmal schließen.</summary>
+    private bool _againMoved;
 
     /// <summary>Dateien aus Prefetch\Layout.ini in Ladereihenfolge nach vorn, jede am Stück: eine HDD liest beim Start fast ohne Sprünge.</summary>
     private void BootFront()

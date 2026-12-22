@@ -1162,4 +1162,20 @@ public class Audit_engineTests
         EngineTests.AssertConsistent(vol, model);
         Assert.Single(vol.TruthOf(vm.Id));
     }
+
+    [Fact]
+    public void Progress_follows_the_written_data_when_large_files_go_to_the_end_twice()
+    {
+        // hinten liegen anfangs gewöhnliche Dateien: ein Teil der großen alten kommt erst nach „Lücken schließen“ dorthin
+        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 2500, Seed = 11, Fill = 0.8, LargeShare = 0.02 });
+        var s = new AppSettings { LargeFileMb = 20, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = true };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        var seen = new List<(double Overall, long Bytes)>();
+        engine.AfterEachMove = _ => seen.Add((engine.Status.Overall, engine.Status.BytesMoved));
+        var r = engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        for (int i = 1; i < seen.Count; i++) Assert.True(seen[i].Overall >= seen[i - 1].Overall - 1e-9, "Fortschritt lief zurück");
+        var at90 = seen.First(x => x.Overall >= 0.9);
+        Assert.True(at90.Bytes >= r.BytesMoved * 85 / 100, $"bei 90 % erst {100.0 * at90.Bytes / r.BytesMoved:F0} % geschrieben");
+    }
 }
