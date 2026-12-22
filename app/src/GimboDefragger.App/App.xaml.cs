@@ -95,6 +95,7 @@ public partial class App
     {
         // vor allem anderen: nichts aus der Umgebung des Benutzers soll den Prozess mit Adminrechten steuern
         ProcessGuard.ClearWebView2Environment();
+        ProcessGuard.EnableRedirectionGuard();
         base.OnStartup(e);
         var args = e.Args;
         if (Has(args, "--deinstallieren"))
