@@ -32,4 +32,27 @@ public class Audit_round29Tests
         Engine(vol, model, s).Run(JobKind.Optimize, CancellationToken.None);
         Assert.Equal(0, vol.ClustersMoved - before);
         EngineTests.AssertConsistent(vol, model);
+    }
+
+    [Theory]
+    [InlineData(9, 0.6, false)]
+    [InlineData(4, 0.6, false)]
+    [InlineData(11, 0.9, false)]
+    [InlineData(14, 0.4, false)]
+    [InlineData(11, 0.6, true)]
+    [InlineData(10, 0.9, true)]
+    public void Boot_optimize_leaves_nothing_for_a_second_run(int seed, double fill, bool shuffle)
+    {
+        // eine zersplitterte Startdatei, nach hinten zusammengefügt, ließ vorn ein Loch: der nächste Lauf schob die ganze Kette nach
+        var s = new AppSettings();
+        var (vol, model) = Disk(seed, fill, s, clusters: 300_000, files: 2500, map: 500);
+        var order = model.Files.Where(f => (f.Flags & FileFlags.Boot) != 0).Select(f => model.PathOf(f)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        var rng = new Random(seed);
+        if (shuffle) order = order.OrderBy(_ => rng.Next()).ToList();
+        new DefragEngine(vol, model, s) { BusyWait = TimeSpan.Zero, BootOrder = order }.Run(JobKind.BootOptimize, CancellationToken.None);
+        long before = vol.ClustersMoved;
+        new DefragEngine(vol, model, s) { BusyWait = TimeSpan.Zero, BootOrder = order }.Run(JobKind.BootOptimize, CancellationToken.None);
+        Assert.Equal(0, vol.ClustersMoved - before);
+        EngineTests.AssertConsistent(vol, model);
+    }
 }

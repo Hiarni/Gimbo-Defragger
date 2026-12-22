@@ -218,6 +218,9 @@ public sealed class DefragEngine
                 break;
             }
             case JobKind.BootOptimize:
+                // erst zusammenfügen, dann legen: eine erst beim Legen weiter hinten zusammengefügte ließe vorn ein Loch, das der nächste Lauf
+                // mit der ganzen Kette dahinter neu füllte
+                phases.Add((L.T("Startdateien zusammenfügen", "Joining boot files"), () => Defragment(2, f => (f.Flags & FileFlags.Boot) != 0)));
                 phases.Add((L.T("Startdateien nach vorn", "Boot files to the front"), BootFront));
                 break;
             case JobKind.Consolidate:
