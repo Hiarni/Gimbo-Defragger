@@ -823,6 +823,23 @@ public partial class App
     private void OnBatchFinished(BatchOutcome outcome)
     {
         if (_vm == null || _exiting) return;
+        // ein Nachtbericht wartet noch aufs Netzlaufwerk: erst speichern lassen, Beenden oder Ausschalten nähme ihn mit
+        if (!_vm.LateReports.IsCompleted) { _ = AfterLateReportsAsync(outcome); return; }
+        FinishAfterRun(outcome);
+    }
+
+    private async Task AfterLateReportsAsync(BatchOutcome outcome)
+    {
+        if (_vm == null) return;
+        _vm.PowerWaits++; // solange startet nichts Neues und nichts beendet Gimbo
+        try { await Task.WhenAny(_vm.LateReports, Task.Delay(TimeSpan.FromSeconds(150))); }
+        finally { _vm.PowerWaits--; }
+        if (!_exiting) FinishAfterRun(outcome);
+    }
+
+    private void FinishAfterRun(BatchOutcome outcome)
+    {
+        if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped) _closeAfterAuto = _shutdownAfterAuto = false;

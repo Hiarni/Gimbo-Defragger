@@ -270,6 +270,9 @@ public sealed partial class MainViewModel
         LoadReports();
     }
 
+    /// <summary>Berichte, die noch aufs Netzlaufwerk warten: Beenden und Ausschalten warten darauf, sonst gingen sie verloren.</summary>
+    public Task LateReports { get; private set; } = Task.CompletedTask;
+
     /// <summary>Nach einem Durchgang je fertigem Laufwerk einen Bericht ablegen; gibt die geschriebenen zurück.</summary>
     private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives, bool late = false)
     {
@@ -284,8 +287,14 @@ public sealed partial class MainViewModel
             // im UI-Thread fröre so lange das Fenster ein (und die Danach-Aktion wartete mit)
             if (!late && Services.UserPresence.IdleTime() >= TimeSpan.FromMinutes(2))
             {
+                var saved = new TaskCompletionSource();
+                LateReports = Task.WhenAll(LateReports, saved.Task);
                 _ = Task.Run(() => ReportFiles.Responds(target, TimeSpan.FromMinutes(2)))
-                    .ContinueWith(_ => Later(() => AutoSaveReports(list, late: true)), TaskScheduler.Default);
+                    .ContinueWith(_ => Later(() =>
+                    {
+                        try { AutoSaveReports(list, late: true); }
+                        finally { saved.TrySetResult(); }
+                    }), TaskScheduler.Default);
                 return [];
             }
             Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Bericht nicht gespeichert", "Report not saved"),
