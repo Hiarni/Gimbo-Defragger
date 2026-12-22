@@ -166,7 +166,7 @@ public sealed class DefragEngine
                 var cold = _coldSet;
                 var est = new List<long>();
                 phases.Add((L.T("Defragmentieren", "Defragmenting"), () => Defragment(2, cold == null ? null : f => !cold.Contains(f))));
-                lock (_m.Sync) est.Add(_m.Files.Where(f => f.Fragments >= 2 && f.Movable && (cold == null || !cold.Contains(f))).Sum(f => f.Clusters));
+                lock (_m.Sync) est.Add(_m.Files.Where(f => f.Fragments >= 2 && f.Movable && !_m.LeftAsIs(f) && (cold == null || !cold.Contains(f))).Sum(f => f.Clusters));
                 // was hinten noch keinen Platz hat (dort liegen gewöhnliche Dateien), kommt erst nach „Lücken schließen“
                 long coldEst = 0, coldNow = 0, firstLeft = long.MaxValue;
                 if (_s.HddLargeToEnd)
@@ -278,10 +278,10 @@ public sealed class DefragEngine
         int bigLeft = _bigLeft.Count(f => f.Fragments > 1);
         if (bigLeft > 0)
             Remark(bigLeft == 1
-                ? L.T("1 große Datei: nur ein kleiner Rest liegt woanders, ganz neu schreiben lohnt nicht; sie bleibt so",
-                      "1 large file: only a small remainder lies elsewhere, rewriting it whole is not worth it; it stays as is")
-                : L.T($"{Fmt.Number(bigLeft)} große Dateien: nur ein kleiner Rest liegt woanders, ganz neu schreiben lohnt nicht; sie bleiben so",
-                      $"{Fmt.Number(bigLeft)} large files: only a small remainder lies elsewhere, rewriting them whole is not worth it; they stay as they are"));
+                ? L.T("1 große Datei liegt in großen Stücken (höchstens ein kleiner Rest woanders), ganz neu schreiben lohnt nicht; sie bleibt so",
+                      "1 large file lies in large pieces (at most a small remainder elsewhere), rewriting it whole is not worth it; it stays as is")
+                : L.T($"{Fmt.Number(bigLeft)} große Dateien liegen in großen Stücken (höchstens ein kleiner Rest woanders), ganz neu schreiben lohnt nicht; sie bleiben so",
+                      $"{Fmt.Number(bigLeft)} large files lie in large pieces (at most a small remainder elsewhere), rewriting them whole is not worth it; they stay as they are"));
         if (_noSpace.Count > 0)
             Remark(L.T($"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
                      $"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
@@ -425,6 +425,14 @@ public sealed class DefragEngine
             if (f.Fragments < minFragments || !f.Movable) { Advance(n); continue; }
 
             bool ok = false;
+            bool keep = !whole && _m.LeftAsIs(f);
+            // nur große Stücke (oder der Rest um das größte ist selbst groß): am Ort zusammenfügen schriebe ebenso viel wie ganz neu
+            if (keep && f.Clusters - Extents.Pieces(f.Extents, _m.BigPiece).Largest >= _m.BigPiece)
+            {
+                _bigLeft.Add(f);
+                Advance(n);
+                continue;
+            }
             // 0. Gehört ans Ende und liegt davor: gleich dort am Stück ablegen; am Ort zusammengefügt schriebe Optimieren sie noch einmal ganz
             if (_coldSet?.Contains(f) == true && f.FirstLcn < _backStart)
             {
@@ -436,9 +444,9 @@ public sealed class DefragEngine
             if (!ok) ok = JoinInPlace(f, aroundLargest: true);
             // 2. Am Ort verlängern: hinter dem ersten Stück ist genug frei für den Rest
             if (!ok) ok = JoinInPlace(f, aroundLargest: false);
-            // 2b. ein großes Stück (ab 64 MB) mit höchstens 10 % Rest, z. B. eine gewachsene VM-Datei: nicht für ein paar MB ganz
-            //     neu schreiben (Optimieren schriebe sie sonst zweimal, jede Nacht wieder); zählt auch nicht als Zersplitterung
-            if (!ok && !whole && MostlyOnePiece(f))
+            // 2b. kleiner Rest neben großen Stücken (VolumeModel.LeftAsIs), z. B. eine gewachsene VM-Datei: nicht ganz neu schreiben
+            //     (Optimieren schriebe sie sonst zweimal, jede Nacht wieder); die Automatik zählt sie deshalb auch nicht
+            if (!ok && keep)
             {
                 _bigLeft.Add(f);
                 ok = true;
@@ -478,12 +486,6 @@ public sealed class DefragEngine
             if (!ok && f.Fragments > 1) Skip(f);
             Advance(n);
         }
-    }
-
-    private bool MostlyOnePiece(FileItem f)
-    {
-        long big = _m.BigPiece, largest = Extents.Pieces(f.Extents, big).Largest;
-        return largest >= big && largest * 10 >= f.Clusters * 9;
     }
 
     /// <summary>Am Ort zusammenfügen: das größte bzw. erste Stück bleibt, die übrigen direkt davor und dahinter, wenn dort frei.</summary>

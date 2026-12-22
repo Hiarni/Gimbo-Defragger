@@ -61,6 +61,14 @@ public sealed class VolumeModel
     /// <summary>Ab dieser Größe (64 MB, wie Windows) zählt ein Stück nicht mehr als Zersplitterung.</summary>
     public long BigPiece => Math.Max(1, (64L << 20) / Math.Max(1, Info.ClusterSize));
 
+    /// <summary>
+    /// Bleibt, wie sie ist (außer der Nutzer wählt sie): in kleinen Stücken liegen höchstens 10 % und weniger als 64 MB, z. B. eine gewachsene
+    /// VM-Datei oder eine Datei aus lauter großen Stücken. Ganz neu schreiben brächte nichts Spürbares; zählt deshalb nicht für die Automatik.
+    /// </summary>
+    public bool LeftAsIs(FileItem f) => LeftAsIs(f, Extents.Pieces(f.Extents, BigPiece).Small);
+
+    private bool LeftAsIs(FileItem f, long small) => f.Fragments > 1 && small * 10 <= f.Clusters && small < BigPiece;
+
     public ClusterBitmap Bitmap { get; }
 
     /// <summary>Freie Lücken, in die verschoben werden darf (ohne MFT-Reserve).</summary>
@@ -129,7 +137,7 @@ public sealed class VolumeModel
                     // wie Windows: Stücke ab 64 MB zählen nicht (eine gewachsene VM-Datei zählt mit ihrem kleinen Rest, nicht ganz)
                     long small = Extents.Pieces(f.Extents, big).Small;
                     fragClusters += small;
-                    if (f.Movable) movableFrag += small;
+                    if (f.Movable && !LeftAsIs(f, small)) movableFrag += small;
                 }
             }
             long free = Bitmap.FreeClusters;

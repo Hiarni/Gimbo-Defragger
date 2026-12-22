@@ -1178,4 +1178,69 @@ public class Audit_engineTests
         var at90 = seen.First(x => x.Overall >= 0.9);
         Assert.True(at90.Bytes >= r.BytesMoved * 85 / 100, $"bei 90 % erst {100.0 * at90.Bytes / r.BytesMoved:F0} % geschrieben");
     }
+
+    private static SimVolume Hdd(long total = 800_000) =>
+        new(new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096L, Media = MediaKind.Hdd });
+
+    [Fact]
+    public void A_vm_with_a_large_scattered_rest_is_joined_once_and_night_maintenance_settles()
+    {
+        // 200 000 Cluster am Stück, Rest 20 × 1000 Cluster (78 MB, mehr als 64 MB) verstreut, dahinter jeweils belegt
+        var vol = Hdd();
+        ulong id = 100;
+        FileItem Item(string name, long clusters, int ageDays) => new() { Id = id++, ParentId = 5, Name = name, Size = clusters * 4096, Modified = DateTime.Now.AddDays(-ageDays) };
+        for (int i = 0; i < 200; i++) vol.AddFile(Item($"f{i}", 100, 400), [new Extent(0, i * 100L, 100)]);
+        var ext = new List<Extent> { new(0, 20_000, 200_000) };
+        long vcn = 200_000;
+        for (int k = 0; k < 20; k++)
+        {
+            long at = 300_000 + k * 2_000;
+            ext.Add(new Extent(vcn, at, 1_000));
+            vcn += 1_000;
+            vol.AddFile(Item($"after{k}", 100, 400), [new Extent(0, at + 1_000, 100)]);
+        }
+        var vm = Item("disk.vhdx", vcn, 1);
+        vol.AddFile(vm, ext.ToArray());
+        vol.AddFile(Item("behind", 100, 400), [new Extent(0, 220_000, 100)]);
+        vol.FinishSetup();
+        var s = new AppSettings { LargeFileMb = 100, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        var st = model.ComputeStats();
+        Assert.True(st.ActionableFragmentation < 0.03, $"behebbar {st.ActionableFragmentation:P2}");
+        Assert.NotEqual(JobKind.Optimize, GimboDefragger.Core.Automation.AutoPlan.Choose(model.Info, st, s));
+    }
+
+    [Fact]
+    public void A_file_in_big_pieces_only_is_left_and_not_counted()
+    {
+        var vol = Hdd();
+        ulong id = 100;
+        FileItem Item(string name, long clusters) => new() { Id = id++, ParentId = 5, Name = name, Size = clusters * 4096, Modified = DateTime.Now.AddDays(-400) };
+        for (int i = 0; i < 200; i++) vol.AddFile(Item($"f{i}", 100), [new Extent(0, i * 100L, 100)]);
+        var big = Item("video.mkv", 200_000);
+        vol.AddFile(big, [new Extent(0, 20_000, 100_000), new Extent(100_000, 300_000, 100_000)]);
+        vol.AddFile(Item("a", 100), [new Extent(0, 120_000, 100)]);
+        vol.AddFile(Item("b", 100), [new Extent(0, 400_000, 100)]);
+        vol.FinishSetup();
+        var s = new AppSettings { LargeFileMb = 10_000, HddLargeToEnd = false, HddConsolidate = false, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        var est = ShadowCopies.Estimate(model, s, JobKind.Defragment);
+        var r = engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // 2 × 390 MB: ganz neu schreiben brächte nichts, die Schätzung für Wiederherstellungspunkte zählt sie auch nicht
+        Assert.True(r.BytesMoved < 1L << 20, $"{r.BytesMoved >> 20} MB geschrieben");
+        Assert.True(est.Bytes < 1L << 20, $"Schätzung {est.Bytes >> 20} MB");
+    }
+
+    [Fact]
+    public void The_grown_vm_is_not_counted_in_the_restore_point_estimate()
+    {
+        var (vol, _) = GrownVm();
+        var (model, engine) = EngineTests.Prepare(vol, new AppSettings());
+        var est = ShadowCopies.Estimate(model, new AppSettings(), JobKind.Defragment);
+        var r = engine.Run(JobKind.Defragment, CancellationToken.None);
+        Assert.True(est.Bytes < 10L << 20 && r.BytesMoved < 10L << 20, $"Schätzung {est.Bytes >> 20} MB, geschrieben {r.BytesMoved >> 20} MB");
+    }
 }

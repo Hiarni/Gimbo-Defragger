@@ -146,7 +146,7 @@ public static class ShadowCopies
                         bool ssd = m.Info.Media == MediaKind.Ssd;
                         // wie DefragEngine: auf SSDs nur stark zersplitterte Dateien, kein Umsortieren (kein „mindestens“)
                         int min = ssd && job is JobKind.Defragment or JobKind.Optimize ? Math.Max(2, eff.SsdMinFragments) : 2;
-                        clusters = m.Files.Where(f => f.Fragments >= min && f.Movable).Sum(f => f.Clusters);
+                        clusters = m.Files.Where(f => f.Fragments >= min && f.Movable && !m.LeftAsIs(f)).Sum(f => f.Clusters);
                         bool more = job == JobKind.Optimize && !ssd
                             && (eff.HddLargeToEnd || eff.HddConsolidate || eff.HddBootFilesFront || eff.FastFolders.Count > 0);
                         bound = more ? GrowthBound.AtLeast : GrowthBound.About;
