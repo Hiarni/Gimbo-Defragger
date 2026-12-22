@@ -29,7 +29,10 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     public const string ReplaceUpdate = "update";
 }
 
-/// <summary>Hinweise als Windows-Benachrichtigung, sonst (Richtlinie, abgeschaltet, Fehler) als eigenes Fenster am Infobereich; Klicks kommen als Aktion zurück, auch wenn Windows das Programm dafür erst startet.</summary>
+/// <summary>
+/// Hinweise als Windows-Benachrichtigung, sonst (Richtlinie, abgeschaltet, Fehler) als eigenes Fenster am Infobereich; Klicks kommen als
+/// Aktion zurück, solange Gimbo läuft. Danach startet ein Klick nichts: Windows startet dafür ohne Adminrechte, Gimbo braucht sie.
+/// </summary>
 public sealed class Notifier : IDisposable
 {
     public const string ActionOpen = "open", ActionUpdate = "update", ActionInstall = "install";
@@ -50,7 +53,7 @@ public sealed class Notifier : IDisposable
         _dispatcher = Dispatcher.CurrentDispatcher;
     }
 
-    /// <summary>Für Benachrichtigungen anmelden: danach kommen Klicks an, auch wenn Windows das Programm dafür startet.</summary>
+    /// <summary>Für Benachrichtigungen anmelden: danach kommen Klicks an, solange Gimbo läuft.</summary>
     public void Register()
     {
         if (_registered || _toastBroken || App.ScreenshotFolder is not null) return;
@@ -280,6 +283,8 @@ public sealed class Notifier : IDisposable
         if (_registered)
         {
             try { ToastNotificationManagerCompat.OnActivated -= OnToastActivated; } catch { }
+            // „Jetzt aktualisieren“ ginge nach dem Beenden ins Leere; die nächste Prüfung meldet das Update wieder
+            try { ToastNotificationManagerCompat.History.Remove(NoticeRules.ToastTag(Notice.ReplaceUpdate, Guid.Empty), "gimbo"); } catch { }
         }
     }
 }
