@@ -526,6 +526,16 @@ public sealed unsafe class WindowsVolume : IVolume
             throw Native.LastError($"Lesen bei {offset}");
     }
 
+    public bool IsDirty
+    {
+        get
+        {
+            uint state = 0;
+            // 1: VOLUME_IS_DIRTY
+            return Native.DeviceIoControl(_volume, Native.FSCTL_IS_VOLUME_DIRTY, null, 0, &state, sizeof(uint), out _, IntPtr.Zero) && (state & 1) != 0;
+        }
+    }
+
     /// <summary>Fragt das Dateisystem, ob das Laufwerk noch eingehängt ist; schlägt das fehl (abgezogen, nicht bereit), ist es weg.</summary>
     public bool IsAlive()
     {

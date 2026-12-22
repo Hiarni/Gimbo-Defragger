@@ -17,6 +17,7 @@ internal static unsafe class Native
     public const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
 
     public const uint FSCTL_GET_NTFS_VOLUME_DATA = 0x00090064;
+    public const uint FSCTL_IS_VOLUME_DIRTY = 0x00090078;
     public const uint FSCTL_GET_VOLUME_BITMAP = 0x0009006F;
     public const uint FSCTL_GET_RETRIEVAL_POINTERS = 0x00090073;
     public const uint FSCTL_MOVE_FILE = 0x00090074;

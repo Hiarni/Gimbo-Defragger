@@ -54,4 +54,7 @@ public interface IVolume : IDisposable
     /// <see cref="MoveResult.Refused"/> ist unklar, ob Ziel oder Datei schuld ist.
     /// </summary>
     bool BitmapBlocked => false;
+
+    /// <summary>Windows hat Fehler im Dateisystem bemerkt und will es prüfen (chkdsk): die Belegung kann dann falsch sein.</summary>
+    bool IsDirty => false;
 }

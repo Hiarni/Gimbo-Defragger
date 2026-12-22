@@ -59,6 +59,8 @@ public sealed class SimVolume : IVolume
     /// </summary>
     public bool BitmapBlocked { get; set; }
 
+    public bool IsDirty { get; set; }
+
     /// <summary>Ablehnung wie bei NTFS (ERROR_ACCESS_DENIED), zugeordnet wie beim echten Laufwerk.</summary>
     private MoveResult Denied(long lcn, long count) => WindowsVolume.MapMoveError(Native.ERROR_ACCESS_DENIED, BitmapBlocked, () => _bitmap.IsFree(lcn, count));
 

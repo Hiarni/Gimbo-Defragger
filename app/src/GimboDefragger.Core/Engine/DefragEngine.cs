@@ -127,6 +127,10 @@ public sealed class DefragEngine
         // sonst scheiterte jede Datei einzeln (Minuten bei vielen Dateien) und hieße am Ende „übersprungen“ oder „gesperrt“
         if (_vol.Info.ReadOnly && !_dry)
             throw new IOException(L.T("Das Laufwerk ist schreibgeschützt, es lässt sich nichts verschieben.", "The drive is write-protected; nothing can be moved."));
+        // nach einem Absturz kann die Belegung belegte Cluster als frei führen: dorthin verschoben, überschriebe Gimbo eine andere Datei
+        if (!_dry && _vol.IsDirty)
+            throw new IOException(L.T("Windows hat Fehler im Dateisystem bemerkt. Erst „Laufwerk prüfen“ ausführen, dann defragmentieren.",
+                "Windows has noticed file system errors. Run “Check drive” first, then defragment."));
         lock (_statusLock)
         {
             _active = true;
