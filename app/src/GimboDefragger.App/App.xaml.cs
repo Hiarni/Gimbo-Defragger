@@ -832,7 +832,7 @@ public partial class App
         if (_exiting) return;
         var started = DateTime.Now;
         await _vm.RunAutomaticAsync("schedule");
-        // „Danach: Programm schließen / Herunterfahren“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
+        // „Danach: Programm beenden / Herunterfahren“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
         // (an dieser Pflege hängen, nicht an irgendeinem späteren Durchgang, sonst schlösse Tage später die Leerlauf-Pflege)
         if (!_closeAfterAuto && !_shutdownAfterAuto) return;
         // auch die eigene Danach-Wahl der Pflege abwarten (wartet sie auf Ruhe, um herunterzufahren, schlösse Gimbo sonst vorher)
@@ -844,12 +844,12 @@ public partial class App
         else if (close) CloseAfterRun();
     }
 
-    /// <summary>„Danach: Programm schließen“; ein offener Dialog (Regeln, Rückfrage) schlösse mit, die Eingabe ginge verloren.</summary>
+    /// <summary>„Danach: Programm beenden“; ein offener Dialog (Regeln, Rückfrage) schlösse mit, die Eingabe ginge verloren.</summary>
     private void CloseAfterRun()
     {
         if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
             ShowNotice(new Notice(NoticeKind.Info, L.T("Gimbo bleibt offen", "Gimbo stays open"),
-                L.T("Ein Dialog ist noch offen; „Danach: Programm schließen“ wurde ausgelassen.", "A dialog is still open; “close the program afterwards” was skipped.")));
+                L.T("Ein Dialog ist noch offen; „Danach: Programm beenden“ wurde ausgelassen.", "A dialog is still open; “Afterwards: Exit program” was skipped.")));
         else ExitApp();
     }
 
