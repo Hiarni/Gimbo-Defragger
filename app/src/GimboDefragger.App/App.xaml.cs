@@ -737,6 +737,8 @@ public partial class App
         while (_quitAfterResume && !_exiting)
         {
             while (!_exiting && _vm.AnyRunning) await Task.Delay(2000);
+            // eine inzwischen gemeldete Zeitplan-Pflege erst erledigen lassen (wie beim Befehl mit --exit), sonst fiele sie still aus
+            if (!_autoTask.IsCompleted) { await _autoTask; continue; }
             if (_exiting || !_vm.HasLeftovers) break;
             _vm.ResumeLeftovers();
             await Task.Delay(2000);
