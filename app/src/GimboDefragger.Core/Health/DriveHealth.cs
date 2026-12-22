@@ -215,7 +215,7 @@ public static class HealthProbe
             pending = Raw(197);
             uncorrectable = Raw(198) is { } u198 ? u198 & 0xFFFFFFFF : null;
             if (realloc is { } r5) realloc = r5 & 0xFFFFFFFF;
-            if (pending is { } p197) pending = p197 & 0xFFFFFFFF;
+            if (pending is { } p197) pending = SmartReader.PendingFlips(197, p197 & 0xFFFFFFFF, model) ? 0 : p197 & 0xFFFFFFFF;
             // 241 zählt je Hersteller in anderen Einheiten; 246 (Crucial/Micron) zählt Sektoren
             if (Raw(241) is { } lba && lba > 0) written = Written241(lba, model, size);
             else if (Raw(246) is { } s246 && s246 > 0) written = Plausible(Mul(s246, 512), size);

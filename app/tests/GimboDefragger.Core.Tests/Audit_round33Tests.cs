@@ -45,6 +45,14 @@ public class Audit_round33Tests
         Assert.Null(HealthProbe.WearOf(Smart((231, 0, 0, 0))));
     }
 
+    [Theory]
+    [InlineData("CT1000MX500SSD1", 1, SmartStatus.Info)]
+    [InlineData("CT1000MX500SSD1", 2, SmartStatus.Warn)]
+    [InlineData("CT1000MX500SSD1", 0, SmartStatus.Ok)]
+    [InlineData("ST2000DM008-2FR102", 1, SmartStatus.Warn)]
+    public void Mx500_flips_one_pending_sector_without_a_defect(string model, long raw, SmartStatus expected) =>
+        Assert.Equal(expected, SmartReader.Describe(197, 100, 100, 0, raw, model).Status);
+
     /// <summary>100-MB-Datei am Stück, davor eine Lücke; verschoben wird in 64-MB-Schritten, der zweite wird abgelehnt.</summary>
     [Theory]
     [InlineData(JobKind.Consolidate, false)]

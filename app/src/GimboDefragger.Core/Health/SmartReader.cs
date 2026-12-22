@@ -108,6 +108,10 @@ public static unsafe class SmartReader
         return null;
     }
 
+    /// <summary>Crucial MX500: 197 springt laut smartmontools (Ticket 1227) ohne Defekt auf 1; ab 2 zählt es wie überall.</summary>
+    internal static bool PendingFlips(int id, long raw, string model) =>
+        id == 197 && raw == 1 && model.Contains("MX500SSD", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// 0 heißt sonst „kein Wert“; bei der Restlebensdauer mit Herstellergrenze ist es das Ende (202 bei Crucial/Micron: 100 minus
     /// verbrauchte Prozent, die im Rohwert stehen).
@@ -143,6 +147,11 @@ public static unsafe class SmartReader
         {
             status = SmartStatus.Bad;
             hint = L.T("Wert unter der Herstellergrenze", "Value below the manufacturer threshold");
+        }
+        else if (PendingFlips(id, rawLow, model))
+        {
+            status = SmartStatus.Info;
+            hint = L.T("Springt bei diesem Modell grundlos zwischen 0 und 1", "Flips between 0 and 1 for no reason on this model");
         }
         else if (critical && rawLow > 0)
         {
