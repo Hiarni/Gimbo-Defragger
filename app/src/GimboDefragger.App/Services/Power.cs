@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.App.Services;
 
@@ -35,13 +34,16 @@ internal static partial class Power
     {
         try
         {
-            // voller Pfad: ein Name allein würde auch im Programm- und im aktuellen Ordner gesucht (läuft mit Adminrechten)
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), L.T("/s /t 15 /c \"Gimbo Defragger: Pflege erledigt, der PC wird heruntergefahren.\"", "/s /t 15 /c \"Gimbo Defragger: maintenance done, shutting down the PC.\""))
+            // voller Pfad: ein Name allein würde auch im Programm- und im aktuellen Ordner gesucht (läuft mit Adminrechten).
+            // Ohne Wartezeit: jede Wartezeit über 0 erzwingt das Schließen anderer Programme (ungespeicherte Arbeit ginge verloren);
+            // so hält ein Programm mit offenen Änderungen das Herunterfahren an, und der PC bleibt an
+            using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 0")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
             });
-            return true;
+            // lehnt Windows ab (etwa schon ein Herunterfahren unterwegs), meldet Gimbo das, statt Berichte zu verwerfen
+            return p != null && p.WaitForExit(10_000) && p.ExitCode == 0;
         }
         catch
         {
