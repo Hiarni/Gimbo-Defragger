@@ -265,16 +265,23 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Nach einem Durchgang je fertigem Laufwerk einen Bericht ablegen; gibt die geschriebenen zurück.</summary>
-    private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives)
+    private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives, bool late = false)
     {
-        if (!Settings.ReportAutoSave) return [];
+        var list = drives.ToList();
+        if (!Settings.ReportAutoSave || list.Count == 0) return [];
         Exception? first = null;
         var written = new List<string>();
         string target = ReportWriter.FolderFor(Settings);
-        // sitzt niemand davor (Nachtpflege), darf das Anlaufen eines Netzlaufwerks dauern: das Fenster sieht keiner
-        var wait = Services.UserPresence.IdleTime() < TimeSpan.FromMinutes(2) ? ReportFiles.ProbeTimeout : TimeSpan.FromMinutes(2);
-        if (!ReportFiles.Responds(target, wait))
+        if (!ReportFiles.Responds(target, ReportFiles.ProbeTimeout))
         {
+            // sitzt niemand davor (Nachtpflege): im Hintergrund bis zu zwei Minuten aufs Anlaufen des Netzlaufwerks warten, dann speichern;
+            // im UI-Thread fröre so lange das Fenster ein (und die Danach-Aktion wartete mit)
+            if (!late && Services.UserPresence.IdleTime() >= TimeSpan.FromMinutes(2))
+            {
+                _ = Task.Run(() => ReportFiles.Responds(target, TimeSpan.FromMinutes(2)))
+                    .ContinueWith(_ => Later(() => AutoSaveReports(list, late: true)), TaskScheduler.Default);
+                return [];
+            }
             Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Bericht nicht gespeichert", "Report not saved"),
                 L.T($"{ReportWriter.Friendly(target)} antwortet nicht (Netzlaufwerk im Ruhezustand?).", $"{ReportWriter.Friendly(target)} is not responding (network drive asleep?).")));
             return [];
@@ -283,7 +290,7 @@ public sealed partial class MainViewModel
         {
             var history = AllHistory();
             // je Laufwerk: ein gescheiterter Bericht soll die der übrigen Laufwerke nicht verhindern
-            foreach (var d in drives)
+            foreach (var d in list)
             {
                 try { written.Add(ReportWriter.WriteDrive(d, history, Settings, auto: true)); }
                 catch (Exception ex) { Debug.WriteLine(ex); first ??= ex; }
