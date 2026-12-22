@@ -1770,8 +1770,8 @@ public sealed partial class MainViewModel : ObservableObject
             try { await Task.WhenAll(list.Select(d => d.LoadHealthAsync())); } catch { }
             var hot = list.Where(d => d.Health is { Hot: true }).ToList();
             var cool = list.Except(hot).ToList();
-            // inzwischen läuft etwas (Lauf von Hand): beim nächsten Takt erneut, nicht still verlieren
-            if (cool.Count > 0 && (AnyRunning || PowerWaits > 0 || SchedulePending)) { _heatRetry.UnionWith(cool); cool.Clear(); }
+            // inzwischen läuft etwas (Lauf oder Analyse von Hand): beim nächsten Takt erneut, nicht still verlieren
+            if (cool.Count > 0 && (AnyRunning || PowerWaits > 0 || SchedulePending || cool.Any(d => d.IsWorking))) { _heatRetry.UnionWith(cool); cool.Clear(); }
             if (cool.Count > 0 && !ShuttingDown) await RunAutomaticAsync("schedule", cool);
             _hotDrives.UnionWith(hot);
             PlanHeatRetry(again: true);

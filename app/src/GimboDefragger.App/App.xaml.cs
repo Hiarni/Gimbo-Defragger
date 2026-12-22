@@ -946,6 +946,10 @@ public partial class App
         _powerAfterAuto = null;
         // wie nach dem Lauf selbst: auf Ruhe warten, bei Benutzung auslassen und die zurückgehaltenen Berichte dann zeigen
         if (power is { } p) OnBatchFinished(new BatchOutcome(false, 1, Started: started, AfterThisRun: p));
+        // Stunden später (Hitze): wer gerade im Fenster arbeitet, dem nicht unter den Händen schließen
+        else if (close && heat && UserAtWindow)
+            ShowNotice(new Notice(NoticeKind.Info, L.T("Gimbo bleibt offen", "Gimbo stays open"),
+                L.T("Das Fenster wird gerade benutzt; „Danach: Programm beenden“ wurde ausgelassen.", "The window is in use; “Afterwards: Exit program” was skipped.")));
         else if (close) CloseAfterRun();
     }
 
@@ -1021,8 +1025,8 @@ public partial class App
     {
         if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
-        // eine wegen Hitze verschobene Pflege wartet noch: die Danach-Aktion der Automatik erst nach ihr (sonst fiele sie still aus)
-        bool heatHold = automatic && !_autoPending && _vm.HeatWaiting;
+        // eine wegen Hitze verschobene Pflege wartet noch: die Danach-Aktion erst nach ihr, auch nach einem Lauf von Hand (sonst fiele sie still aus)
+        bool heatHold = !_autoPending && _vm.HeatWaiting;
         bool hold = _autoPending || heatHold;
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped)
