@@ -77,6 +77,8 @@ public partial class App
     // Energie-Aktion, die erst nach einer wartenden Zeitplan-Pflege kommt
     private AfterRunAction? _powerAfterAuto;
     private bool _windowShown;
+    // Zeitpunkt des zuletzt selbst gestarteten Herunterfahrens
+    private DateTime? _shutdownAt;
     private bool _exiting;
     // Während des Beendens oder Neustarts kam ein Start einer zweiten Instanz (anzeigen, Zeitplan, Auftrag): nicht verlieren
     private bool _lateShow;
@@ -323,6 +325,7 @@ public partial class App
 
         AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
+        if (!demo) CheckAbortedShutdown();
         // eingetragene Zeitplan-Aufgabe mit den Einstellungen abgleichen (veraltete Häufigkeit, Uhrzeit oder Programmpfad)
         if (!demo) _ = _vm.VerifyScheduleAsync();
         if (_restored && !demo)
@@ -606,6 +609,12 @@ public partial class App
             // eine noch nicht gestartete Automatik zählt nicht als erledigt (die Fortsetzung danach kommt nicht mehr dazu)
             _vm?.ForgetUnstartedAutoRun();
             _win?.SavePlacement();
+            // selbst gestartetes Herunterfahren: hält es ein anderes Programm auf, holt der nächste Start Hinweis und Berichte nach
+            if (_shutdownAt is { } at && DateTime.Now - at < TimeSpan.FromMinutes(10))
+            {
+                _settings.ShutdownAt = at;
+                _settings.ShutdownReports = _vm?.HeldReportCount ?? 0;
+            }
             _settings.Save();
             if (_win != null) _win.ReallyClose = true;
             _tray?.Dispose();
@@ -938,8 +947,9 @@ public partial class App
                 if (!Power.Shutdown()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false); }
                 else
                 {
-                    // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten: die Berichte bis dahin zurückhalten
-                    _ = ShutdownStalledAsync();
+                    // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
+                    // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start
+                    _shutdownAt = DateTime.Now;
                     power = false;
                 }
                 break;
@@ -949,14 +959,18 @@ public partial class App
         if (automatic && !_autoPending && _startedAuto && MayQuit(null)) QuitTransient();
     }
 
-    /// <summary>Läuft Gimbo nach dem Herunterfahren noch, hat ein Programm es aufgehalten oder jemand hat abgebrochen: sagen und die Berichte zeigen.</summary>
-    private async Task ShutdownStalledAsync()
+    /// <summary>Das zuletzt von Gimbo gestartete Herunterfahren kam nicht zustande (seither kein Neustart): sagen und die zurückgehaltenen Berichte zeigen.</summary>
+    private void CheckAbortedShutdown()
     {
-        await Task.Delay(TimeSpan.FromMinutes(2));
-        if (_exiting || _vm == null) return;
-        _vm.ReleaseHeldReports(show: true);
+        if (_settings.ShutdownAt is not { } at || _vm == null) return;
+        int reports = _settings.ShutdownReports;
+        _settings.ShutdownAt = null;
+        _settings.ShutdownReports = 0;
+        _settings.Save();
+        if (!AfterRunLogic.ShutdownAborted(at, DateTime.Now, TimeSpan.FromMilliseconds(Environment.TickCount64))) return;
         ShowNotice(new Notice(NoticeKind.Warning, L.T("Herunterfahren abgebrochen", "Shutdown cancelled"),
             L.T("Ein Programm mit ungespeicherten Daten hat es aufgehalten, oder es wurde abgebrochen.", "A program with unsaved data held it up, or it was cancelled.")));
+        if (reports > 0) _vm.ShowReportsPage();
     }
 
     private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.IdleTime());

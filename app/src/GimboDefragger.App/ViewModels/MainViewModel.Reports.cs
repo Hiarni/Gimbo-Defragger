@@ -367,6 +367,17 @@ public sealed partial class MainViewModel
         ShowWindowRequested?.Invoke(); // sonst bliebe ein verstecktes Fenster (nur im Infobereich) unsichtbar
     }
 
+    /// <summary>Für Ruhezustand oder Herunterfahren zurückgehaltene Berichte.</summary>
+    public int HeldReportCount => _heldReports?.Count ?? 0;
+
+    /// <summary>Seite Berichte zeigen (Berichte eines abgebrochenen Herunterfahrens), wenn Berichte nach dem Lauf aufgehen sollen.</summary>
+    public void ShowReportsPage()
+    {
+        if (!Settings.ReportOpenAfter || App.ScreenshotFolder != null) return;
+        Navigate("reports");
+        ShowWindowRequested?.Invoke();
+    }
+
     /// <summary>Das Hauptfenster zeigen (erledigt die App).</summary>
     public event Action? ShowWindowRequested;
 

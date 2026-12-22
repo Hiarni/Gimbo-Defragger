@@ -32,6 +32,28 @@ public class Audit_settings_utilTests
     }
 
     [Fact]
+    public void The_pending_shutdown_survives_saving()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gimbo-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "settings.json");
+            var at = new DateTime(2026, 12, 22, 23, 0, 0);
+            AppSettings.OverridePath = file;
+            Assert.True(new AppSettings { ShutdownAt = at, ShutdownReports = 2 }.Save());
+            var back = AppSettings.Load();
+            Assert.Equal(at, back.ShutdownAt);
+            Assert.Equal(2, back.ShutdownReports);
+        }
+        finally
+        {
+            AppSettings.OverridePath = null;
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void Settings_behind_a_linked_data_folder_count_as_unreadable()
     {
         // der Prozess mit Adminrechten liest nicht durch die Verknüpfung: ohne Datei dahinter keine Standardwerte, die Autostart und Zeitplan abräumen

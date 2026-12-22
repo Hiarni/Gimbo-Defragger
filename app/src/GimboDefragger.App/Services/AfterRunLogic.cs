@@ -45,4 +45,7 @@ public static class AfterRunLogic
     /// </summary>
     public static bool MayQuit(bool? shownWhenAsked, bool windowShown, bool startWithWindows, bool running, bool powerWaiting) =>
         !running && !powerWaiting && (shownWhenAsked is { } shown ? windowShown == shown : !windowShown && !startWithWindows);
+
+    /// <summary>Kam ein Herunterfahren nicht zustande? Dann lief Windows schon davor (jetzt minus Laufzeit liegt vor dem Start des Herunterfahrens).</summary>
+    public static bool ShutdownAborted(DateTime startedAt, DateTime now, TimeSpan uptime) => now - uptime < startedAt;
 }

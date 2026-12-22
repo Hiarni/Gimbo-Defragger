@@ -104,6 +104,16 @@ public class Audit_round30Tests
     }
 
     [Fact]
+    public void An_aborted_shutdown_is_recognised_by_the_uptime()
+    {
+        var at = new DateTime(2026, 12, 22, 23, 0, 0);
+        // seit Tagen an, Herunterfahren um 23:00 aufgehalten, Gimbo am nächsten Morgen wieder gestartet
+        Assert.True(GimboDefragger.App.Services.AfterRunLogic.ShutdownAborted(at, at.AddHours(9), TimeSpan.FromDays(3)));
+        // heruntergefahren und am Morgen neu gestartet
+        Assert.False(GimboDefragger.App.Services.AfterRunLogic.ShutdownAborted(at, at.AddHours(9), TimeSpan.FromMinutes(5)));
+    }
+
+    [Fact]
     public void Syslinux_stays_put_in_any_folder()
     {
         Assert.True((WindowsVolume.TreeFlags("ldlinux.sys", FileAttributes.Hidden | FileAttributes.System, true, false, false) & FileFlags.Unmovable) != 0);

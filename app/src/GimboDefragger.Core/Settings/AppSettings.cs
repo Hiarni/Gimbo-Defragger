@@ -283,6 +283,12 @@ public sealed class AppSettings
     /// <summary>Danach-Aktion der von einem Update unterbrochenen Läufe: gilt einmal für den fortgesetzten Durchgang.</summary>
     public AfterRunAction? ResumeAfter { get; set; }
 
+    /// <summary>Von Gimbo gestartetes Herunterfahren, das beim Abmelden noch ausstand: der nächste Start prüft, ob es zustande kam.</summary>
+    public DateTime? ShutdownAt { get; set; }
+
+    /// <summary>Dafür zurückgehaltene Berichte (nur die Anzahl; die Seite Berichte listet sie).</summary>
+    public int ShutdownReports { get; set; }
+
     public double WindowLeft { get; set; } = double.NaN;
     public double WindowTop { get; set; } = double.NaN;
     /// <summary>Erster Start und „Ursprüngliche Größe“.</summary>
@@ -557,6 +563,7 @@ public sealed class AppSettings
         LastAutoTrigger ??= "";
         if (!Enum.IsDefined(After)) After = AfterRunAction.Nothing;
         if (ResumeAfter is { } ra && !Enum.IsDefined(ra)) ResumeAfter = null;
+        if (ShutdownReports < 0) ShutdownReports = 0;
 
         // "null" in der Datei (Handbearbeitung) setzt Sammlungen auf null: wieder leer anlegen
         ScheduleTime ??= "03:00";
