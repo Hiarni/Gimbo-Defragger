@@ -393,7 +393,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private void LoadDrives()
+    private void LoadDrives(List<VolumeInfo>? infos = null)
     {
         foreach (var d in Drives) d.PropertyChanged -= OnDriveChanged;
         Drives.Clear();
@@ -404,7 +404,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else
         {
-            foreach (var info in DriveProbe.ListDrives())
+            foreach (var info in infos ?? DriveProbe.ListDrives())
             {
                 // mit den jeweils aktuellen Angaben öffnen (Schreibschutz kann sich ändern, ohne dass das Laufwerk verschwindet)
                 DriveViewModel d = null!;
@@ -2247,9 +2247,20 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RefreshDrives()
+    private async Task RefreshDrives()
     {
         // während eines Laufs oder seiner Vorbereitung nur abgleichen, laufende bleiben unberührt
+        if (AnyRunning || Drives.Any(d => d.IsWorking))
+        {
+            SyncDrives();
+            return;
+        }
+        List<VolumeInfo>? now = null;
+        // eine anlaufende Platte hält die Abfrage Sekunden lang auf: nicht im UI-Thread (wie SyncDrivesAsync)
+        if (!Demo)
+            try { now = await Task.Run(DriveProbe.ListDrives); }
+            catch { return; }
+        // inzwischen gestartet: nicht mehr alles neu aufbauen
         if (AnyRunning || Drives.Any(d => d.IsWorking))
         {
             SyncDrives();
@@ -2258,7 +2269,7 @@ public sealed partial class MainViewModel : ObservableObject
         var keep = Selected?.Letter;
         // was schon eingelesen war, wird wieder eingelesen (der Knopf ist ausdrücklich „neu laden“)
         var analysed = Drives.Where(d => d.Model != null || d.Blocked).Select(d => d.Letter).ToHashSet();
-        LoadDrives();
+        LoadDrives(now);
         Selected = Drives.FirstOrDefault(d => d.Letter == keep) ?? Selected;
         if (CanWork && !Settings.AnalyzeOnStart) _ = AnalyzeLettersAsync(analysed);
     }
