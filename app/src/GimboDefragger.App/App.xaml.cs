@@ -774,7 +774,16 @@ public partial class App
         while (!_exiting && _closeAfterAuto && _vm.AnyRunning) await Task.Delay(500);
         bool close = _closeAfterAuto && !_exiting;
         _closeAfterAuto = false;
-        if (close) ExitApp();
+        if (close) CloseAfterRun();
+    }
+
+    /// <summary>„Danach: Programm schließen“; ein offener Dialog (Regeln, Rückfrage) schlösse mit, die Eingabe ginge verloren.</summary>
+    private void CloseAfterRun()
+    {
+        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+            ShowNotice(new Notice(NoticeKind.Info, L.T("Gimbo bleibt offen", "Gimbo stays open"),
+                L.T("Ein Dialog ist noch offen; „Danach: Programm schließen“ wurde ausgelassen.", "A dialog is still open; “close the program afterwards” was skipped.")));
+        else ExitApp();
     }
 
     private void OnBatchFinished(BatchOutcome outcome)
@@ -814,7 +823,7 @@ public partial class App
             case AfterRunAction.CloseApp:
                 // eine wartende Zeitplan-Pflege erst noch erledigen und danach schließen (sonst fiele sie still aus)
                 if (_autoPending) _closeAfterAuto = true;
-                else ExitApp();
+                else CloseAfterRun();
                 return;
             case AfterRunAction.Sleep:
                 if (!Power.Sleep()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false); }
