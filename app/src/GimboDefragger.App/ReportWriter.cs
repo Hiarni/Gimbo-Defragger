@@ -83,7 +83,7 @@ public static class ReportWriter
                 Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings) + (MainViewModel.FixedShare(s.Fragmentation, s.ActionableFragmentation) is { } fixedNote ? " · " + fixedNote : ""), FragClass(s.ActionableFragmentation, settings));
             if (!d.Blocked)
             {
-                Kpi(sb, L.T("Dateien", "Files"), Fmt.Number(s.Files), L.T($"{Fmt.Number(s.Folders)} Ordner", $"{Fmt.Number(s.Folders)} folders"));
+                Kpi(sb, L.T("Dateien", "Files"), Fmt.Number(s.Files), L.T($"{Fmt.Number(s.Folders)} Ordner", s.Folders == 1 ? "1 folder" : $"{Fmt.Number(s.Folders)} folders"));
                 Kpi(sb, L.T("Fragmentiert", "Fragmented"), Fmt.Number(s.FragmentedFiles), Fmt.Bytes(s.Bytes(s.FragmentedClusters)));
                 Kpi(sb, L.T("Überzählige Teile", "Extra pieces"), Fmt.Number(s.ExcessFragments));
                 Kpi(sb, L.T("Freie Lücken", "Free gaps"), Fmt.Number(s.FreeGaps), L.T($"größte {Fmt.Bytes(s.Bytes(s.LargestGap))}", $"largest {Fmt.Bytes(s.Bytes(s.LargestGap))}"));
@@ -153,7 +153,7 @@ public static class ReportWriter
         }
         // „alles in Ordnung“ nur, wenn auch wirklich alle Festplatten bewertet sind
         string todoHint = unrated > 0 ? L.T($"{unrated} nicht analysiert", $"{unrated} not analysed")
-            : todo == 0 ? L.T("alles in Ordnung", "all fine") : L.T("Laufwerke", "drives");
+            : todo == 0 ? L.T("alles in Ordnung", "all fine") : todo == 1 ? L.T("Laufwerk", "drive") : L.T("Laufwerke", "drives");
         Kpi(sb, L.T("Optimieren empfohlen", "Optimization advised"), Fmt.Number(todo), todoHint, todo > 0 ? "warn" : unrated > 0 ? "" : "ok");
         Kpi(sb, L.T("Gesundheit auffällig", "Health issues"), Fmt.Number(warn), warn == 0 ? L.T("alle gesund", "all healthy") : L.T("bitte prüfen", "please check"), warn == 0 ? "ok" : "err");
         Kpi(sb, L.T("Läufe (30 Tage)", "Runs (30 days)"), Fmt.Number(recent.Count),

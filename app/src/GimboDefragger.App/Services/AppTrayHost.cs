@@ -26,7 +26,7 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             Stage = running.Count == 1 ? running[0].Phase.Split("  (")[0] : L.T("Pflege", "Maintenance"),
             AutoPaused = paused && vm.AutoPaused,
             BatteryPaused = paused && vm.BatteryPaused,
-            Profile = running.Count == 0 && !busy ? L.T($"{vm.Drives.Count(d => d.Supported)} Laufwerke", $"{vm.Drives.Count(d => d.Supported)} drives") : "",
+            Profile = running.Count == 0 && !busy ? DriveCount(vm.Drives.Count(d => d.Supported)) : "",
             ListPercent = vm.OverallProgress * 100,
             Done = done,
             Total = total,
@@ -85,4 +85,6 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     }
 
     public void Exit() => app.ExitApp();
+
+    private static string DriveCount(int n) => n == 1 ? L.T("1 Laufwerk", "1 drive") : L.T($"{n} Laufwerke", $"{n} drives");
 }
