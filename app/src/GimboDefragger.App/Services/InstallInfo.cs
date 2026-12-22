@@ -77,6 +77,7 @@ public static class InstallInfo
         // den Starter legt Gimbo nach einem Update selbst ab: ein älterer Deinstaller kennt ihn nicht (läuft er gerade, löscht ihn der Deinstaller)
         try { if (exePath.Length > 0) File.Delete(Path.Combine(Path.GetDirectoryName(exePath)!, Starter.Name)); } catch { }
         try { ExplorerMenu.Set(false, ""); } catch { }
+        try { ExplorerMenu.RemoveForAllUsers(); } catch { }
         // Browserdaten des Berichtsfensters
         try { AdminFolder.DeleteIfSafe(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GimboDefragger")); } catch { }
         try

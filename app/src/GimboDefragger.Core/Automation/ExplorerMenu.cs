@@ -43,6 +43,29 @@ public static class ExplorerMenu
         }
     }
 
+    /// <summary>
+    /// Beim Deinstallieren: auch die Einträge der anderen angemeldeten Konten entfernen (<see cref="Set"/> wirkt nur für das eigene).
+    /// shortcut: Konten, die gerade nicht angemeldet sind, behalten ihren Eintrag (ihr Teil der Registry ist nicht geladen); er führt dann ins Leere.
+    /// </summary>
+    public static void RemoveForAllUsers()
+    {
+        foreach (var sid in Registry.Users.GetSubKeyNames())
+        {
+            if (sid.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                using var user = Registry.Users.OpenSubKey(sid, writable: true);
+                if (user != null) Remove(user);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) { }
+        }
+    }
+
+    internal static void Remove(RegistryKey user)
+    {
+        foreach (var key in FileKeys.Append(DriveKey)) user.DeleteSubKeyTree(key, false);
+    }
+
     private static void Write(string key, string text, string exe, string command)
     {
         using var k = Registry.CurrentUser.CreateSubKey(key);

@@ -127,6 +127,24 @@ public class Audit_round30Tests
     }
 
     [Fact]
+    public void Uninstalling_removes_the_explorer_menu_of_another_account()
+    {
+        string fake = @"Software\GimboDefraggerTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var user = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(fake);
+            using (user.CreateSubKey(@"Software\Classes\*\shell\GimboDefragger\command")) { }
+            using (user.CreateSubKey(@"Software\Classes\Drive\shell\GimboDefragger")) { }
+            using (user.CreateSubKey(@"Software\Classes\Drive\shell\Anderes")) { }
+            GimboDefragger.Core.Automation.ExplorerMenu.Remove(user);
+            Assert.Null(user.OpenSubKey(@"Software\Classes\*\shell\GimboDefragger"));
+            Assert.Null(user.OpenSubKey(@"Software\Classes\Drive\shell\GimboDefragger"));
+            Assert.NotNull(user.OpenSubKey(@"Software\Classes\Drive\shell\Anderes"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(fake, false); }
+    }
+
+    [Fact]
     public void Syslinux_stays_put_in_any_folder()
     {
         Assert.True((WindowsVolume.TreeFlags("ldlinux.sys", FileAttributes.Hidden | FileAttributes.System, true, false, false) & FileFlags.Unmovable) != 0);
