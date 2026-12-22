@@ -10,6 +10,9 @@ public static class ScheduleCheck
     /// <summary>Windows startet Aufgaben etwas früher oder später; so viel Spielraum gilt noch als Termin.</summary>
     public static readonly TimeSpan Slack = TimeSpan.FromMinutes(10);
 
+    /// <summary>Ein Lauf so kurz vor dem Termin (z. B. ein nachgeholter) deckt ihn mit ab, sonst liefe die Pflege zweimal hintereinander.</summary>
+    public static readonly TimeSpan Cover = TimeSpan.FromHours(6);
+
     public static TimeOnly TimeOf(AppSettings s) =>
         TimeOnly.TryParseExact(s.ScheduleTime, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
             ? t
@@ -46,7 +49,7 @@ public static class ScheduleCheck
     }
 
     /// <summary>
-    /// Ab dem letzten automatischen Lauf (auch Zeitplan): täglich = anderer Kalendertag, wöchentlich = 7 Tage, monatlich = ein Kalendermonat.
+    /// Ab dem letzten automatischen Lauf (auch Zeitplan): täglich = anderer Kalendertag und 12 h, wöchentlich = 7 Tage, monatlich = ein Kalendermonat.
     /// Eine zurückgestellte Uhr blockiert nicht.
     /// </summary>
     public static bool IdleDue(AppSettings s, DateTime now)
@@ -58,7 +61,8 @@ public static class ScheduleCheck
         {
             IdleFrequency.Weekly => now.Date >= last.Date.AddDays(7),
             IdleFrequency.Monthly => now.Date >= last.Date.AddMonths(1),
-            _ => now.Date > last.Date,
+            // nicht kurz vor und kurz nach Mitternacht
+            _ => now.Date > last.Date && now - last >= TimeSpan.FromHours(12),
         };
     }
 
@@ -98,7 +102,7 @@ public static class ScheduleCheck
         // Lauf in der Zukunft: Uhr wurde zurückgestellt; sonst bliebe der Zeitplan bis dahin gesperrt
         if (lastScheduledRun > now + Slack) return true;
         var last = LastOccurrence(s, now + Slack);
-        return lastScheduledRun < last - Slack;
+        return lastScheduledRun < last - Cover;
     }
 
     /// <summary>null, wenn es sie nicht gibt oder sie nicht lesbar ist (z. B. ohne Adminrechte).</summary>

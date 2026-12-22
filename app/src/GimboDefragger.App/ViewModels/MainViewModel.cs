@@ -2472,10 +2472,13 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Nach einem kurzen Lauf warten Energiesparen/Herunterfahren auf Ruhe (App.WaitForQuietAsync).</summary>
     public int PowerWaits { get; set; }
 
+    /// <summary>Eine Zeitplan-Pflege wartet auf ihren Start (App.AutoAfterAnalysisAsync): der Leerlauf darf ihr nicht zuvorkommen.</summary>
+    public bool SchedulePending { get; set; }
+
     /// <summary>Im Leerlauf höchstens so oft wie eingestellt (täglich, wöchentlich, monatlich) automatisch pflegen.</summary>
     private void CheckIdleAutomation()
     {
-        if (PowerWaits > 0) return;
+        if (PowerWaits > 0 || SchedulePending) return;
         // auch nicht, solange eine Platte noch eingelesen wird (sie fiele sonst bis zum nächsten Termin aus der Pflege) oder beim Beenden
         if (!Settings.IdleAutomation || Demo || !CanWork || AnyRunning || ShuttingDown || Drives.Any(d => d.State == DriveState.Analyzing)) return;
         if (DateTime.Now < _idleRetryAfter) return;

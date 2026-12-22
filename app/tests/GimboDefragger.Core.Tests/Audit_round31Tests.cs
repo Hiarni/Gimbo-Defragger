@@ -1,3 +1,4 @@
+using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Health;
 using GimboDefragger.Core.Model;
@@ -93,5 +94,24 @@ public class Audit_round31Tests
         s.AutoMinFragmentation = double.NaN;
         s.Normalize();
         Assert.Equal(0, s.AutoMinFragmentation);
+    }
+    [Fact]
+    public void A_catch_up_shortly_before_the_next_date_covers_it()
+    {
+        var d = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "19:00" };
+        // gestern verpasst, heute um 18:45 nachgeholt: um 19:00 nicht gleich noch einmal
+        Assert.False(ScheduleCheck.IsDue(d, new DateTime(2026, 12, 22, 19, 0, 0), new DateTime(2026, 12, 22, 18, 45, 0)));
+        // morgens nachgeholt: der Abendtermin bleibt
+        Assert.True(ScheduleCheck.IsDue(d, new DateTime(2026, 12, 22, 19, 0, 0), new DateTime(2026, 12, 22, 8, 0, 0)));
+        var w = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Weekly, ScheduleDays = [0], ScheduleTime = "19:00" };
+        Assert.False(ScheduleCheck.IsDue(w, new DateTime(2026, 12, 20, 19, 0, 0), new DateTime(2026, 12, 20, 18, 40, 0)));
+    }
+
+    [Fact]
+    public void Idle_maintenance_does_not_run_again_right_after_midnight()
+    {
+        var s = new AppSettings { LastAutoRun = new DateTime(2026, 12, 21, 23, 50, 0) };
+        Assert.False(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 22, 0, 30, 0)));
+        Assert.True(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 22, 12, 0, 0)));
     }
 }

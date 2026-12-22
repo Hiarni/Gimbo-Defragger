@@ -842,7 +842,7 @@ public partial class App
     {
         if (_vm == null) return;
         // laufende Analyse (beim Start eingestellt) abwarten; die Pflege liest fehlende Laufwerke selbst ein
-        _autoPending = true;
+        _autoPending = _vm.SchedulePending = true;
         try
         {
             // ohne Obergrenze: eine große Platte, deren Analyse länger dauert, fiele sonst aus der Pflege; läuft schon etwas
@@ -854,7 +854,7 @@ public partial class App
         finally
         {
             // beim Beenden bleibt sie als wartend stehen: ein Neustart gibt sie weiter (oder holt sie nach, wenn er scheitert)
-            if (!_exiting) _autoPending = false;
+            if (!_exiting) _autoPending = _vm.SchedulePending = false;
         }
         if (_exiting) return;
         var started = DateTime.Now;
