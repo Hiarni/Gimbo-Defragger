@@ -30,6 +30,16 @@ public partial class App
     /// Was Gimbo von außen startet: installiert der Starter neben der EXE (löscht die .NET-Variablen des Benutzers, die sonst mit
     /// Adminrechten wirken), portabel oder ohne Starter die EXE selbst.
     /// </summary>
+    /// <summary>Startet Gimbo neu; scheitert der Start hinter dem Starter (etwa die eben getauschte EXE blockiert), eine Ausnahme wie beim
+    /// direkten Start, damit ein Update zurückgerollt wird und diese Instanz weiterläuft.</summary>
+    private static void StartGimbo(string exe, string args)
+    {
+        string launch = LaunchPath(exe);
+        using var p = Process.Start(new ProcessStartInfo(launch, args) { UseShellExecute = false })!;
+        // der Starter endet gleich nach dem Start und gibt dessen Fehlercode zurück
+        if (!ReferenceEquals(launch, exe) && p.WaitForExit(10_000) && p.ExitCode != 0) throw new System.ComponentModel.Win32Exception(p.ExitCode);
+    }
+
     internal static string LaunchPath(string exe)
     {
         if (exe.Length == 0 || !InstallInfo.IsInstalled(exe)) return exe;
@@ -454,7 +464,7 @@ public partial class App
                 // wollte auch jemand das Fenster sehen: nicht versteckt starten und nach Zeitplan oder --exit nicht selbst beenden
                 string late = LateArgs();
                 if (_lateShow && late.Length > 0) late = "--restart " + late;
-                Process.Start(new ProcessStartInfo(LaunchPath(ExePath), late) { UseShellExecute = false });
+                StartGimbo(ExePath, late);
                 SendLateRest();
             }
             catch { }
@@ -531,7 +541,7 @@ public partial class App
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []).Append(LateArgs()).Where(a => a.Length > 0));
             // während des Wartens kam das Deinstallieren: nur beenden, sonst wäre die EXE für den Deinstallierer belegt
             if (!_uninstalling)
-                Process.Start(new ProcessStartInfo(LaunchPath(exe), args) { UseShellExecute = false });
+                StartGimbo(exe, args);
         }
         catch (Exception ex)
         {
