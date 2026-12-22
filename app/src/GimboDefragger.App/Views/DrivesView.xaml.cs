@@ -145,11 +145,12 @@ public partial class DrivesView : UserControl
         long start = map.CellStart(cell), len = map.CellLength(cell);
         // nur frei oder MFT-Reserve: keine Dateisuche über das ganze Modell
         var files = Occupied(map, cell, len) ? model.FilesIn(start, len, 40) : [];
+        string count = files.Count == 1 ? L.T("1 Datei", "1 file") : (files.Count >= 40 ? "40+" : files.Count.ToString()) + L.T(" Dateien", " files");
         var menu = new ContextMenu { PlacementTarget = Map, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint, MinWidth = 320, MaxWidth = 560 };
         menu.Items.Add(new MenuItem
         {
-            Header = L.T($"Kästchen {cell + 1:N0} · {Fmt.Bytes(len * model.Info.ClusterSize)} · {(files.Count >= 40 ? "40+" : files.Count.ToString())} Dateien",
-                         $"Block {cell + 1:N0} · {Fmt.Bytes(len * model.Info.ClusterSize)} · {(files.Count >= 40 ? "40+" : files.Count.ToString())} files"),
+            Header = L.T($"Kästchen {cell + 1:N0} · {Fmt.Bytes(len * model.Info.ClusterSize)} · {count}",
+                         $"Block {cell + 1:N0} · {Fmt.Bytes(len * model.Info.ClusterSize)} · {count}"),
             IsEnabled = false,
         });
         if (files.Count == 0)

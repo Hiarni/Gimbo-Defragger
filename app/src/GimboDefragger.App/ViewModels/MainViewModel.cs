@@ -979,8 +979,8 @@ public sealed partial class MainViewModel : ObservableObject
             bool worse = tr.Changes.Any(c => !c.Heat);
             HealthRows.Add(new(L.T("Verlauf", "History"), worse ? L.T("verschlechtert", "got worse") : tr.Samples < 2 ? L.T("beginnt", "starting") : L.T("unverändert", "unchanged"),
                 worse ? UiTone.Warn : UiTone.Ok,
-                L.T($"Gimbo merkt sich die Werte bei jedem Einlesen (seit {since}, {tr.Samples} Messpunkte) und warnt, wenn defekte Sektoren, Fehler oder Hitzeminuten dazukommen.",
-                    $"Gimbo records the values every time they are read (since {since}, {tr.Samples} samples) and warns when bad sectors, errors or heat minutes are added.")
+                L.T($"Gimbo merkt sich die Werte bei jedem Einlesen (seit {since}, {tr.Samples} {(tr.Samples == 1 ? "Messpunkt" : "Messpunkte")}) und warnt, wenn defekte Sektoren, Fehler oder Hitzeminuten dazukommen.",
+                    $"Gimbo records the values every time they are read (since {since}, {tr.Samples} {(tr.Samples == 1 ? "sample" : "samples")}) and warns when bad sectors, errors or heat minutes are added.")
                 + (tr.Changes.Count > 0 ? "\n\n" + string.Join("\n", tr.Changes.Select(c => c.Text)) : "")));
         }
         HasSmartDetails = h.HasDetails;
