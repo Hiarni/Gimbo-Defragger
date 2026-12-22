@@ -316,8 +316,11 @@ public partial class App
         _startedAuto = auto && !restart;
         bool cli = cmd.Action != CliAction.None;
         // beim Neustart entscheidet nur --tray: ein weitergereichtes --auto oder --exit soll das offene Fenster nicht verstecken
-        bool hidden = (((auto || (cli && cmd.Exit)) && !restart) || tray || resume) && _tray.Available;
+        bool hidden = ((auto || (cli && cmd.Exit)) && !restart) || tray || resume;
         if (!hidden) ShowMainWindow();
+        // ohne Infobereich (Explorer noch nicht bereit oder abgestürzt) in die Taskleiste, ohne als geöffnet zu zählen: sonst endete
+        // ein Zeitplan-Start nach der Pflege nicht mehr
+        else if (!_tray.Available) ShowMinimizedQuietly();
         // vor der Pflege: endet die sofort (nichts zu tun), sähe QuitTransient sonst kein laufendes Fortsetzen und beendete Gimbo
         _resumeStart = ResumeAfterStartAsync(resume);
         if (auto && _autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
@@ -433,21 +436,24 @@ public partial class App
             _trayLost.Tick += (_, _) =>
             {
                 _trayLost!.Stop();
-                // bewusst ohne _windowShown: automatische Läufe enden danach weiter leise
-                if (_tray?.Available != true && !_exiting && _win is { IsVisible: false })
-                {
-                    _win.ShowActivated = false;
-                    _win.WindowState = WindowState.Minimized;
-                    _win.Show();
-                    _win.ShowActivated = true;
-                    // holt der Nutzer es aus der Taskleiste, benutzt er es: dann schließt ein Zeitplan-Lauf es nicht mehr
-                    _win.Activated -= OnWindowUsed;
-                    _win.Activated += OnWindowUsed;
-                }
+                if (_tray?.Available != true) ShowMinimizedQuietly();
             };
         }
         _trayLost.Stop();
         _trayLost.Start();
+    }
+
+    /// <summary>Verstecktes Fenster minimiert in die Taskleiste, ohne es zu aktivieren; bewusst ohne _windowShown: automatische Läufe enden danach weiter leise.</summary>
+    private void ShowMinimizedQuietly()
+    {
+        if (_win is not { IsVisible: false } || _exiting) return;
+        _win.ShowActivated = false;
+        _win.WindowState = WindowState.Minimized;
+        _win.Show();
+        _win.ShowActivated = true;
+        // holt der Nutzer es aus der Taskleiste, benutzt er es: dann schließt ein Zeitplan-Lauf es nicht mehr
+        _win.Activated -= OnWindowUsed;
+        _win.Activated += OnWindowUsed;
     }
 
     private void OnWindowUsed(object? sender, EventArgs e)
