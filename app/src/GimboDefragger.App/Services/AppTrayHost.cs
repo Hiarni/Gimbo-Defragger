@@ -10,9 +10,11 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
 
     public static TrayState Snapshot(MainViewModel vm)
     {
-        var running = vm.Drives.Where(d => d.IsRunning || d.State == DriveState.Queued).ToList();
+        // das Einlesen vor einer Pflege gehört dazu: sonst stünde dort „Bereit“ ohne Stopp
+        bool busy = vm.AnyRunning;
+        var running = vm.Drives.Where(d => d.IsRunning || d.State == DriveState.Queued || busy && d.State == DriveState.Analyzing).ToList();
         bool paused = running.Count > 0 && running.All(d => d.State is DriveState.Paused or DriveState.Queued) && running.Any(d => d.State == DriveState.Paused);
-        var phase = running.Count == 0 ? TrayPhase.Ready : paused ? TrayPhase.Paused : TrayPhase.Running;
+        var phase = running.Count == 0 && !busy ? TrayPhase.Ready : paused ? TrayPhase.Paused : TrayPhase.Running;
         // Zählung des laufenden Durchgangs (nicht fertige Laufwerke früherer Durchgänge)
         int total = vm.BatchTotal > 0 ? Math.Max(vm.BatchTotal, running.Count) : running.Count;
         int done = vm.BatchTotal > 0 ? Math.Min(vm.BatchDone, total) : 0;
@@ -24,7 +26,7 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             Stage = running.Count == 1 ? running[0].Phase.Split("  (")[0] : L.T("Pflege", "Maintenance"),
             AutoPaused = paused && vm.AutoPaused,
             BatteryPaused = paused && vm.BatteryPaused,
-            Profile = running.Count == 0 ? L.T($"{vm.Drives.Count(d => d.Supported)} Laufwerke", $"{vm.Drives.Count(d => d.Supported)} drives") : "",
+            Profile = running.Count == 0 && !busy ? L.T($"{vm.Drives.Count(d => d.Supported)} Laufwerke", $"{vm.Drives.Count(d => d.Supported)} drives") : "",
             ListPercent = vm.OverallProgress * 100,
             Done = done,
             Total = total,
@@ -36,11 +38,11 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             Status = vm.StatusLine,
             LastRun = last == null ? "" : $"{last.Time} · {last.Drive} · {last.Job}",
             Update = vm.UpdateAvailable ? vm.UpdateStatus : "",
-            CanStart = vm.CanWork && running.Count == 0,
+            CanStart = vm.CanWork && running.Count == 0 && !busy,
             // dieselbe Entscheidung wie „Alle pausieren“ im Fenster (TRIM und Windows-Optimierung lassen sich nicht anhalten)
             CanPause = vm.CanPauseAll,
             PauseIsResume = vm.PauseAllSymbol == Wpf.Ui.Controls.SymbolRegular.Play24,
-            CanCancel = running.Count > 0,
+            CanCancel = running.Count > 0 || busy,
             PauseOnUse = vm.Settings.PauseWhenUserActive,
             // dieselbe Regel wie die Leiste im Fenster (Prüfen, TRIM, Leerlauf, Fortsetzen: nichts)
             AfterRun = (AfterRunAction)vm.AfterThisRunIndex,
