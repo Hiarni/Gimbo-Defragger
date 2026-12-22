@@ -1566,7 +1566,7 @@ public partial class App
             win.SettingsPage.ShowTab(0);
             await Task.Delay(500);
             Save(win, Path.Combine(folder, "einstellungen.png"));
-            // die übrigen Reiter (einstellungen-unten.png ist der Reiter Optimieren, für die README)
+            // die übrigen Reiter (Kontrollbilder, nicht in der README außer einstellungen-erweitert.png)
             string[] tabShots = ["einstellungen-unten.png", "einstellungen-sicherheit.png", "einstellungen-erweitert.png", "einstellungen-ueber.png"];
             for (int i = 0; i < tabShots.Length; i++)
             {
