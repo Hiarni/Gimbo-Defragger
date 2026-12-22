@@ -1873,11 +1873,13 @@ public sealed partial class MainViewModel : ObservableObject
     private static bool IsFor(PendingRun p, DriveViewModel d) => d.Letter.Equals(p.Drive, StringComparison.OrdinalIgnoreCase) && p.SameDisk(d.Info);
 
     /// <summary>Neustart gescheitert: gemerkte Läufe in dieser Sitzung fortsetzen, sobald ihr Laufwerk frei ist, statt sie als „gestoppt“ stehen zu lassen.</summary>
-    public void RequeueInterrupted()
+    public void RequeueInterrupted(AfterRunAction? after = null)
     {
         if (Demo || !Settings.ResumeAfterRestart) return;
         foreach (var p in Settings.Pending)
             if (!_leftovers.Contains(p) && DriveOf(p) is not { IsWorking: true }) _leftovers.Add(p);
+        // wie nach dem gelungenen Neustart: gilt für den ersten weitergehenden Durchgang
+        if (after != null && _leftovers.Count > 0) _resumeAfter = after;
     }
 
     /// <summary>Beim Start: Läufe fortsetzen, die beim letzten Mal mittendrin endeten (höchstens drei Tage alt).</summary>

@@ -577,7 +577,8 @@ public partial class App
             if (_vm != null)
             {
                 _vm.ShuttingDown = false;
-                _vm.RequeueInterrupted(); // angehaltene Läufe gehen in dieser Sitzung weiter
+                // angehaltene Läufe gehen in dieser Sitzung weiter, mit der vor einem Update gewählten Danach-Aktion
+                _vm.RequeueInterrupted(_settings.ResumeAfter);
             }
             if (wasVisible) _win?.Show();
             SettingsArchive.DiscardPending();
