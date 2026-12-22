@@ -40,9 +40,8 @@ public class Audit_review4Tests
         Assert.False(WindowsTasks.RefusedAsUnsafe("Der RPC-Server ist nicht verfügbar.", portable));
         Assert.False(WindowsTasks.RefusedAsUnsafe(null, portable));
         if (WindowsTasks.UnsafeLocation(installed) != null) return; // .NET liegt hier nicht unter „Programme“
-        // portable: nur die installierte aus HKLM, nie ein Programm, das eine fremde Aufgabe im Ordner eingetragen hat
+        // portable: nur die installierte aus HKLM (der Befehl einer vorhandenen Aufgabe zählt nicht: den Ordner dürfen alle beschreiben)
         Assert.Equal(WindowsTasks.InstalledExe(), WindowsTasks.SafeExe(portable));
-        Assert.NotEqual(installed, WindowsTasks.SafeExe(portable));
         Assert.Equal(installed, WindowsTasks.SafeExe(installed));
     }
 
