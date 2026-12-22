@@ -20,6 +20,10 @@ public sealed class DefragEngine
     /// <summary>Wartezeit, wenn NTFS frisch freigegebene Cluster noch nicht hergibt.</summary>
     public TimeSpan BusyWait { get; set; } = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>Wie oft während des Laufs nachgesehen wird, ob Windows inzwischen Fehler im Dateisystem bemerkt hat.</summary>
+    public TimeSpan DirtyEvery { get; set; } = TimeSpan.FromSeconds(30);
+    private long _dirtyNext;
+
     /// <summary>Wiederholungen bei frisch freigegebenen Clustern (12 × 500 ms, wie bei der MFT).</summary>
     public int BusyRetries { get; set; } = 12;
 
@@ -127,10 +131,7 @@ public sealed class DefragEngine
         // sonst scheiterte jede Datei einzeln (Minuten bei vielen Dateien) und hieße am Ende „übersprungen“ oder „gesperrt“
         if (_vol.Info.ReadOnly && !_dry)
             throw new IOException(L.T("Das Laufwerk ist schreibgeschützt, es lässt sich nichts verschieben.", "The drive is write-protected; nothing can be moved."));
-        // nach einem Absturz kann die Belegung belegte Cluster als frei führen: dorthin verschoben, überschriebe Gimbo eine andere Datei
-        if (!_dry && _vol.IsDirty)
-            throw new IOException(L.T("Windows hat Fehler im Dateisystem bemerkt, Gimbo verschiebt deshalb nichts. ", "Windows has noticed file system errors, so Gimbo moves nothing. ")
-                + Automation.DiskCheck.RepairHint(_vol.Info.Letter, _vol.Info.IsSystem));
+        ThrowIfDirty(force: true);
         lock (_statusLock)
         {
             _active = true;
@@ -264,6 +265,7 @@ public sealed class DefragEngine
                 ct.ThrowIfCancellationRequested();
                 int idx = i;
                 SetStatus(s => s with { Phase = phases[idx].Name, PhaseIndex = idx, Done = 0, Total = 0, PartDone = 0 });
+                ThrowIfDirty(force: true);
                 phases[i].Work();
             }
         }
@@ -320,10 +322,26 @@ public sealed class DefragEngine
     private void Checkpoint()
     {
         _ct.ThrowIfCancellationRequested();
+        ThrowIfDirty(force: false);
         if (!_running.IsSet)
         {
             _running.Wait(_ct);
         }
+    }
+
+    /// <summary>
+    /// Nach einem Absturz oder einem Fehler, den NTFS erst im Lauf bemerkt, kann die Belegung belegte Cluster als frei führen:
+    /// dorthin verschoben, überschriebe Gimbo eine andere Datei. Zu Beginn, bei jedem Schritt und sonst alle DirtyEvery nachsehen.
+    /// </summary>
+    private void ThrowIfDirty(bool force)
+    {
+        if (_dry) return;
+        long now = Environment.TickCount64;
+        if (!force && now < _dirtyNext) return;
+        _dirtyNext = now + (long)DirtyEvery.TotalMilliseconds;
+        if (_vol.IsDirty)
+            throw new IOException(L.T("Windows hat Fehler im Dateisystem bemerkt, Gimbo verschiebt deshalb nichts mehr. ", "Windows has noticed file system errors, so Gimbo moves nothing more. ")
+                + Automation.DiskCheck.RepairHint(_vol.Info.Letter, _vol.Info.IsSystem));
     }
 
     private void BeginPhase(long total) => SetStatus(s => s with { Done = 0, Total = Math.Max(1, total), PartDone = 0 });

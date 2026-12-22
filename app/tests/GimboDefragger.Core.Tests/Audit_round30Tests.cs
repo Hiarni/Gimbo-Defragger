@@ -41,6 +41,21 @@ public class Audit_round30Tests
         Assert.Contains("chkdsk D: /spotfix", ex.Message);
     }
 
+    [Fact]
+    public void A_volume_marked_for_checking_during_the_run_stops_it()
+    {
+        // NTFS bemerkt den Fehler erst mitten im Lauf: danach darf höchstens der laufende Schritt zu Ende gehen
+        var sim = SimDemo.Create(new SimDemo.Options { TotalClusters = 100_000, Files = 500, Seed = 1, Fill = 0.5 });
+        var s = new AppSettings();
+        var m = Analyzer.Analyze(sim, s, null, CancellationToken.None);
+        m.BuildMap(300);
+        int moves = 0, after = 0;
+        sim.BeforeMove = v => { if (v.IsDirty) after++; else if (++moves == 10) v.IsDirty = true; };
+        var ex = Assert.Throws<IOException>(() => new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero, DirtyEvery = TimeSpan.Zero }.Run(JobKind.Optimize, CancellationToken.None));
+        Assert.True(after <= 1, $"{after} Verschiebungen nach dem Kennzeichen");
+        Assert.Contains("chkdsk", ex.Message);
+    }
+
     private const long Total = 4_000_000;
 
     /// <summary>3000 gewöhnliche Dateien vorn, dazu eine große alte Datei (vm.vhdx) mit den angegebenen Stücken; cur: Ende der gewöhnlichen.</summary>
