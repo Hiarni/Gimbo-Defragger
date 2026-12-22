@@ -5,7 +5,7 @@
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\publish"
+  #define SourceDir "..\publish-setup"
 #endif
 ; VersionInfoVersion nimmt nur Zahlen: "3.1.0-beta" wird zu "3.1.0"
 #define NumVersion Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)

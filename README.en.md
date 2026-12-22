@@ -115,10 +115,10 @@ Gimbo only talks to **GitHub**: `api.github.com` for the update check (once a da
 
 ```powershell
 dotnet test app/GimboDefragger.sln -c Release
-dotnet publish app/src/GimboDefragger.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish app/src/GimboDefragger.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
-The setup is built with Inno Setup 6 from `installer/GimboDefragger.iss`.
+This gives the portable version (a single EXE). Inno Setup 6 builds the setup from `installer/GimboDefragger.iss` using a second publish without `IncludeNativeLibrariesForSelfExtract` into `publish-setup` (DLLs next to the EXE); the steps are in `.github/workflows/build.yml`.
 
 ## License
 
