@@ -127,7 +127,7 @@ public static class ReportWriter
     public static string OverallHtml(IReadOnlyList<DriveViewModel> drives, IReadOnlyList<HistoryEntry> history, AppSettings settings)
     {
         var sb = new StringBuilder();
-        string subject = L.T($"{drives.Count} Laufwerke", $"{drives.Count} drives");
+        string subject = drives.Count == 1 ? L.T("1 Laufwerk", "1 drive") : L.T($"{drives.Count} Laufwerke", $"{drives.Count} drives");
         Head(sb, ReportKind.Overall, subject, L.T("Gesamtbericht", "Overall report"), L.T("Alle Laufwerke", "All drives"),
             string.Join(" · ", drives.Select(d => d.Letter)));
 

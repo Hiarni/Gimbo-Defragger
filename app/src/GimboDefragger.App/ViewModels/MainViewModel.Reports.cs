@@ -104,7 +104,7 @@ public sealed partial class MainViewModel
 
     /// <summary>Welche Laufwerke der Gesamtbericht enthält.</summary>
     public string ReportOverallHint =>
-        string.Join(" ", Drives.Select(d => d.Letter)) + " · " + L.T($"{Drives.Count} Laufwerke", $"{Drives.Count} drives");
+        string.Join(" ", Drives.Select(d => d.Letter)) + " · " + (Drives.Count == 1 ? L.T("1 Laufwerk", "1 drive") : L.T($"{Drives.Count} Laufwerke", $"{Drives.Count} drives"));
 
     public string ReportSummary
     {
@@ -113,7 +113,8 @@ public sealed partial class MainViewModel
             if (_reportFolderAsleep) return L.T("Der Berichtsordner antwortet nicht (Netzlaufwerk im Ruhezustand?).", "The report folder is not responding (network drive asleep?).");
             if (Reports.Count == 0) return L.T("Noch keine Berichte gespeichert.", "No reports saved yet.");
             long size = Reports.Sum(r => r.File.Size);
-            return L.T($"{Reports.Count} Berichte · {Fmt.Bytes(size)}", $"{Reports.Count} reports · {Fmt.Bytes(size)}");
+            return Reports.Count == 1 ? L.T($"1 Bericht · {Fmt.Bytes(size)}", $"1 report · {Fmt.Bytes(size)}")
+                : L.T($"{Reports.Count} Berichte · {Fmt.Bytes(size)}", $"{Reports.Count} reports · {Fmt.Bytes(size)}");
         }
     }
 
