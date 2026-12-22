@@ -226,6 +226,8 @@ public partial class App
         MainWindow = _win;
         // „Wie Windows“: den Systemwechsel erst jetzt mit Fenster beobachten (ApplyTheme lief oben noch ohne Fenster)
         if (_settings.Theme == ThemeChoice.System) SystemThemeWatcher.Watch(_win);
+        // der Watcher hört erst ab Loaded zu: im Infobereich gestartet, verpasste er einen Wechsel bis zum ersten Öffnen
+        _win.Loaded += (_, _) => { if (_settings.Theme == ThemeChoice.System) ApplySystemTheme(onlyIfChanged: true); };
         // Legende nach jedem Designwechsel neu einhängen, auch wenn Windows selbst hell/dunkel umstellt
         ThemeBrushes.Changed += () => _vm?.ThemeChanged();
         _vm.ApplyTheme = ApplyTheme;
@@ -584,8 +586,7 @@ public partial class App
         if (_settings.Theme == ThemeChoice.System)
         {
             if (window != null) SystemThemeWatcher.Watch(window);
-            bool dark = ApplicationThemeManager.GetSystemTheme() == SystemTheme.Dark;
-            ApplicationThemeManager.Apply(dark ? ApplicationTheme.Dark : ApplicationTheme.Light);
+            ApplySystemTheme(onlyIfChanged: false);
         }
         else
         {
@@ -593,6 +594,12 @@ public partial class App
             ApplicationThemeManager.Apply(_settings.Theme == ThemeChoice.Light ? ApplicationTheme.Light : ApplicationTheme.Dark);
         }
         // kein eigenes ThemeBrushes.Refresh: Apply meldet Changed, darüber frischt ThemeBrushes auf und hängt die Legende neu ein
+    }
+
+    private static void ApplySystemTheme(bool onlyIfChanged)
+    {
+        var want = ApplicationThemeManager.GetSystemTheme() == SystemTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
+        if (!onlyIfChanged || ApplicationThemeManager.GetAppTheme() != want) ApplicationThemeManager.Apply(want);
     }
 
     /// <summary>Aufgabenplanung der Reihe nach im Hintergrund: schtasks kann Sekunden dauern, die feste Reihenfolge verhindert, dass schnelles Umschalten Anlegen und Löschen vertauscht.</summary>
