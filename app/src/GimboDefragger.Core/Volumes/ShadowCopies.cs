@@ -134,7 +134,8 @@ public static class ShadowCopies
                         // wie DefragEngine.Consolidate: nur unfragmentierte, verschiebbare Dateien, und nur was hinter einer Lücke liegt
                         long firstGap = m.Free.GapAtOrAfter(0)?.Lcn ?? long.MaxValue;
                         clusters = m.Files.Where(f => f.Movable && f.Fragments == 1 && f.FirstLcn > firstGap).Sum(f => f.Clusters);
-                        bound = GrowthBound.AtMost;
+                        // „etwa“: eine kleine Lücke lagert Dateien erst ans Ende aus und holt sie dann zurück, sie werden zweimal geschrieben
+                        bound = GrowthBound.About;
                         break;
                     }
                 case JobKind.BootOptimize:

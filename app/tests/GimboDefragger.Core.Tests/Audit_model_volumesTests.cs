@@ -372,7 +372,7 @@ public class Audit_model_volumesTests
         var s = new AppSettings();
 
         var c = ShadowCopies.Estimate(m, s, JobKind.Consolidate);
-        Assert.Equal(GrowthBound.AtMost, c.Bound);
+        Assert.Equal(GrowthBound.About, c.Bound); // ausgelagerte Dateien werden zweimal geschrieben: keine Obergrenze
         Assert.Equal(300 * 4096L, c.Bytes);
 
         var b = ShadowCopies.Estimate(m, s, JobKind.BootOptimize);
