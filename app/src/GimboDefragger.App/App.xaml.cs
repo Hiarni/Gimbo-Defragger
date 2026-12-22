@@ -780,8 +780,9 @@ public partial class App
         try
         {
             // ohne Obergrenze: eine große Platte, deren Analyse länger dauert, fiele sonst aus der Pflege; läuft schon etwas
-            // (fortgesetzte Läufe nach dem Anmelden, ein Lauf von Hand), danach: sonst bräche die Pflege still ab
-            while (!_exiting && (_vm.AnyRunning || _vm.Drives.Any(d => d.State == DriveState.Analyzing)))
+            // (fortgesetzte Läufe nach dem Anmelden, ein Lauf von Hand), danach: sonst bräche die Pflege still ab; wartet „Danach“
+            // auf Ruhe, ebenfalls (ein Start jetzt bräche das gewählte Herunterfahren ab, wie bei Leerlauf und Fortsetzen)
+            while (!_exiting && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.Drives.Any(d => d.State == DriveState.Analyzing)))
                 await Task.Delay(500);
         }
         finally
