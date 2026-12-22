@@ -1635,8 +1635,8 @@ public sealed partial class MainViewModel : ObservableObject
                 Drive = d.Letter, Job = job, Automatic = automatic, Started = earlier?.Started ?? DateTime.UtcNow, Paths = paths?.GetValueOrDefault(d),
                 TotalBytes = d.Info.TotalBytes, VolumeId = d.Info.VolumeId,
             };
-            // ein Dateiauftrag verdrängt kein unterbrochenes Optimieren dieses Laufwerks (es fiele sonst mit seinem Ende weg)
-            if (job == JobKind.Files && Settings.Pending.Any(x => IsFor(x, d) && x.Job != JobKind.Files)) continue;
+            // ein Dateiauftrag oder TRIM verdrängt kein unterbrochenes Optimieren dieses Laufwerks (es fiele sonst mit seinem Ende weg)
+            if (job is JobKind.Files or JobKind.Retrim && Settings.Pending.Any(x => IsFor(x, d) && x.Job is not (JobKind.Files or JobKind.Retrim))) continue;
             Settings.Pending.RemoveAll(x => IsFor(x, d));
             Settings.Pending.Add(p);
             pending[d] = p;
