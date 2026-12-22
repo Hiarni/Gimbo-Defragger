@@ -63,6 +63,31 @@ public static partial class ReportFiles
     /// </summary>
     public static bool Responds(string folder, TimeSpan timeout) => Responds(() => Directory.Exists(folder), timeout);
 
+    /// <summary>
+    /// Darf der Nutzer hier auch ohne Adminrechte schreiben? settings.json kann jedes Programm ändern; ein eigener Berichtsordner an einem
+    /// geschützten Ort ließe Gimbo dort mit Adminrechten Ordner und Dateien anlegen. Netzwerkordner zählen (außer C$, ADMIN$) als erlaubt.
+    /// </summary>
+    public static bool UserMayWrite(string folder)
+    {
+        string full;
+        try { full = Path.GetFullPath(folder); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        if (full.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) full = @"\\" + full[8..];
+        else if (full.StartsWith(@"\\?\", StringComparison.Ordinal) || full.StartsWith(@"\\.\", StringComparison.Ordinal)) full = full[4..];
+        if (full.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            var parts = full[2..].Split('\\', 3);
+            return parts.Length >= 2 && parts[1].Length > 0 && !parts[1].EndsWith('$');
+        }
+        try { if (new DriveInfo(full).DriveType == DriveType.Network) return true; }
+        catch (ArgumentException) { return false; }
+        var dir = new DirectoryInfo(full);
+        while (dir != null && !dir.Exists) dir = dir.Parent;
+        if (dir == null) return true; // Laufwerk fehlt: Schreiben scheitert ohnehin
+        try { return WindowsTasks.WritableByOthers(dir.GetAccessControl(), WindowsTasks.Creating); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
+    }
+
     internal static bool Responds(Func<bool> probe, TimeSpan timeout)
     {
         var t = Task.Run(probe);

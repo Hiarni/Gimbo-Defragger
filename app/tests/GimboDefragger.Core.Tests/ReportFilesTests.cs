@@ -87,4 +87,17 @@ public class ReportFilesTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void A_report_folder_only_admins_may_write_to_is_refused()
+    {
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Assert.False(ReportFiles.UserMayWrite(Path.Combine(win, "System32", "gimbo-neu", "tiefer")));
+        Assert.False(ReportFiles.UserMayWrite(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "x")));
+        Assert.False(ReportFiles.UserMayWrite(@"\\localhost\C$\Windows"));
+        Assert.False(ReportFiles.UserMayWrite(@"\\?\UNC\127.0.0.1\ADMIN$\x"));
+        Assert.False(ReportFiles.UserMayWrite(@"\\?\GLOBALROOT\Device\HarddiskVolume1\Windows"));
+        Assert.True(ReportFiles.UserMayWrite(Path.Combine(Path.GetTempPath(), "gimbo-neu", "tiefer")));
+        Assert.True(ReportFiles.UserMayWrite(@"\\nas\berichte\gimbo"));
+    }
 }

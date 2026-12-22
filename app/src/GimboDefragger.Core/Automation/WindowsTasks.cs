@@ -143,13 +143,17 @@ public static class WindowsTasks
         }
     }
 
+    /// <summary>Darf Dateien und Ordner anlegen (oder sich das Recht dazu nehmen).</summary>
+    internal const FileSystemRights Creating = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.ChangePermissions
+        | FileSystemRights.TakeOwnership | (FileSystemRights)0x50000000;
+
     private const FileSystemRights Changing = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteAttributes
         | FileSystemRights.WriteExtendedAttributes | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles
         | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | (FileSystemRights)0x50000000; // GENERIC_WRITE, GENERIC_ALL
 
     /// <summary>Besitzer oder Schreibrecht bei jemand anderem als Administratoren, SYSTEM und Diensten (TrustedInstaller);
     /// „Ersteller-Besitzer“ und andere nur vererbte Regeln gelten nicht für diesen Ordner selbst.</summary>
-    internal static bool WritableByOthers(FileSystemSecurity s)
+    internal static bool WritableByOthers(FileSystemSecurity s, FileSystemRights rights = Changing)
     {
         static bool Trusted(SecurityIdentifier sid) =>
             sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || sid.IsWellKnown(WellKnownSidType.LocalSystemSid)
@@ -158,7 +162,7 @@ public static class WindowsTasks
         foreach (FileSystemAccessRule r in s.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
         {
             if (r.AccessControlType != AccessControlType.Allow || (r.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
-            if ((r.FileSystemRights & Changing) != 0 && r.IdentityReference is SecurityIdentifier sid && !Trusted(sid)) return true;
+            if ((r.FileSystemRights & rights) != 0 && r.IdentityReference is SecurityIdentifier sid && !Trusted(sid)) return true;
         }
         return false;
     }

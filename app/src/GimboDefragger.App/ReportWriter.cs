@@ -28,7 +28,8 @@ public static class ReportWriter
     /// <summary>Berichtsordner laut Einstellung (leer = Standard unter %APPDATA%).</summary>
     public static string FolderFor(AppSettings s) => FolderOverride ?? ConfiguredFolder(s);
 
-    public static string ConfiguredFolder(AppSettings s) => string.IsNullOrWhiteSpace(s.ReportFolder) ? DefaultFolder : s.ReportFolder!;
+    public static string ConfiguredFolder(AppSettings s) =>
+        string.IsNullOrWhiteSpace(s.ReportFolder) || !ReportFiles.UserMayWrite(s.ReportFolder) ? DefaultFolder : s.ReportFolder!;
 
     /// <summary>Ordner zum Anzeigen: unter %APPDATA% oder „Dokumente“ ohne den Benutzerpfad davor.</summary>
     public static string Friendly(string folder)

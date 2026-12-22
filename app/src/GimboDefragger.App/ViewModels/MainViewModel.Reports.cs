@@ -82,7 +82,7 @@ public sealed partial class MainViewModel
 
     public string ReportFolderDisplay => ReportWriter.Friendly(ReportWriter.ConfiguredFolder(Settings));
 
-    public bool ReportFolderIsDefault => string.IsNullOrWhiteSpace(Settings.ReportFolder);
+    public bool ReportFolderIsDefault => ReportWriter.ConfiguredFolder(Settings) == ReportWriter.DefaultFolder;
 
     public bool ReportAutoSave
     {
@@ -243,6 +243,12 @@ public sealed partial class MainViewModel
                 ? ReportWriter.ConfiguredFolder(Settings) : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog() != true) return;
+        if (!ReportFiles.UserMayWrite(dlg.FolderName))
+        {
+            Dialog.Info(L.T($"In {ReportWriter.Friendly(dlg.FolderName)} dürfen nur Administratoren schreiben. Bitte einen Ordner wählen, in dem du selbst Dateien anlegen kannst.",
+                            $"Only administrators may write to {ReportWriter.Friendly(dlg.FolderName)}. Please choose a folder where you can create files yourself."), DialogKind.Warning);
+            return;
+        }
         Settings.ReportFolder = dlg.FolderName;
         Settings.Save();
         ReportFolderChanged();
