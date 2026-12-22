@@ -1,3 +1,4 @@
+using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.Core.Tests;
@@ -19,5 +20,19 @@ public class Audit_round24Tests
             Assert.Equal("1", Environment.GetEnvironmentVariable("GIMBO_TEST_KEEP"));
         }
         finally { Environment.SetEnvironmentVariable("GIMBO_TEST_KEEP", null); }
+    }
+
+    [Fact]
+    public void Uninstall_leaves_a_data_folder_that_another_program_created()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-del-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(dir, "WebView2"));
+        try
+        {
+            Assert.False(AdminFolder.DeleteIfSafe(dir));
+            Assert.True(Directory.Exists(Path.Combine(dir, "WebView2")));
+            Assert.False(AdminFolder.DeleteIfSafe(Path.Combine(dir, "fehlt")));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

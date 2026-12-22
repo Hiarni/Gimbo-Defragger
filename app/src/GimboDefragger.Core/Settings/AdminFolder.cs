@@ -40,6 +40,15 @@ public static class AdminFolder
         return dir;
     }
 
+    /// <summary>Beim Deinstallieren: nur einen Ordner, der wirklich nur Administratoren gehört; einen vorab von einem anderen
+    /// Programm angelegten nicht, denn ein Löschen mit Adminrechten ließe sich in seinem Inneren umlenken.</summary>
+    public static bool DeleteIfSafe(string dir)
+    {
+        if (!IsSafe(dir)) return false;
+        Directory.Delete(dir, recursive: true);
+        return true;
+    }
+
     /// <summary>
     /// Echter Ordner nur für Administratoren; Art und Rechte über denselben Handle ohne Verknüpfungsverfolgung, sonst könnte er
     /// dazwischen zur Verknüpfung auf einen geschützten Ordner werden. Nicht lesbar zählt als unsicher.

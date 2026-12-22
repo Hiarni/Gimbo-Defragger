@@ -76,6 +76,8 @@ public static class InstallInfo
         catch { }
         try { WindowsTasks.RemoveAll(); } catch { }
         try { ExplorerMenu.Set(false, ""); } catch { }
+        // Browserdaten des Berichtsfensters
+        try { AdminFolder.DeleteIfSafe(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GimboDefragger")); } catch { }
         try
         {
             if (SystemTools.TaskEnabled(SystemTools.WindowsDefragTask) == false) SystemTools.SetTask(SystemTools.WindowsDefragTask, true);

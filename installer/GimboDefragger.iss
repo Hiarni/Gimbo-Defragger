@@ -91,8 +91,6 @@ Type: files; Name: "{app}\*.dll.old"
 Type: files; Name: "{app}\*.dll.old.*"
 Type: files; Name: "{app}\*.dll.new"
 Type: filesandordirs; Name: "{app}\runtimes"
-; Browserdaten des Berichtsfensters (Ordner nur fuer Administratoren)
-Type: filesandordirs; Name: "{commonappdata}\GimboDefragger"
 
 [Code]
 var
