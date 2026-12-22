@@ -144,4 +144,16 @@ public class Audit_round31Tests
         Assert.True(moves > 0);
         Assert.True(last > 0.85, $"Balken beim letzten Verschieben {last:P1}");
     }
+    [Fact]
+    public void Maintenance_postponed_for_heat_is_retried_for_six_hours()
+    {
+        var t0 = new DateTime(2026, 12, 20, 3, 0, 0);
+        var first = AutoPlan.HeatRetry(t0, null);
+        Assert.Equal((t0.AddMinutes(45), t0.AddHours(6)), first);
+        // weiter warm: erneut, die Frist bleibt ab der ersten Verschiebung
+        var again = AutoPlan.HeatRetry(t0.AddHours(5.5), first!.Value.Until);
+        Assert.Equal((t0.AddHours(6), t0.AddHours(6)), again);
+        // Frist vorbei: bis zum nächsten Termin aufgeben
+        Assert.Null(AutoPlan.HeatRetry(t0.AddHours(6), first.Value.Until));
+    }
 }

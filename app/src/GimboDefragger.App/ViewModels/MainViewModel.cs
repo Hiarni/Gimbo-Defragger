@@ -1049,6 +1049,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _lastIdleCheck = now;
             ResumeLeftovers();
+            CheckHeatRetry();
             CheckIdleAutomation();
         }
         // nur im Infobereich und nichts zu tun: einmal Speicher an Windows zurückgeben (nach jedem Lauf im Hintergrund erneut)
@@ -1334,7 +1335,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Pflege, nur wo nötig. "schedule"/"idle": unbeaufsichtigt (pausiert bei Benutzung, keine Rückfragen); "manual"/"tray": wie ein normaler Lauf.</summary>
-    public async Task RunAutomaticAsync(string reason)
+    /// <param name="only">nur diese Laufwerke (wegen Hitze verschobene Zeitplan-Pflege, ohne erneute Terminprüfung)</param>
+    public async Task RunAutomaticAsync(string reason, List<DriveViewModel>? only = null)
     {
         bool unattended = reason is "schedule" or "idle";
         if (AnyRunning)
@@ -1350,10 +1352,10 @@ public sealed partial class MainViewModel : ObservableObject
             if (unattended) FinishEmpty(new BatchOutcome(true, 0));
             return;
         }
-        // vorheriger Zeitplan-Termin: fällt der Lauf ganz wegen Hitze aus, gilt der Termin als nicht erledigt
+        // vorheriger Zeitplan-Termin: endet das Programm vor dem Start der Pflege, gilt der Termin als nicht erledigt
         DateTime? prevScheduled = null;
         // bei unlesbaren Einstellungen gelten Standardwerte (Zeitplan aus): die vom Nutzer eingerichtete Aufgabe trotzdem pflegen
-        if (reason == "schedule" && !Demo && !Settings.LoadFailed)
+        if (reason == "schedule" && only == null && !Demo && !Settings.LoadFailed)
         {
             // veraltete Windows-Aufgabe: nur pflegen, wenn laut Einstellungen ein Termin fällig ist, sonst die Aufgabe richtigstellen
             var now = DateTime.Now;
@@ -1368,6 +1370,7 @@ public sealed partial class MainViewModel : ObservableObject
             Settings.LastScheduledRun = now;
         }
         _hotPostponed = false;
+        _hotDrives.Clear();
         _maintainSettled = false;
         AutomaticRun = unattended;
         _autoTrigger = unattended ? reason : null;
@@ -1382,16 +1385,12 @@ public sealed partial class MainViewModel : ObservableObject
         _autoUndo = (prevAutoRun, prevAutoTrigger, prevScheduled);
         try
         {
-            var list = Drives.Where(d => d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && AutoRemovableOk(d)).ToList();
+            var list = (only ?? Drives.ToList()).Where(d => Drives.Contains(d) && d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && AutoRemovableOk(d)).ToList();
             // sobald der Durchgang läuft, zählt die Pflege (wird er beim Beenden unterbrochen, setzt „Fortsetzen“ ihn fort)
             bool started = await MaintainAsync(list, automatic: unattended, force: false, idle: reason == "idle", started: () => _autoUndo = null);
             _autoUndo = null;
-            if (!started && _hotPostponed && prevScheduled is { } prev)
-            {
-                // nur verschoben (zu warm): der Termin ist nicht erledigt, ein späterer Start der Aufgabe holt ihn nach
-                Settings.LastScheduledRun = prev;
-                Settings.Save();
-            }
+            // die Aufgabe startet erst zum nächsten Termin wieder: zu warme Laufwerke in dieser Sitzung nachholen
+            if (reason == "schedule") PlanHeatRetry(again: only != null);
             if (!started && !_maintainSettled)
             {
                 // auch beim Beenden: eine abgebrochene Vorbereitung hat nichts gepflegt
@@ -1713,6 +1712,45 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Die Automatik hat zuletzt ein Laufwerk wegen Hitze verschoben (siehe <see cref="RunAutomaticAsync"/>).</summary>
     private bool _hotPostponed;
 
+    /// <summary>Im letzten automatischen Durchgang wegen Hitze ausgelassen.</summary>
+    private readonly HashSet<DriveViewModel> _hotDrives = new();
+
+    /// <summary>Zeitplan-Pflege wegen Hitze verschoben: diese Laufwerke ab _heatRetryAt erneut, bis _heatRetryUntil.</summary>
+    private readonly HashSet<DriveViewModel> _heatRetry = new();
+    private DateTime _heatRetryAt, _heatRetryUntil;
+
+    /// <summary>Fortgesetzte Läufe, die wegen Hitze warten.</summary>
+    private readonly Dictionary<PendingRun, (DateTime At, DateTime Until)> _heatLeftovers = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Etwas wartet, bis ein zu warmes Laufwerk abgekühlt ist (ein kurzlebiger Start bleibt so lange).</summary>
+    public bool HeatWaiting => _heatRetry.Count > 0 || _heatLeftovers.Keys.Any(_leftovers.Contains);
+
+    private void PlanHeatRetry(bool again)
+    {
+        if (_hotDrives.Count == 0 || ShuttingDown) return;
+        var drives = _hotDrives.ToList();
+        _hotDrives.Clear();
+        if (AutoPlan.HeatRetry(DateTime.Now, again ? _heatRetryUntil : null) is { } r)
+        {
+            _heatRetry.UnionWith(drives);
+            (_heatRetryAt, _heatRetryUntil) = r;
+            return;
+        }
+        string names = string.Join(", ", drives.Select(d => d.Name));
+        Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Pflege ausgelassen", "Maintenance skipped"),
+            L.T($"{names}: seit Stunden zu warm. Die Pflege folgt beim nächsten Termin.", $"{names}: too warm for hours. Maintenance follows at the next scheduled time.")));
+    }
+
+    /// <summary>Im Takt: wegen Hitze verschobene Zeitplan-Pflege nach der Wartezeit erneut versuchen.</summary>
+    private void CheckHeatRetry()
+    {
+        if (_heatRetry.Count == 0 || DateTime.Now < _heatRetryAt) return;
+        if (Demo || ShuttingDown || !CanWork || AnyRunning || PowerWaits > 0 || SchedulePending || Drives.Any(d => d.State == DriveState.Analyzing)) return;
+        var list = _heatRetry.ToList();
+        _heatRetry.Clear();
+        _ = RunAutomaticAsync("schedule", list);
+    }
+
     /// <summary>Rückfragen vor dem Start, abgelehnte fallen heraus. quiet (--exit): niemand antwortet, es gilt „Nein“, Gesundheit wie beim Fortsetzen.</summary>
     private void AskBeforeStart(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, bool resumed, bool quiet)
     {
@@ -1799,6 +1837,7 @@ public sealed partial class MainViewModel : ObservableObject
                     {
                         jobs.RemoveAll(j => j.Drive == d);
                         _hotPostponed = true;
+                        _hotDrives.Add(d);
                         d.ResultText = L.T("Laufwerk zu warm, Pflege verschoben", "Drive too warm, maintenance postponed");
                     }
             // auch bei --exit: eine Aufgabe der Aufgabenplanung hat keine Konsole, sonst bliebe keine Spur
@@ -1950,6 +1989,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!Settings.ResumeAfterRestart || !CanWork || AnyRunning || PowerWaits > 0) return;
         // ein mitten im Lauf verschwundenes Laufwerk erst, wenn es wirklich wieder eingesteckt ist
         var ready = _leftovers.Select(p => (Run: p, Drive: DriveOf(p)))
+            .Where(x => !(_heatLeftovers.TryGetValue(x.Run, out var w) && DateTime.Now < w.At))
             .Where(x => x.Drive is { Supported: true, IsWorking: false } && !_vanished.Contains(x.Drive.Letter) && (!x.Drive.Vanished || Directory.Exists(x.Drive.Letter.TrimEnd('\\') + "\\")))
             .ToList();
         if (ready.Count == 0) return;
@@ -1961,9 +2001,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // nur aus der Warteliste nehmen; startet ein Laufwerk nicht (Beenden, zu warm), bleibt sein gespeicherter Eintrag stehen
         foreach (var (run, _) in jobs) _leftovers.Remove(run);
-        Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Unterbrochene Läufe gehen weiter", "Interrupted runs continue"),
-            string.Join("\n", jobs.Select(j => $"{j.Drive.Name}: {new HistoryRow(new HistoryEntry { Job = j.Run.Job }).Job}"))
-            + L.T("\nSchon Erledigtes bleibt erledigt, nur der Rest wird gemacht.", "\nWhat is done stays done, only the rest is handled.")));
+        // ein erneuter Versuch nach Hitze meldet sich nicht jedes Mal
+        if (!jobs.All(j => _heatLeftovers.ContainsKey(j.Run)))
+            Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Unterbrochene Läufe gehen weiter", "Interrupted runs continue"),
+                string.Join("\n", jobs.Select(j => $"{j.Drive.Name}: {new HistoryRow(new HistoryEntry { Job = j.Run.Job }).Job}"))
+                + L.T("\nSchon Erledigtes bleibt erledigt, nur der Rest wird gemacht.", "\nWhat is done stays done, only the rest is handled.")));
         // die Rückfragen hat der Nutzer beim ursprünglichen Start schon beantwortet (evtl. sitzt jetzt niemand davor)
         var tasks = jobs.GroupBy(j => j.Run.Automatic).Select(g => StartBatchAsync(
             g.Select(j => (j.Drive, j.Run.Job)).ToList(), g.Key,
@@ -1976,9 +2018,21 @@ public sealed partial class MainViewModel : ObservableObject
             }));
         await Task.WhenAll(tasks);
         // während der Vorbereitung anderweitig belegt (z. B. Analyse von Hand): später erneut versuchen, nicht erst beim nächsten Start
+        var now = DateTime.Now;
         foreach (var (run, drive) in jobs)
-            if (drive.IsWorking && !_batchDrives.Contains(drive) && !ShuttingDown && Settings.Pending.Any(p => ReferenceEquals(p, run)) && !_leftovers.Contains(run))
+        {
+            bool hot = _hotDrives.Remove(drive);
+            DateTime? until = _heatLeftovers.Remove(run, out var w) ? w.Until : null;
+            if (ShuttingDown || !Settings.Pending.Any(p => ReferenceEquals(p, run)) || _leftovers.Contains(run)) continue;
+            // zu warm: nach der Wartezeit erneut, höchstens 6 h lang (danach beim nächsten Start)
+            if (hot && AutoPlan.HeatRetry(now, until) is { } r)
+            {
+                _heatLeftovers[run] = r;
                 _leftovers.Add(run);
+            }
+            else if (!hot && drive.IsWorking && !_batchDrives.Contains(drive))
+                _leftovers.Add(run);
+        }
         if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
     }
 

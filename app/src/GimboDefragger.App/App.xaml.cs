@@ -774,7 +774,8 @@ public partial class App
     /// </summary>
     private void QuitTransient()
     {
-        if (_vm is { Demo: false } && (_vm.HasLeftovers || _settings.Pending.Count > 0))
+        // AutomaticRun: die Pflege meldet ihr Ende noch vor dem Einplanen zu warmer Laufwerke
+        if (_vm is { Demo: false } && (_vm.HasLeftovers || _settings.Pending.Count > 0 || _vm.HeatWaiting || _vm.AutomaticRun))
         {
             _exitShown ??= _windowShown;
             _quitAfterResume = true;
@@ -820,13 +821,18 @@ public partial class App
         while (_quitAfterResume && !_exiting)
         {
             // wartet „Danach“ auf Ruhe, startet ResumeLeftovers nichts: erst abwarten, sonst blieben die Läufe bis zur nächsten Anmeldung liegen
-            while (!_exiting && (_vm.AnyRunning || _vm.PowerWaits > 0)) await Task.Delay(2000);
+            while (!_exiting && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.AutomaticRun)) await Task.Delay(2000);
             // eine inzwischen gemeldete Zeitplan-Pflege erst erledigen lassen (wie beim Befehl mit --exit), sonst fiele sie still aus
             if (!_autoTask.IsCompleted) { await _autoTask; continue; }
-            if (_exiting || !_vm.HasLeftovers) break;
+            if (_exiting || !(_vm.HasLeftovers || _vm.HeatWaiting)) break;
             _vm.ResumeLeftovers();
             await Task.Delay(2000);
-            if (!_vm.AnyRunning) break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
+            if (!_vm.AnyRunning)
+            {
+                // zu warm: der Takt versucht es nach der Wartezeit erneut (höchstens 6 h)
+                if (_vm.HeatWaiting) { await Task.Delay(30_000); continue; }
+                break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
+            }
         }
         await PowerSettledAsync();
         // nur für das Fortsetzen gestartet und nie geöffnet, oder ein kurzlebiger Start, dessen Fenster seither niemand geöffnet hat

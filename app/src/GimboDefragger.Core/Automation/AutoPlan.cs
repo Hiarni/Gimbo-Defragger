@@ -7,6 +7,17 @@ namespace GimboDefragger.Core.Automation;
 /// <summary>Entscheidet, was "Pflegen" bzw. die Automatik mit einem Laufwerk tut.</summary>
 public static class AutoPlan
 {
+    public static readonly TimeSpan HeatRetryDelay = TimeSpan.FromMinutes(45), HeatRetryLimit = TimeSpan.FromHours(6);
+
+    /// <summary>Wegen Hitze verschobene Pflege: nächster Versuch und Frist (ab der ersten Verschiebung); null = aufgeben, bis zum nächsten Termin.</summary>
+    public static (DateTime At, DateTime Until)? HeatRetry(DateTime now, DateTime? until)
+    {
+        var end = until ?? now + HeatRetryLimit;
+        if (now >= end) return null;
+        var at = now + HeatRetryDelay;
+        return (at < end ? at : end, end);
+    }
+
     /// <summary>
     /// SSD: TRIM, HDD: Optimieren ab eingestellter Fragmentierung oder bei stark zersplittertem freiem Platz; null = nichts nötig.
     /// effective (<see cref="AppSettings.ForDrive"/>): schließt der Lauf keine Lücken, zählt freier Platz nicht, sonst startet die Automatik endlos Läufe ohne Wirkung.
