@@ -1577,7 +1577,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (prep.IsCancellationRequested)
             {
                 // Fortsetzen vom Nutzer gestoppt (nicht beim Beenden): nicht beim nächsten Start erneut aufnehmen
-                if (resumed && !ShuttingDown && jobs.Sum(j => Settings.Pending.RemoveAll(x => x.Drive == j.Drive.Letter)) > 0) Settings.Save();
+                if (resumed && !ShuttingDown && jobs.Sum(j => Settings.Pending.RemoveAll(x => IsFor(x, j.Drive))) > 0) Settings.Save();
                 jobs.Clear();
             }
             EndPrep(prep);
@@ -1629,13 +1629,15 @@ public sealed partial class MainViewModel : ObservableObject
             if (job is JobKind.Check or JobKind.Analyze || Demo) continue;
             // fortgesetzt: erste Startzeit bleibt, sonst begänne die Drei-Tage-Frist neu und ein stets abbrechender Lauf käme ewig wieder
             // je Laufwerk ein Eintrag; die Aufgabe kann sich geändert haben (inzwischen als SSD erkannt)
-            var earlier = resumed ? Settings.Pending.FirstOrDefault(x => x.Drive == d.Letter) : null;
+            var earlier = resumed ? Settings.Pending.FirstOrDefault(x => IsFor(x, d)) : null;
             var p = new PendingRun
             {
                 Drive = d.Letter, Job = job, Automatic = automatic, Started = earlier?.Started ?? DateTime.UtcNow, Paths = paths?.GetValueOrDefault(d),
                 TotalBytes = d.Info.TotalBytes, VolumeId = d.Info.VolumeId,
             };
-            Settings.Pending.RemoveAll(x => x.Drive == d.Letter);
+            // ein Dateiauftrag verdrängt kein unterbrochenes Optimieren dieses Laufwerks (es fiele sonst mit seinem Ende weg)
+            if (job == JobKind.Files && Settings.Pending.Any(x => IsFor(x, d) && x.Job != JobKind.Files)) continue;
+            Settings.Pending.RemoveAll(x => IsFor(x, d));
             Settings.Pending.Add(p);
             pending[d] = p;
         }
@@ -1777,7 +1779,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     jobs.RemoveAll(j => j.Drive == d);
                     // Fortsetzen übersprungen: der Eintrag ist erledigt (sonst käme er bei jedem Start wieder)
-                    if (resumed && Settings.Pending.RemoveAll(x => x.Drive == d.Letter) > 0) Settings.Save();
+                    if (resumed && Settings.Pending.RemoveAll(x => IsFor(x, d)) > 0) Settings.Save();
                     bool bad = h.State == HealthState.Bad;
                     d.ResultText = resumed
                         ? L.T("Fortsetzen übersprungen: Gesundheitswerte auffällig", "Resume skipped: health values look bad")
@@ -1843,8 +1845,9 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly List<PendingRun> _leftovers = new();
 
     /// <summary>Laufwerk des Eintrags; ein anderes Laufwerk unter demselben Buchstaben (andere Größe) zählt nicht, der Eintrag wartet dann bis zum Ablauf.</summary>
-    private DriveViewModel? DriveOf(PendingRun p) =>
-        Drives.FirstOrDefault(d => d.Letter.Equals(p.Drive, StringComparison.OrdinalIgnoreCase) && p.SameDisk(d.Info));
+    private DriveViewModel? DriveOf(PendingRun p) => Drives.FirstOrDefault(d => IsFor(p, d));
+
+    private static bool IsFor(PendingRun p, DriveViewModel d) => d.Letter.Equals(p.Drive, StringComparison.OrdinalIgnoreCase) && p.SameDisk(d.Info);
 
     /// <summary>Neustart gescheitert: gemerkte Läufe in dieser Sitzung fortsetzen, sobald ihr Laufwerk frei ist, statt sie als „gestoppt“ stehen zu lassen.</summary>
     public void RequeueInterrupted()
