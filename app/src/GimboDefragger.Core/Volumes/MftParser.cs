@@ -72,6 +72,8 @@ internal static class MftParser
         return true;
     }
 
+    public static bool InUse(ReadOnlySpan<byte> rec) => rec.Length >= 48 && (BinaryPrimitives.ReadUInt16LittleEndian(rec[0x16..]) & 1) != 0;
+
     /// <summary>Schnelle Vorprüfung: ganz in der MFT liegende Dateien (meist die meisten) braucht die Analyse nicht, Ordner, Erweiterungen und Lauflisten schon.</summary>
     public static bool Interesting(ReadOnlySpan<byte> rec, long index)
     {

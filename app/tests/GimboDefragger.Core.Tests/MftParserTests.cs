@@ -150,6 +150,12 @@ public class MftParserTests
         fn[65] = 1; // Win32
         Encoding.Unicode.GetBytes(name).CopyTo(fn, 66);
         pos = Resident(b, pos, MftParser.AttrFileName, fn);
+        if (runs.Length == 0)
+        {
+            // ganz in der MFT
+            pos = Resident(b, pos, MftParser.AttrData, new byte[dataSize]);
+            return Finish(b, pos);
+        }
         // $DATA nicht-resident
         var rl = EncodeRuns(runs);
         int len = (64 + rl.Length + 7) & ~7;
@@ -162,6 +168,11 @@ public class MftParserTests
         BinaryPrimitives.WriteInt64LittleEndian(b.AsSpan(pos + 48), dataSize);
         rl.CopyTo(b, pos + 64);
         pos += len;
+        return Finish(b, pos);
+    }
+
+    private static byte[] Finish(byte[] b, int pos)
+    {
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos), MftParser.AttrEnd);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(0x18), (uint)(pos + 8));
 

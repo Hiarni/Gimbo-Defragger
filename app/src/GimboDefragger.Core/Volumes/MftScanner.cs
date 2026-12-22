@@ -47,16 +47,7 @@ internal sealed unsafe class MftScanner
                 for (int i = 0; i < recs; i++)
                 {
                     long index = vOfs / _recSize + i;
-                    var span = new Span<byte>(buf + (long)i * _recSize, _recSize);
-                    if (!MftParser.ApplyFixup(span) || !MftParser.Interesting(span, index)) continue;
-                    MftRecord? r;
-                    try { r = MftParser.Parse(span, index); }
-                    catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException)
-                    {
-                        continue; // ein beschädigter Datensatz darf nicht die ganze Analyse kippen
-                    }
-                    if (r == null) continue;
-                    asm.Add(r);
+                    asm.AddRaw(new Span<byte>(buf + (long)i * _recSize, _recSize), index);
                 }
                 vOfs += len;
                 progress?.Report(new ScanProgress(vOfs / _recSize, records));
@@ -302,6 +293,25 @@ internal sealed class MftAssembler(VolumeInfo info)
     private readonly Dictionary<long, (long Parent, string Name)> _dirParents = new();
     // ganz in der MFT liegende Dateien und Ordner: ohne Eintrag, aber in „Dateien“ und „Ordner“ mitgezählt
     private long _bareFiles, _bareFolders;
+
+    /// <summary>Ein Datensatz, wie er von der Platte kommt.</summary>
+    public void AddRaw(Span<byte> rec, long index)
+    {
+        if (!MftParser.ApplyFixup(rec)) return;
+        if (!MftParser.Interesting(rec, index))
+        {
+            // benutzt, aber übersprungen: eine Datei ganz in der MFT
+            if (MftParser.InUse(rec)) _bareFiles++;
+            return;
+        }
+        MftRecord? r;
+        try { r = MftParser.Parse(rec, index); }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException)
+        {
+            return; // ein beschädigter Datensatz darf nicht die ganze Analyse kippen
+        }
+        if (r != null) Add(r);
+    }
 
     public void Add(MftRecord r)
     {

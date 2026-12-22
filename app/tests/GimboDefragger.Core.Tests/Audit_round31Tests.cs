@@ -27,4 +27,17 @@ public class Audit_round31Tests
         new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(job, CancellationToken.None);
         Assert.Empty(sim.AllFiles.Where(x => x.Extents.Any(o => !o.IsVirtual && o.Lcn < at + 200 && at < o.Lcn + o.Length)).Select(x => x.Template.Name));
     }
+    [Fact]
+    public void Files_inside_the_mft_are_counted_on_the_real_scan_path()
+    {
+        // die schnelle Vorprüfung überspringt sie; gezählt werden müssen sie trotzdem
+        var asm = new MftAssembler(new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = 10_000, TotalBytes = 10_000 * 4096L, Media = MediaKind.Hdd, MftZoneStart = -1, MftZoneEnd = -1 });
+        asm.AddRaw(MftParserTests.BuildRecord(1, false, "a.txt", 5, [], 20), 40);
+        asm.AddRaw(MftParserTests.BuildRecord(1, false, "b.txt", 5, [], 20), 41);
+        asm.AddRaw(MftParserTests.BuildRecord(1, false, "c.txt", 5, [new Extent(0, 100, 1)], 4096), 42);
+        var unused = MftParserTests.BuildRecord(1, false, "alt.txt", 5, [], 20);
+        unused[0x16] = 0;
+        asm.AddRaw(unused, 43);
+        Assert.Equal(3, asm.Build(new ClusterBitmap(10_000), default).ComputeStats().Files);
+    }
 }
