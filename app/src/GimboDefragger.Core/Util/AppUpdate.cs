@@ -25,8 +25,32 @@ public static partial class AppUpdate
     /// Setup-Fassung: native DLLs neben der EXE, statt sie nach %TEMP% zu entpacken, wo jedes Programm des Benutzers sie tauschen
     /// könnte. Ihr Update bringt sie im Update-Paket mit; welche, sagt das Paket (ein älterer Updater kennt künftige DLLs nicht).
     /// </summary>
-    public static bool HasNativeFiles(string exePath) =>
-        Path.GetDirectoryName(exePath) is { Length: > 0 } dir && SetupFolder(exePath) && File.Exists(Path.Combine(dir, NativeMarker));
+    public static bool HasNativeFiles(string exePath) => SetupFolder(exePath) && NativeBeside(exePath);
+
+    /// <summary>
+    /// Liegen die DLLs neben der EXE und lädt sie sie auch von dort? Eine portable EXE, die über das Setup entpackt wurde, hat sie
+    /// daneben, lädt aber ihre eigenen aus %TEMP%; das zeigt nur das laufende Programm (geladenes Modul), sonst zählt die Datei.
+    /// </summary>
+    public static bool NativeBeside(string exePath)
+    {
+        if (Path.GetDirectoryName(Path.GetFullPath(exePath)) is not { Length: > 0 } dir || !File.Exists(Path.Combine(dir, NativeMarker))) return false;
+        if (RunningExe is not { } run || !SameFile(exePath, run)) return true;
+        return LoadedFrom(exePath, NativeMarker) != false;
+    }
+
+    /// <summary>Hat dieses Programm das Modul aus dem Ordner der EXE geladen? null: nicht geladen.</summary>
+    internal static bool? LoadedFrom(string exePath, string module)
+    {
+        try
+        {
+            using var p = Process.GetCurrentProcess();
+            foreach (ProcessModule m in p.Modules)
+                if (string.Equals(m.ModuleName, module, StringComparison.OrdinalIgnoreCase))
+                    return SameFile(m.FileName, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(exePath))!, module));
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
+        return null;
+    }
 
     /// <summary>DLL-Reste nur, wo Gimbos DLLs liegen oder gerade eingespielt werden: neben der portablen EXE (z. B. in „Downloads“)
     /// gehören „*.dll.old“ und „runtimes\“ anderen Programmen.</summary>

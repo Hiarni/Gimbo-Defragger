@@ -205,4 +205,30 @@ public class UpdatePackageTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void Dlls_beside_the_running_exe_count_only_if_it_loaded_them_from_there()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-native-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        var keep = AppUpdate.RunningExe;
+        try
+        {
+            File.WriteAllText(exe, "MZ");
+            File.WriteAllText(Path.Combine(dir, "wpfgfx_cor3.dll"), "MZ");
+            File.WriteAllText(Path.Combine(dir, "kernel32.dll"), "MZ");
+            Assert.True(AppUpdate.NativeBeside(exe)); // fremder Pfad: die Datei entscheidet
+            // laufendes Programm: kernel32.dll ist geladen, aber aus System32, nicht von hier
+            AppUpdate.RunningExe = exe;
+            Assert.True(AppUpdate.NativeBeside(exe)); // wpfgfx ist im Testprozess nicht geladen: die Datei entscheidet
+            Assert.Equal(false, AppUpdate.LoadedFrom(exe, "kernel32.dll"));
+            Assert.Null(AppUpdate.LoadedFrom(exe, "gibtsnicht.dll"));
+        }
+        finally
+        {
+            AppUpdate.RunningExe = keep;
+            Directory.Delete(dir, true);
+        }
+    }
 }

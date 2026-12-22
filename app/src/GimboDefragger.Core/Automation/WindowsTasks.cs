@@ -107,10 +107,9 @@ public static class WindowsTasks
                         "Only available when Gimbo is in “Program Files” (reinstall with the setup): this folder (portable version or a custom install folder) can be changed by other programs, which Gimbo would then start with administrator rights without asking.");
     }
 
-    /// <summary>Portable Fassung (eine EXE ohne ihre DLLs daneben): lädt die DLLs aus %TEMP%. Nur für eine vorhandene EXE.</summary>
+    /// <summary>Portable Fassung (ohne ihre DLLs daneben, oder sie lädt sie nicht von dort): lädt die DLLs aus %TEMP%. Nur für eine vorhandene EXE.</summary>
     private static bool SelfExtracts(string exe) =>
-        exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe)
-        && !File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, Util.AppUpdate.NativeMarker));
+        exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe) && !Util.AppUpdate.NativeBeside(exe);
 
     /// <summary>Manche Programme geben ihren Ordner unter „Programme“ für alle frei: dort könnte jedes Programm die EXE tauschen.
     /// Nicht lesbare Rechte zählen als änderbar.</summary>
