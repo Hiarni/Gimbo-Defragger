@@ -441,6 +441,8 @@ internal sealed class MftAssembler(VolumeInfo info)
                 if (s.StartVcn == 0 && s.DataSize >= 0) size = s.DataSize;
             }
         }
+        // eine nicht residente Attributliste belegt eigene Cluster: nie als frei führen
+        if (b.AttributeListRuns is { Count: > 0 } al) otherExt = [.. otherExt ?? [], .. al.Where(x => !x.IsVirtual)];
         if (mainExt.Length == 0 && otherExt == null)
         {
             if (idx >= 24) { if (b.IsDirectory) _bareFolders++; else _bareFiles++; }

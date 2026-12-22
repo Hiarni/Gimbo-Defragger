@@ -222,6 +222,28 @@ public sealed unsafe class WindowsVolume : IVolume
         return ext;
     }
 
+    /// <summary>Lage der benannten Datenströme einer Datei (nur beim Einlesen über die Ordner), null: keine.</summary>
+    private static Extent[]? StreamExtents(string path)
+    {
+        var find = Native.FindFirstStreamW(@"\\?\" + path, 0, out var d, 0);
+        if (find == -1) return null;
+        List<Extent>? list = null;
+        try
+        {
+            do
+            {
+                // „::$DATA“ ist der Hauptstrom; kleine Ströme liegen in der MFT
+                if (d.cStreamName == "::$DATA" || d.StreamSize == 0) continue;
+                using var s = Native.CreateFileW(@"\\?\" + path + d.cStreamName, Native.FILE_READ_ATTRIBUTES | Native.SYNCHRONIZE, Native.FILE_SHARE_ALL,
+                    IntPtr.Zero, Native.OPEN_EXISTING, Native.FILE_FLAG_BACKUP_SEMANTICS | Native.FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+                if (!s.IsInvalid && Retrieve(s) is { Length: > 0 } x) (list ??= []).AddRange(x.Where(o => !o.IsVirtual));
+            }
+            while (Native.FindNextStreamW(find, out d));
+        }
+        finally { Native.FindClose(find); }
+        return list is { Count: > 0 } ? [.. list] : null;
+    }
+
     internal static Extent[]? Retrieve(SafeFileHandle h)
     {
         var list = new List<Extent>();
@@ -473,8 +495,10 @@ public sealed unsafe class WindowsVolume : IVolume
                     if (h.IsInvalid) f.Flags |= FileFlags.Locked;
                     else f.Extents = Retrieve(h) ?? [];
                 }
+                // benannte Datenströme: ohne MFT sonst unbekannt, ihre Cluster gälten bei falscher Belegung als frei
+                if (Info.IsNtfs && !isDir) f.OtherExtents = StreamExtents(e.FullName);
                 f.Update();
-                if (f.Clusters == 0 && !isDir) { bareFiles++; continue; }
+                if (f.Clusters == 0 && !isDir && f.OtherExtents == null) { bareFiles++; continue; }
                 if (f.Clusters > 0 && f.Extents.FirstOrDefault(x => !x.IsVirtual) is { Length: > 0 } first && !seenStart.Add(first.Lcn)) continue;
                 found += f.Clusters;
                 files.Add(f);
