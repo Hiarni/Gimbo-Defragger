@@ -243,7 +243,14 @@ public sealed class DefragEngine
             SetStatus(s => s with { Running = false, CurrentFile = "", PhaseIndex = phases.Count, Done = 0, Total = 0, PartDone = 0 });
         }
 
-        // einmal am Ende: ein späterer Schritt (Lücken schließen, Nacharbeit) kann eine solche Datei noch zusammengefügt haben
+        // einmal am Ende (Optimieren fügt in zwei Schritten zusammen); ein späterer Schritt kann eine solche Datei noch ganz zusammengefügt haben
+        int inPieces = _inPieces.Count(f => f.Fragments > 1);
+        if (inPieces > 0)
+            Remark(inPieces == 1
+                ? L.T("1 große Datei: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
+                      "1 large file: no gap for the whole file, so it was joined into a few large pieces")
+                : L.T($"{Fmt.Number(inPieces)} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
+                      $"{Fmt.Number(inPieces)} large files: no gap for the whole file, so they were joined into a few large pieces"));
         if (_noSpace.Count > 0)
             Remark(L.T($"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
                      $"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
@@ -361,7 +368,6 @@ public sealed class DefragEngine
             list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable && (only == null || only(f))).ToList();
         list = list.OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
         BeginPhase(list.Sum(f => f.Clusters));
-        int inPieces = 0;
         foreach (var f in list)
         {
             Checkpoint();
@@ -398,7 +404,7 @@ public sealed class DefragEngine
                     {
                         // schon in wenige große Stücke gelegt und noch immer keine Lücke für das Ganze: so bleibt sie
                         if (_inPieces.Contains(f)) { ok = true; break; }
-                        if (MoveInFewPieces(f)) { ok = true; inPieces++; _inPieces.Add(f); }
+                        if (MoveInFewPieces(f)) { ok = true; _inPieces.Add(f); }
                         else _noSpace.Add(f);
                         break;
                     }
@@ -407,12 +413,6 @@ public sealed class DefragEngine
             if (!ok && f.Fragments > 1) Skip(f);
             Advance(n);
         }
-        if (inPieces > 0)
-            Remark(inPieces == 1
-                ? L.T("1 große Datei: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
-                      "1 large file: no gap for the whole file, so it was joined into a few large pieces")
-                : L.T($"{Fmt.Number(inPieces)} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
-                      $"{Fmt.Number(inPieces)} large files: no gap for the whole file, so they were joined into a few large pieces"));
     }
 
     /// <summary>Am Ort zusammenfügen: das größte bzw. erste Stück bleibt, die übrigen direkt davor und dahinter, wenn dort frei.</summary>

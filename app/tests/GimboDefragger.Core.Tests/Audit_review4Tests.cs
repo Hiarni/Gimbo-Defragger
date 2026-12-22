@@ -61,7 +61,7 @@ public class Audit_review4Tests
         Assert.Null(vol.Verify());
         Assert.True(Extents.CountFragments(vol.TruthOf(big.Id)) <= 3);
         // die Nacharbeit versucht sie nur noch am Stück, zerlegt sie nicht ein zweites Mal (sonst zweiter Hinweis)
-        Assert.True(report.Notes.Count(n => n.Contains("wenige große Stücke") || n.Contains("few large pieces")) <= 1);
+        Assert.Single(report.Notes, n => n.Contains("wenige große Stücke") || n.Contains("few large pieces"));
     }
 
     [Fact]
