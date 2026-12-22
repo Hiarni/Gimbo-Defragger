@@ -203,6 +203,8 @@ public static partial class AppUpdate
         if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
         if (!allowPrerelease && root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
         string? tagName = root.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+        // ab 1.0 markiert der Workflow auch „v3.1.0-beta“ nicht als Vorabversion: am Tag erkennen
+        if (!allowPrerelease && ParseStage(tagName) < Final) return null;
         var version = ParseVersion(tagName);
         if (version is null || !root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
         // nur ein Paket genau dieser Version: keine alte signierte ZIP unter neuem Tag, keine Vorabversion derselben Nummer

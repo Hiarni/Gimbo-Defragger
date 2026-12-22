@@ -56,6 +56,19 @@ public class Audit_round24Tests
     }
 
     [Fact]
+    public void A_beta_tag_published_as_latest_is_not_offered_to_a_final_version()
+    {
+        const string json = """
+            {"tag_name":"v3.1.0-beta","draft":false,"prerelease":false,"assets":[
+              {"name":"Gimbo-Defragger-v3.1.0-beta.zip","browser_download_url":"https://github.com/x/y/releases/download/v3.1.0-beta/p.zip","digest":"sha256:ABCDEF"}]}
+            """;
+        Assert.Null(AppUpdate.ParseGitHub(json));
+        var beta = AppUpdate.ParseGitHub(json, allowPrerelease: true);
+        Assert.NotNull(beta);
+        Assert.Equal(AppUpdate.Beta, beta!.Stage);
+    }
+
+    [Fact]
     public void Uninstall_leaves_a_data_folder_that_another_program_created()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"gimbo-del-{Guid.NewGuid():N}");
