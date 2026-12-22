@@ -441,7 +441,10 @@ public partial class App
         {
             try
             {
-                Process.Start(new ProcessStartInfo(ExePath, LateArgs()) { UseShellExecute = false });
+                // wollte auch jemand das Fenster sehen: nicht versteckt starten und nach Zeitplan oder --exit nicht selbst beenden
+                string late = LateArgs();
+                if (_lateShow && late.Length > 0) late = "--restart " + late;
+                Process.Start(new ProcessStartInfo(ExePath, late) { UseShellExecute = false });
                 SendLateRest();
             }
             catch { }
