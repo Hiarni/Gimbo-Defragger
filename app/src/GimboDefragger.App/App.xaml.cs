@@ -804,6 +804,9 @@ public partial class App
     private async Task<bool> UpdateThenExitAsync()
     {
         if (await UpdateBeforeQuitAsync() || _exiting || _vm == null) return false;
+        // ein Update der stündlichen Prüfung (Skript-Start, kein Update vor dem Beenden) nicht mitten im Download abbrechen
+        while (_installingUpdate && !_exiting) await Task.Delay(500);
+        if (_exiting) return false;
         if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0 || !_heldForHeat.IsCompleted || _shutdownUpdate is { IsCompleted: false }) return true;
         if (MayQuit(_exitShown)) ExitApp();
         return false;
@@ -811,19 +814,27 @@ public partial class App
 
     /// <summary>Neustart nach einem Update aus einem kurzlebigen Start: der neue Prozess beendet sich ebenfalls gleich (--resume).</summary>
     private bool _quietRestart;
-    /// <summary>Update nur tauschen, nicht neu starten: gilt ab dem nächsten Start (vor dem Herunterfahren).</summary>
+    /// <summary>Update nur tauschen, nicht neu starten: gilt ab dem nächsten Start (vor dem Herunterfahren). Bleibt, bis das Herunterfahren entschieden ist.</summary>
     private bool _swapOnly;
+    /// <summary>Update vor dem Beenden, von allen Beenden-Wegen geteilt (sonst stritten sie um _quietRestart und _swapOnly).</summary>
+    private Task<bool> _quitUpdate = Task.FromResult(false);
 
     /// <summary>
     /// Start der Aufgabenplanung (Zeitplan, Fortsetzen) vor dem Beenden: ein Update jetzt installieren, sonst käme es bei reinen
     /// Zeitplan-Nutzern nie an (während der Pflege wird nicht installiert, danach endet der Prozess). Nicht bei Skripten (--exit):
     /// die warteten sonst auf den Download. swapOnly: nur tauschen, ohne Neustart (vor dem Herunterfahren). true: der Neustart läuft.
     /// </summary>
-    private async Task<bool> UpdateBeforeQuitAsync(bool swapOnly = false)
+    private Task<bool> UpdateBeforeQuitAsync(bool swapOnly = false)
+    {
+        if (swapOnly) _swapOnly = true;
+        if (_quitUpdate.IsCompleted) _quitUpdate = UpdateBeforeQuitCoreAsync();
+        return _quitUpdate;
+    }
+
+    private async Task<bool> UpdateBeforeQuitCoreAsync()
     {
         if (_vm == null || _vm.Demo || _exiting || !_taskStart || !_settings.AutoUpdate || !_settings.UpdateCheck) return false;
         _quietRestart = true;
-        _swapOnly = swapOnly;
         try
         {
             // installiert gerade die stündliche Prüfung: abwarten, sie startet dann ebenfalls leise neu
@@ -834,7 +845,7 @@ public partial class App
             else if (_release != null && _vm.UpdateAvailable && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
                 await InstallUpdateAsync(auto: true);
         }
-        finally { _quietRestart = _swapOnly = false; }
+        finally { _quietRestart = false; }
         return _exiting;
     }
 
@@ -972,15 +983,21 @@ public partial class App
         if (_vm == null) return;
         // die Pflege meldet ihr Ende, bevor sie abgeschlossen ist; solange installiert das Update nicht
         while (!_exiting && (_vm.AutomaticRun || _autoPending)) await Task.Delay(500);
-        await UpdateBeforeQuitAsync(swapOnly: true);
+        // wie beim Warten auf Ruhe: Leerlauf und Fortsetzen starten nicht dazwischen, sonst fiele das Herunterfahren weg
+        _vm.PowerWaits++;
+        try { await UpdateBeforeQuitAsync(swapOnly: true); }
+        finally { _vm.PowerWaits--; }
         if (_exiting) return;
-        // inzwischen läuft wieder etwas (Leerlauf, Wunsch): nicht mitten hinein herunterfahren
+        // inzwischen läuft wieder etwas (Wunsch): nicht mitten hinein herunterfahren; ein späteres Update startet wieder neu
         if (_vm.AnyRunning)
         {
+            _swapOnly = false;
             _vm.ReleaseHeldReports(show: !outcome.Automatic);
             return;
         }
         FinishAfterRun(outcome);
+        // nicht heruntergefahren (ausgelassen oder abgelehnt): spätere Updates starten wieder neu
+        if (_shutdownAt == null) _swapOnly = false;
     }
 
     private void OnBatchFinished(BatchOutcome outcome)
@@ -1236,9 +1253,12 @@ public partial class App
 
     /// <summary>Automatisch installieren dürfen: niemand arbeitet, nichts läuft oder wartet.</summary>
     private bool MayAutoInstall() =>
-        _vm != null && _settings.AutoUpdate && AppUpdate.CanWrite(ExePath) && !_vm.AnyRunning && !_vm.AutomaticRun
-        && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(_vm)
-        && !_vm.HeatWaiting && _heldForHeat.IsCompleted; // die Nachholung lebt nur im Speicher, ein Neustart verlöre sie
+        _vm != null && _settings.AutoUpdate && AppUpdate.CanWrite(ExePath) && (_swapOnly && !_vm.AnyRunning || MayRestartForUpdate(_vm));
+
+    /// <summary>Ein Neustart verlöre nichts: kein Lauf, keine wartende Pflege oder Nachholung, niemand am Fenster.</summary>
+    private bool MayRestartForUpdate(MainViewModel vm) => !vm.AnyRunning && !vm.AutomaticRun
+        && !_autoPending && !vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(vm)
+        && !vm.HeatWaiting && _heldForHeat.IsCompleted; // die Nachholung lebt nur im Speicher, ein Neustart verlöre sie
 
     /// <summary>Automatisch versucht und fehlgeschlagen: die Schleife versucht es erst nach der nächsten Suche wieder (sonst stündlich ein Fehler).</summary>
     private AppRelease? _autoFailed;
