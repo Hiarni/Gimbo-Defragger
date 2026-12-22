@@ -12,7 +12,7 @@ public static class Analyzer
         // was eine Datei belegt, nie als frei führen, auch wenn die Belegung es sagt (nach einem Absturz falsch; oder gerade gelöscht)
         lock (model.Sync)
             foreach (var f in model.Files)
-                foreach (var e in f.Extents)
+                foreach (var e in f.OtherExtents is { } o ? f.Extents.Concat(o) : f.Extents)
                     if (!e.IsVirtual && e.Length > 0) model.Free.Occupy(e.Lcn, e.Length);
         var boot = volume is WindowsVolume && volume.Info.IsSystem ? Classifier.ReadBootLayout(volume.Info.Root) : null;
         Classifier.Apply(model, settings, boot);
