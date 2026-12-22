@@ -1,6 +1,9 @@
 using GimboDefragger.App.Services;
+using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Health;
+using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Settings;
+using GimboDefragger.Core.Volumes;
 
 namespace GimboDefragger.Core.Tests;
 
@@ -23,6 +26,43 @@ public class Audit_round33Tests
         Assert.Equal(AfterRunLogic.PowerCheck.Go, AfterRunLogic.Power(since, clock.Quiet(since, now)));
         // eine Eingabe nach dem Aufwachen zählt wie immer
         Assert.Equal(TimeSpan.FromSeconds(5), clock.Quiet(TimeSpan.FromSeconds(5), now + 1000));
+    }
+
+    /// <summary>100-MB-Datei am Stück, davor eine Lücke; verschoben wird in 64-MB-Schritten, der zweite wird abgelehnt.</summary>
+    [Theory]
+    [InlineData(JobKind.Consolidate, false)]
+    [InlineData(JobKind.BootOptimize, false)]
+    [InlineData(JobKind.Optimize, false)]
+    [InlineData(JobKind.Consolidate, true)]
+    [InlineData(JobKind.Optimize, true)]
+    public void File_split_by_a_refused_step_is_joined_again(JobKind job, bool justFreed)
+    {
+        const long total = 400_000, size = 25_600, inTarget = 16 + 20_000;
+        var info = new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096, Media = MediaKind.Hdd, MftZoneStart = -1, MftZoneEnd = -1 };
+        var sim = new SimVolume(info) { CheckpointEvery = 0, WindowsErrors = true };
+        sim.Reserve(0, 16);
+        sim.AddFile(new FileItem { Id = 10, Name = "film.mkv", Path = @"T:\film.mkv", Size = size * 4096, Modified = DateTime.Now, Flags = job == JobKind.BootOptimize ? FileFlags.Boot : 0 }, [new Extent(0, 60_000, size)]);
+        if (justFreed) sim.AddFile(new FileItem { Id = 11, Name = "alt", Path = @"T:\alt", Size = 4096 }, [new Extent(0, inTarget, 1)]);
+        sim.FinishSetup();
+        if (justFreed)
+        {
+            // gerade von einem anderen Programm gelöscht: laut Belegung frei, NTFS gibt es erst nach dem nächsten Prüfpunkt her
+            sim.CheckpointEvery = 1000;
+            sim.DeleteLikeOtherProgram(11);
+        }
+        else
+        {
+            // ein anderes Programm legt zwischen den Schritten etwas ins restliche Ziel
+            int n = 0;
+            sim.BeforeMove = v => { if (++n == 2) v.AddFile(new FileItem { Id = 99, Name = "log" }, [new Extent(0, inTarget, 1)]); };
+        }
+        var s = new AppSettings { HddLargeToEnd = false, HddBootFilesFront = false };
+        var m = Analyzer.Analyze(sim, s, null, default);
+        m.BuildMap(500);
+        new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(job, default);
+        var f = m.Files.First(x => x.Id == 10);
+        Assert.Equal(1, f.Fragments);
+        Assert.True(f.Movable);
     }
 
     [Fact]

@@ -228,7 +228,7 @@ public sealed class DefragEngine
                 // erst zusammenfügen, dann legen: eine erst beim Legen weiter hinten zusammengefügte ließe vorn ein Loch, das der nächste Lauf
                 // mit der ganzen Kette dahinter neu füllte
                 phases.Add((L.T("Startdateien zusammenfügen", "Joining boot files"), () => Defragment(2, f => (f.Flags & FileFlags.Boot) != 0)));
-                phases.Add((L.T("Startdateien nach vorn", "Boot files to the front"), BootFront));
+                phases.Add((L.T("Startdateien nach vorn", "Boot files to the front"), () => { BootFront(); JoinSplit(); }));
                 // Gewichte nach Arbeit: sonst stünde der Balken nach dem Zusammenfügen weniger Dateien schon bei der Hälfte
                 lock (_m.Sync)
                 {
@@ -245,10 +245,10 @@ public sealed class DefragEngine
                     _evictEnd = _backStart;
                     _backStart = long.MaxValue;
                 }
-                phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
+                phases.Add((L.T("Lücken schließen", "Closing gaps"), () => { Consolidate(); JoinSplit(); }));
                 break;
             case JobKind.MftOptimize:
-                phases.Add((L.T("MFT zusammenfügen", "Joining the MFT"), MftJoin));
+                phases.Add((L.T("MFT zusammenfügen", "Joining the MFT"), () => { MftJoin(); JoinSplit(); }));
                 break;
             case JobKind.Files:
                 phases.Add((L.T("Gewählte Dateien zusammenfügen", "Joining the chosen files"), DefragmentChosen));
@@ -276,6 +276,7 @@ public sealed class DefragEngine
         }
         finally
         {
+            ReleaseAvoided();
             _m.Map!.Busy = [];
             lock (_statusLock)
             {
@@ -443,15 +444,27 @@ public sealed class DefragEngine
     /// <summary>Fügt fragmentierte Dateien zusammen (bei SSDs nur stark zersplitterte).</summary>
     private void Defragment(int minFragments) => Defragment(minFragments, null);
 
-    /// <summary><paramref name="whole"/>: auch ein großes Stück mit kleinem Rest zusammenfügen (vom Nutzer gewählte Dateien).</summary>
-    private void Defragment(int minFragments, Func<FileItem, bool>? only, bool whole = false)
+    /// <summary>Von einem abgelehnten Schritt mitten in der Datei geteilt (siehe MoveCore): am Ende wieder zusammenfügen.</summary>
+    private readonly HashSet<FileItem> _split = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Beim Umlegen geteilte Dateien noch im laufenden Schritt zusammenfügen (Optimieren: in der Nacharbeit).</summary>
+    private void JoinSplit()
+    {
+        if (_split.Count > 0) Defragment(2, _split.Contains, sameStep: true);
+    }
+
+    /// <summary>
+    /// <paramref name="whole"/>: auch ein großes Stück mit kleinem Rest zusammenfügen (vom Nutzer gewählte Dateien).
+    /// <paramref name="sameStep"/>: gehört zum laufenden Schritt, dessen Fortschritt bleibt stehen.
+    /// </summary>
+    private void Defragment(int minFragments, Func<FileItem, bool>? only, bool whole = false, bool sameStep = false)
     {
         List<FileItem> list;
         // unter der Sperre nur auswählen, sortiert wird danach (die Oberfläche liest dasselbe Modell)
         lock (_m.Sync)
             list = _m.Files.Where(f => f.Fragments >= minFragments && f.Movable && (only == null || only(f))).ToList();
         list = list.OrderByDescending(f => f.Fragments).ThenBy(f => f.Clusters).ToList();
-        BeginPhase(list.Sum(f => f.Clusters));
+        if (!sameStep) BeginPhase(list.Sum(f => f.Clusters));
         foreach (var f in list)
         {
             Checkpoint();
@@ -459,7 +472,7 @@ public sealed class DefragEngine
             if (f.Fragments < minFragments || !f.Movable) { Advance(n); continue; }
 
             bool ok = false;
-            bool keep = !whole && _m.LeftAsIs(f);
+            bool keep = !whole && !_split.Contains(f) && _m.LeftAsIs(f);
             // nur große Stücke (oder der Rest um das größte ist selbst groß): am Ort zusammenfügen schriebe ebenso viel wie ganz neu
             if (keep && f.Clusters - Extents.Pieces(f.Extents, _m.BigPiece).Largest >= _m.BigPiece)
             {
@@ -1218,7 +1231,7 @@ public sealed class DefragEngine
         var steps = new List<Extent>();
         bool locked = false, hardFail = false;
         bool deleted = false;
-        LcnRange? refused = null;
+        LcnRange? refused = null, avoid = null;
         bool refusedBlind = false;
         long moved = 0;
         long lastPart = Environment.TickCount64;
@@ -1262,7 +1275,7 @@ public sealed class DefragEngine
                             case MoveResult.TargetBusy:
                                 refused = step;
                                 break;
-                            case MoveResult.Refused when !fresh && !_vol.BitmapBlocked:
+                            case MoveResult.Refused when !fresh && !_vol.BitmapBlocked && moved == 0:
                                 // Ziel laut Belegung frei und nicht gerade erst frei geworden: die Datei selbst lässt sich nicht verschieben.
                                 // Das Ziel trotzdem als frisch frei merken: hat es ein anderes Programm gerade frei gemacht, wartet die nächste
                                 // Datei dort auf den Prüfpunkt, statt ebenfalls als gesperrt zu gelten (nur bis das Warten einmal vergeblich war)
@@ -1292,6 +1305,9 @@ public sealed class DefragEngine
                                 }
                                 int times = _refusals[f] = _refusals.GetValueOrDefault(f) + 1;
                                 if (times >= 2) locked = true;
+                                // laut Belegung frei, und ein Schritt gelang schon: das Ziel ist schuld (etwa gerade erst von einem anderen
+                                // Programm frei gemacht); in diesem Lauf meiden, aber nicht als belegt führen
+                                else if (!_vol.BitmapBlocked) avoid = step;
                                 else { refused = step; refusedBlind = true; }
                                 break;
                             }
@@ -1370,10 +1386,17 @@ public sealed class DefragEngine
         {
             // Reservierung zurückgeben; ApplyNewLayout belegt danach die wirklich genutzten neuen Bereiche
             foreach (var r in targets) _m.Free.Release(r.Lcn, r.Length);
+            if (avoid is { } a)
+            {
+                _m.Free.Occupy(a.Lcn, a.Length);
+                _avoided.Add(a);
+            }
             // „dauerhaft“ war nur eine geänderte Datei (gekürzt, neu geschrieben): nicht sperren, mit der neuen Lage neu planen
             if (hardFail && !Extents.SameLayout(after, expected)) locked = false;
             var old = f.Extents;
+            int pieces = f.Fragments;
             _m.ApplyNewLayout(f, after, oldKind);
+            if (failed && moved > 0 && f.Fragments > pieces) _split.Add(f);
             if (!_dry) NoteFreed(old, after);
             if (!failed && countAsMoved)
             {
@@ -1414,6 +1437,21 @@ public sealed class DefragEngine
 
     /// <summary>So lange gilt ein frei gewordener Bereich als „frisch“ (Ablehnungen dort sind dann kein Zeichen für eine gesperrte Datei).</summary>
     private const long FreshMs = 30_000;
+
+    /// <summary>Freier Platz, den NTFS nicht hergab: für diesen Lauf aus den Lücken genommen, am Ende wieder dabei.</summary>
+    private readonly List<LcnRange> _avoided = new();
+
+    private void ReleaseAvoided()
+    {
+        lock (_m.Sync)
+            foreach (var r in _avoided)
+                foreach (var (part, used) in _m.Bitmap.Runs(r.Lcn, r.Length).ToList())
+                {
+                    if (used) continue;
+                    _m.ReleaseOutsideZone(part);
+                }
+        _avoided.Clear();
+    }
 
     // je Datei: wie oft NTFS sie ohne erkennbaren Grund abgelehnt hat (Refused)
     private readonly Dictionary<FileItem, int> _refusals = new(ReferenceEqualityComparer.Instance);
