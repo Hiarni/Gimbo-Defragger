@@ -357,7 +357,7 @@ public static partial class WindowsTasks
             """ + Principal + """
               <Settings>
                 <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-                <DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>
+                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <AllowHardTerminate>true</AllowHardTerminate>
                 <StartWhenAvailable>true</StartWhenAvailable>

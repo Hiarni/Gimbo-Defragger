@@ -161,6 +161,8 @@ public static class ScheduleCheck
             XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
             var trigger = doc.Descendants(ns + "CalendarTrigger").SingleOrDefault();
             if (trigger == null) return false;
+            // ältere Aufgaben starteten im Akkubetrieb nicht (Termin verpasst); jetzt pausiert Gimbo selbst
+            if (doc.Descendants(ns + "DisallowStartIfOnBatteries").Any(e => e.Value == "true")) return false;
             string start = trigger.Element(ns + "StartBoundary")?.Value ?? "";
             if (!DateTime.TryParse(start, CultureInfo.InvariantCulture, DateTimeStyles.None, out var st) || TimeOnly.FromDateTime(st) != TimeOf(s))
                 return false;

@@ -114,4 +114,15 @@ public class Audit_round31Tests
         Assert.False(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 22, 0, 30, 0)));
         Assert.True(ScheduleCheck.IdleDue(s, new DateTime(2026, 12, 22, 12, 0, 0)));
     }
+    [Fact]
+    public void The_scheduled_task_also_starts_on_battery_and_old_ones_are_renewed()
+    {
+        const string exe = @"C:\Tools\Gimbo Defragger.exe";
+        var s = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "03:00" };
+        string xml = WindowsTasks.ScheduleXml(s, exe);
+        Assert.Contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", xml);
+        Assert.True(ScheduleCheck.Matches(xml, s, exe));
+        string old = xml.Replace("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", "<DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>");
+        Assert.False(ScheduleCheck.Matches(old, s, exe));
+    }
 }
