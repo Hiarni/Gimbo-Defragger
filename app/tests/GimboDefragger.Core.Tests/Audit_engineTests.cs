@@ -193,6 +193,22 @@ public class Audit_engineTests
     }
 
     [Fact]
+    public void Matcher_with_many_chosen_paths_stays_fast()
+    {
+        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 300_000, Files = 20_000, Seed = 3 });
+        var (model, _) = EngineTests.Prepare(vol);
+        var chosen = Enumerable.Range(0, 20_000).Select(i => $@"T:\Ordner{i % 50}\gewaehlt{i}.bin").ToList();
+        chosen.Add(model.Files.First(f => f.Path != null && !f.IsDirectory).Path!);
+        var m = Classifier.Matcher(model, chosen);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int hits = model.Files.Count(m);
+        sw.Stop();
+        Assert.True(hits >= 1);
+        // vorher jeder Pfad gegen jede Wahl: 20.000 × 20.000 Vergleiche, mehrere Sekunden
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"{sw.Elapsed.TotalMilliseconds:0} ms");
+    }
+
+    [Fact]
     public void Optimize_on_ssd_only_joins_heavily_split_files()
     {
         var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 300_000, Files = 2000, Media = MediaKind.Ssd, Seed = 2 });

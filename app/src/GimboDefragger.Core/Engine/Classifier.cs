@@ -80,21 +80,24 @@ public static class Classifier
     public static Func<FileItem, bool> Matcher(VolumeModel model, IEnumerable<string> paths)
     {
         var exact = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var prefixes = new List<string>();
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var raw in paths)
         {
             string p = raw.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
             if (p.Length == 0) continue;
-            if (p.Length == 2 && p[1] == ':') { prefixes.Add(p + "\\"); continue; }
-            exact.Add(p);
-            prefixes.Add(p + "\\");
+            if (p.Length == 2 && p[1] == ':') roots.Add(p);
+            else exact.Add(p);
         }
+        // der Pfad selbst oder einer seiner Ordner gewählt: je Ebene ein Nachschlagen statt jeden gewählten Pfad zu vergleichen
         bool Test(string path)
         {
-            if (exact.Contains(path)) return true;
-            foreach (var pre in prefixes)
-                if (path.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
+            for (string p = path; ;)
+            {
+                if (exact.Contains(p)) return true;
+                int i = p.LastIndexOf('\\');
+                if (i <= 0) return roots.Contains(p);
+                p = p[..i];
+            }
         }
 
         // Ordner der genau gewählten Einträge: nur in diesen Ordnern muss der volle Pfad einer Datei gebildet werden
@@ -109,12 +112,7 @@ public static class Classifier
             lock (sync)
             {
                 if (!dirs.TryGetValue(f.ParentId, out var dir)) return Test(PathOf(model, f, dirs));
-                if (!under.TryGetValue(f.ParentId, out bool below))
-                {
-                    string d = dir + "\\";
-                    below = prefixes.Any(pre => d.StartsWith(pre, StringComparison.OrdinalIgnoreCase));
-                    under[f.ParentId] = below;
-                }
+                if (!under.TryGetValue(f.ParentId, out bool below)) under[f.ParentId] = below = Test(dir);
                 if (below) return true;
                 return exactParents.Contains(dir) && exact.Contains(dir + "\\" + f.Name);
             }
