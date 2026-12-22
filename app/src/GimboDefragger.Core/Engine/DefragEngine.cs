@@ -642,7 +642,11 @@ public sealed class DefragEngine
         for (int i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
         boot = boot.Select(f => (File: f, Rank: rank.TryGetValue(_m.PathOf(f), out int r) ? r : int.MaxValue))
             .OrderBy(x => x.Rank).Select(x => x.File).ToList();
-        BeginPhase(boot.Sum(f => f.Clusters));
+        long bootSum = boot.Sum(f => f.Clusters);
+        BeginPhase(bootSum);
+        // dieselbe Reichweite für gelegte und liegen gebliebene: sonst holte ein zweiter Lauf die Lücken, die der erste hinter sich ließ,
+        // und verschöbe jedes Mal wieder dieselben Dateien
+        long reach = bootSum * 16;
         long cursor = 0;
         foreach (var f in boot)
         {
@@ -654,11 +658,11 @@ public sealed class DefragEngine
             {
                 // nur nach vorn gelegt rückt die Stelle weiter; weiter hinten zusammengefügt käme sonst keine weitere mehr nach vorn
                 long was = f.FirstLcn;
-                if (MoveFile(f, target) && target < was) cursor = target + f.Clusters;
+                if (MoveFile(f, target) && target < was && target - cursor < Math.Max(f.Clusters, reach)) cursor = target + f.Clusters;
             }
-            // liegt schon direkt am Gelegten: die nächsten dahinter statt in Löcher davor (Ladereihenfolge); weiter hinten
+            // liegt schon in Reichweite hinter dem Gelegten: die nächsten dahinter statt in Löcher davor (Ladereihenfolge); weiter hinten
             // nicht, sonst käme keine weitere mehr nach vorn
-            else if (f.Fragments <= 1 && f.FirstLcn >= cursor && f.FirstLcn - cursor < f.Clusters) cursor = f.FirstLcn + f.Clusters;
+            else if (f.Fragments <= 1 && f.FirstLcn >= cursor && f.FirstLcn - cursor < Math.Max(f.Clusters, reach)) cursor = f.FirstLcn + f.Clusters;
             Advance(f.Clusters);
         }
     }
