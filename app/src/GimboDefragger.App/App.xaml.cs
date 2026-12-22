@@ -45,7 +45,7 @@ public partial class App
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
     private bool _autoPending;
     private Task _autoTask = Task.CompletedTask;
-    private bool _closeAfterAuto;
+    private bool _closeAfterAuto, _shutdownAfterAuto;
     private bool _windowShown;
     private bool _exiting;
     // Während des Beendens oder Neustarts kam ein Start einer zweiten Instanz (anzeigen, Zeitplan, Auftrag): nicht verlieren
@@ -793,14 +793,22 @@ public partial class App
             if (!_exiting) _autoPending = false;
         }
         if (_exiting) return;
+        var started = DateTime.Now;
         await _vm.RunAutomaticAsync("schedule");
-        // „Danach: Programm schließen“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
+        // „Danach: Programm schließen / Herunterfahren“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
         // (an dieser Pflege hängen, nicht an irgendeinem späteren Durchgang, sonst schlösse Tage später die Leerlauf-Pflege)
-        if (!_closeAfterAuto) return;
-        while (!_exiting && _closeAfterAuto && _vm.AnyRunning) await Task.Delay(500);
-        bool close = _closeAfterAuto && !_exiting;
-        _closeAfterAuto = false;
-        if (close) CloseAfterRun();
+        if (!_closeAfterAuto && !_shutdownAfterAuto) return;
+        // fürs Herunterfahren auch die eigene Danach-Wahl der Pflege abwarten: schläft der PC danach, entscheidet die
+        while (!_exiting && (_closeAfterAuto || _shutdownAfterAuto) && (_vm.AnyRunning || _shutdownAfterAuto && _vm.PowerWaits > 0)) await Task.Delay(500);
+        bool close = _closeAfterAuto && !_exiting, shutdown = _shutdownAfterAuto && !_exiting;
+        _closeAfterAuto = _shutdownAfterAuto = false;
+        if (shutdown)
+        {
+            // inzwischen jemand am PC: nicht unter den Händen ausschalten
+            if (PcInUse(started) is { } why) ShowNotice(new Notice(NoticeKind.Info, L.T("Nicht heruntergefahren", "Not shut down"), why));
+            else if (!Power.Shutdown()) WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false);
+        }
+        else if (close) CloseAfterRun();
     }
 
     /// <summary>„Danach: Programm schließen“; ein offener Dialog (Regeln, Rückfrage) schlösse mit, die Eingabe ginge verloren.</summary>
@@ -817,7 +825,7 @@ public partial class App
         if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
-        if (outcome.Stopped) _closeAfterAuto = false;
+        if (outcome.Stopped) _closeAfterAuto = _shutdownAfterAuto = false;
         // Stopp, nur einzelne Dateien und Fortsetzen hat FinishBatch schon in Completed = 0 gefasst
         var action = _vm.Demo ? AfterRunAction.Nothing
             : AfterRunLogic.Decide(outcome.AfterThisRun, _settings.After,
@@ -844,6 +852,7 @@ public partial class App
         power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
         // nach einem automatischen Durchgang (nachts) nie: dann sitzt niemand davor
         if (!power) _vm.ReleaseHeldReports(show: !automatic);
+        else _shutdownAfterAuto = false; // eine eigene Energie-Aktion ersetzt das nachgeholte Herunterfahren (sonst ginge der PC nach dem Aufwachen aus)
         switch (action)
         {
             case AfterRunAction.CloseApp:
@@ -858,6 +867,8 @@ public partial class App
                 if (!Power.Hibernate()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true); }
                 break;
             case AfterRunAction.Shutdown:
+                // wie beim Schließen: eine wartende Zeitplan-Pflege erst erledigen, sonst fiele sie bis zum nächsten Termin aus
+                if (_autoPending) { _shutdownAfterAuto = true; return; }
                 if (!Power.Shutdown()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false); }
                 break;
         }
