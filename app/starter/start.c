@@ -1,4 +1,4 @@
-// Startet Gimbo Defragger für die Aufgabenplanung ohne die .NET-Variablen des Benutzers. DOTNET_*, COMPlus_*, CORECLR_* und COREHOST_*
+// Startet Gimbo Defragger (Aufgaben, Startmenü, Win+R, Explorer-Menü, Neustart) ohne die .NET-Variablen des Benutzers. DOTNET_*, COMPlus_*, CORECLR_* und COREHOST_*
 // (EventPipe-Ausgabe, Host-Protokoll, Absturzabbild, Profiler, Startup-Hooks) wirken sonst mit Adminrechten, bevor Gimbo selbst etwas tun kann,
 // und jedes Programm ohne Adminrechte kann sie in HKCU\Environment setzen.
 #define WIN32_LEAN_AND_MEAN
@@ -58,6 +58,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     PROCESS_INFORMATION pi;
     if (!CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) return (int)GetLastError();
     CloseHandle(pi.hThread);
+    // Deinstallieren: der Deinstaller wartet auf das Aufräumen, bevor er die Dateien löscht
+    DWORD code = 0;
+    if (wcsstr(rest, L"--deinstallieren") && WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
-    return 0;
+    return (int)code;
 }

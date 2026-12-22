@@ -11,6 +11,8 @@
 #define NumVersion Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)
 #define AppName "Gimbo Defragger"
 #define AppExe "Gimbo Defragger.exe"
+; startet Gimbo ohne die .NET-Variablen des Benutzers (app\starter); alle Verknüpfungen und Starts gehen darüber
+#define AppStart "Gimbo Defragger Start.exe"
 #define RepoUrl "https://github.com/Hiarni/Gimbo-Defragger"
 
 [Setup]
@@ -56,6 +58,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\app\starter\bin\GimboStart.exe"; DestDir: "{app}"; DestName: "{#AppStart}"; Flags: ignoreversion
 ; native DLLs neben der EXE: die installierte Fassung entpackt nichts nach %TEMP%
 Source: "{#SourceDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\runtimes\*"; DestDir: "{app}\runtimes"; Flags: ignoreversion recursesubdirs
@@ -63,21 +66,21 @@ Source: "{#SourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
 ; "gimbo-defragger" ueber Win+R und Start-Process
-Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-defragger.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe}"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-defragger.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppStart}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\gimbo-defragger.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 
 [Run]
 ; mit den Rechten des Setups starten, als normaler Benutzer kaeme Fehler 740
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\{#AppStart}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
 ; Aufgaben und Explorer-Menue entfernen, Windows-Optimierung wieder an; Einstellungen bleiben
-Filename: "{app}\{#AppExe}"; Parameters: "--deinstallieren"; Flags: runhidden waituntilterminated; RunOnceId: "GimboAufraeumen"
+Filename: "{app}\{#AppStart}"; Parameters: "--deinstallieren"; Flags: runhidden waituntilterminated; RunOnceId: "GimboAufraeumen"
 
 [UninstallDelete]
 ; Reste eines Updates aus dem Programm heraus
@@ -85,8 +88,6 @@ Type: files; Name: "{app}\{#AppExe}.old"
 Type: files; Name: "{app}\{#AppExe}.new"
 ; gesperrte alte Version und abgebrochener Download
 Type: files; Name: "{app}\{#AppExe}.old.*"
-; Starter der Aufgaben (legt Gimbo selbst an)
-Type: files; Name: "{app}\Gimbo Defragger Start.exe"
 Type: files; Name: "{app}\.gimbo-update-*"
 Type: files; Name: "{app}\.gimbo-schreibtest-*"
 ; DLLs, die erst ein Update gebracht hat, und ihre Reste

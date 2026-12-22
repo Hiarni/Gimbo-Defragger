@@ -466,7 +466,7 @@ public sealed partial class MainViewModel
         {
             if (Settings.ExplorerMenu == value) return;
             // erst in Windows eintragen, nur bei Erfolg merken; sonst springt der Schalter zurück
-            string? err = !Demo && App.ExePath.Length > 0 ? ExplorerMenu.Set(value, App.ExePath) : null;
+            string? err = !Demo && App.ExePath.Length > 0 ? ExplorerMenu.Set(value, App.ExePath, App.LaunchPath(App.ExePath)) : null;
             if (err == null)
             {
                 Settings.ExplorerMenu = value;

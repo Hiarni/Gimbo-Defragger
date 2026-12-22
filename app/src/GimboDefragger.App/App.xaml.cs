@@ -26,6 +26,24 @@ public partial class App
     /// <summary>Wirklicher Pfad (vor dem Schutz vor Verknüpfungen aufgelöst, sonst scheiterte der Neustart über eine Junction).</summary>
     public static string ExePath { get; private set; } = Environment.ProcessPath ?? "";
 
+    /// <summary>
+    /// Was Gimbo von außen startet: installiert der Starter neben der EXE (löscht die .NET-Variablen des Benutzers, die sonst mit
+    /// Adminrechten wirken), portabel oder ohne Starter die EXE selbst.
+    /// </summary>
+    internal static string LaunchPath(string exe)
+    {
+        if (exe.Length == 0 || !InstallInfo.IsInstalled(exe)) return exe;
+        try
+        {
+            var start = Starter.Provide(exe);
+            return File.Exists(start) ? start : exe;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return exe;
+        }
+    }
+
 
     static App() => FocusFrames.Install();
 
@@ -317,7 +335,7 @@ public partial class App
             var exe = ExePath;
             _ = Task.Run(() =>
             {
-                try { return ExplorerMenu.Set(true, exe) == null && ExplorerMenu.IsInstalled(); }
+                try { return ExplorerMenu.Set(true, exe, LaunchPath(exe)) == null && ExplorerMenu.IsInstalled(); }
                 catch { return false; }
             }).ContinueWith(t =>
             {
@@ -436,7 +454,7 @@ public partial class App
                 // wollte auch jemand das Fenster sehen: nicht versteckt starten und nach Zeitplan oder --exit nicht selbst beenden
                 string late = LateArgs();
                 if (_lateShow && late.Length > 0) late = "--restart " + late;
-                Process.Start(new ProcessStartInfo(ExePath, late) { UseShellExecute = false });
+                Process.Start(new ProcessStartInfo(LaunchPath(ExePath), late) { UseShellExecute = false });
                 SendLateRest();
             }
             catch { }
@@ -513,7 +531,7 @@ public partial class App
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []).Append(LateArgs()).Where(a => a.Length > 0));
             // während des Wartens kam das Deinstallieren: nur beenden, sonst wäre die EXE für den Deinstallierer belegt
             if (!_uninstalling)
-                Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
+                Process.Start(new ProcessStartInfo(LaunchPath(exe), args) { UseShellExecute = false });
         }
         catch (Exception ex)
         {

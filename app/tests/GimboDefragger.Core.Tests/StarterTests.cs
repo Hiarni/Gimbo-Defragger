@@ -56,6 +56,7 @@ public class StarterTests
             // statt Gimbo ein cmd, das seine Umgebung ausgibt
             File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
             var psi = new ProcessStartInfo(Starter.Provide(exe, bytes), $"/c set > \"{output}\"") { UseShellExecute = false };
+            psi.Environment["__COMPAT_LAYER"] = "RunAsInvoker"; // der Starter verlangt Adminrechte, der Test läuft ohne
             psi.Environment["DOTNET_EnableEventPipe"] = "1";
             psi.Environment["COMPlus_EnableEventPipe"] = "1";
             psi.Environment["CORECLR_ENABLE_PROFILING"] = "1";
@@ -77,6 +78,27 @@ public class StarterTests
             Assert.Contains("GIMBO_KEEP=1", text);
             foreach (var name in new[] { "DOTNET_EnableEventPipe", "COMPlus_EnableEventPipe", "CORECLR_ENABLE_PROFILING", "dotnet_DbgEnableMiniDump", "COREHOST_TRACEFILE" })
                 Assert.DoesNotContain(name + "=", text, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void The_starter_waits_for_uninstalling_and_passes_its_result()
+    {
+        // der Deinstaller löscht die Dateien erst, wenn Gimbo aufgeräumt hat
+        if (Starter.Embedded is not { } bytes) return;
+        string dir = NewDir(), exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        try
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+            var psi = new ProcessStartInfo(Starter.Provide(exe, bytes), "/c exit 7 & rem --deinstallieren") { UseShellExecute = false };
+            psi.Environment["__COMPAT_LAYER"] = "RunAsInvoker";
+            using var p = Process.Start(psi)!;
+            Assert.True(p.WaitForExit(10000));
+            Assert.Equal(7, p.ExitCode);
         }
         finally
         {

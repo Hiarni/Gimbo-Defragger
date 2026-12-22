@@ -24,16 +24,17 @@ public static class ExplorerMenu
         }
     }
 
-    /// <summary>Rückgabe: Fehlertext oder null.</summary>
-    public static string? Set(bool on, string exePath)
+    /// <summary>Rückgabe: Fehlertext oder null. <paramref name="launch"/>: was der Eintrag startet (der Starter), sonst die EXE.</summary>
+    public static string? Set(bool on, string exePath, string? launch = null)
     {
         try
         {
             foreach (var key in FileKeys.Append(DriveKey)) Registry.CurrentUser.DeleteSubKeyTree(key, false);
             if (!on || exePath.Length == 0) return null;
+            string run = launch ?? exePath;
             foreach (var key in FileKeys)
-                Write(key, L.T("Mit Gimbo defragmentieren", "Defragment with Gimbo"), exePath, $"\"{exePath}\" --files \"%1\"");
-            Write(DriveKey, L.T("Mit Gimbo optimieren", "Optimize with Gimbo"), exePath, $"\"{exePath}\" --optimize \"%1\"");
+                Write(key, L.T("Mit Gimbo defragmentieren", "Defragment with Gimbo"), exePath, $"\"{run}\" --files \"%1\"");
+            Write(DriveKey, L.T("Mit Gimbo optimieren", "Optimize with Gimbo"), exePath, $"\"{run}\" --optimize \"%1\"");
             return null;
         }
         catch (Exception ex)
