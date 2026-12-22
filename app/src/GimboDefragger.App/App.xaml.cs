@@ -857,7 +857,14 @@ public partial class App
         _vm.PowerWaits++; // solange startet nichts Neues und nichts beendet Gimbo
         try { await Task.WhenAny(_vm.LateReports, Task.Delay(TimeSpan.FromSeconds(150))); }
         finally { _vm.PowerWaits--; }
-        if (!_exiting) FinishAfterRun(outcome);
+        if (_exiting) return;
+        // inzwischen läuft wieder etwas (Zeitplan, Leerlauf, Wunsch): kein Herunterfahren oder Schließen mitten hinein
+        if (_vm.AnyRunning)
+        {
+            _vm.ReleaseHeldReports(show: !outcome.Automatic);
+            return;
+        }
+        FinishAfterRun(outcome);
     }
 
     private void FinishAfterRun(BatchOutcome outcome)
