@@ -888,7 +888,7 @@ public sealed partial class MainViewModel
     public int IdleMinutes
     {
         get => Settings.IdleMinutes;
-        set { Settings.IdleMinutes = Math.Clamp(value, 1, 240); Settings.Save(); OnPropertyChanged(); }
+        set { Settings.IdleMinutes = Math.Clamp(value, AppSettings.MinIdleMinutes, 240); Settings.Save(); OnPropertyChanged(); }
     }
 
     public string LastAutoRunText => Settings.LastAutoRun == default

@@ -523,4 +523,13 @@ public class Audit_settings_utilTests
         Assert.Equal("ALT", File.ReadAllText(exe));
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void Idle_after_one_minute_is_raised_to_two()
+    {
+        // ab 1 Minute hielte sich die Leerlauf-Pflege sofort selbst an, „PC wird benutzt“ gilt bis 2 Minuten
+        var s = new AppSettings { IdleMinutes = 1 };
+        s.Normalize();
+        Assert.Equal(2, s.IdleMinutes);
+    }
 }

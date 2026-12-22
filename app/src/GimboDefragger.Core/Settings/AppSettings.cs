@@ -126,6 +126,9 @@ public sealed class AppSettings
 
     public int IdleMinutes { get; set; } = 10;
 
+    /// <summary>Unter 2 Minuten hielte sich die Leerlauf-Pflege sofort selbst an („PC wird benutzt“ gilt bis 2 Minuten Ruhe).</summary>
+    public const int MinIdleMinutes = 2;
+
     /// <summary>Gilt für automatische Läufe.</summary>
     public bool PauseWhenUserActive { get; set; } = true;
 
@@ -534,7 +537,7 @@ public sealed class AppSettings
         ColdDays = Math.Clamp(ColdDays, 1, 3650);
         SsdMinFragments = Math.Clamp(SsdMinFragments, 2, 100_000);
         ConsolidateMoveMaxMb = Math.Clamp(ConsolidateMoveMaxMb, 1, 1024 * 1024);
-        IdleMinutes = Math.Clamp(IdleMinutes, 1, 24 * 60);
+        IdleMinutes = Math.Clamp(IdleMinutes, MinIdleMinutes, 24 * 60);
         // 0 = alle Läufe (wie bei HistoryKeepDays 0 = nie löschen)
         ReportRunDays = Math.Clamp(ReportRunDays, 0, 3650);
         HistoryKeepDays = Math.Clamp(HistoryKeepDays, 0, 3650);
