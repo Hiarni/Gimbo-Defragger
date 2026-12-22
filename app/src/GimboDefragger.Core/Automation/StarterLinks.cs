@@ -32,6 +32,28 @@ public static class StarterLinks
         }
     }
 
+    /// <summary>
+    /// Der Deinstaller dieser Setups startet Gimbo direkt (ein Update tauscht ihn nicht): den Eintrag unter „Apps“ auf den Starter
+    /// stellen, der mit --uninstaller den Deinstaller ohne die .NET-Variablen startet. Nur wenn er noch genau auf unins000.exe neben der EXE zeigt.
+    /// </summary>
+    public static void UninstallViaStarter(string exe, string launch)
+    {
+        if (string.Equals(Path.GetFullPath(exe), Path.GetFullPath(launch), StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(WindowsTasks.UninstallKey, writable: true);
+            if (k == null) return;
+            string unins = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(exe))!, "unins000.exe");
+            if (UninstallCommand(k.GetValue("UninstallString") as string, unins, launch, "") is { } cmd) k.SetValue("UninstallString", cmd);
+            if (UninstallCommand(k.GetValue("QuietUninstallString") as string, unins, launch, " /SILENT") is { } quiet) k.SetValue("QuietUninstallString", quiet);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+    }
+
+    /// <summary>Befehl über den Starter, wenn <paramref name="value"/> genau der Aufruf des Deinstallers ist (so trägt Inno Setup ihn ein), sonst null.</summary>
+    internal static string? UninstallCommand(string? value, string unins, string launch, string suffix) =>
+        string.Equals(value, $"\"{unins}\"{suffix}", StringComparison.OrdinalIgnoreCase) ? $"\"{launch}\" --uninstaller{suffix}" : null;
+
     /// <summary>Zeigt die Verknüpfung auf die EXE, zeigt sie danach auf <paramref name="launch"/> (Symbol bleibt das der EXE). Rückgabe: umgestellt.</summary>
     internal static bool Repoint(string lnk, string exe, string launch)
     {

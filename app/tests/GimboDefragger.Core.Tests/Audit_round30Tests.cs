@@ -114,6 +114,19 @@ public class Audit_round30Tests
     }
 
     [Fact]
+    public void The_uninstaller_entry_goes_through_the_starter()
+    {
+        const string unins = @"C:\Program Files\Gimbo Defragger\unins000.exe", start = @"C:\Program Files\Gimbo Defragger\Gimbo Defragger Start.exe";
+        // so trägt Inno Setup ihn ein
+        Assert.Equal($"\"{start}\" --uninstaller", GimboDefragger.Core.Automation.StarterLinks.UninstallCommand($"\"{unins}\"", unins, start, ""));
+        Assert.Equal($"\"{start}\" --uninstaller /SILENT", GimboDefragger.Core.Automation.StarterLinks.UninstallCommand($"\"{unins}\" /SILENT", unins, start, " /SILENT"));
+        // schon umgestellt, fremd oder leer: nichts ändern
+        Assert.Null(GimboDefragger.Core.Automation.StarterLinks.UninstallCommand($"\"{start}\" --uninstaller", unins, start, ""));
+        Assert.Null(GimboDefragger.Core.Automation.StarterLinks.UninstallCommand(@"""D:\Anders\unins000.exe""", unins, start, ""));
+        Assert.Null(GimboDefragger.Core.Automation.StarterLinks.UninstallCommand(null, unins, start, ""));
+    }
+
+    [Fact]
     public void Syslinux_stays_put_in_any_folder()
     {
         Assert.True((WindowsVolume.TreeFlags("ldlinux.sys", FileAttributes.Hidden | FileAttributes.System, true, false, false) & FileFlags.Unmovable) != 0);

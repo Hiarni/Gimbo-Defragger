@@ -1,4 +1,4 @@
-// Startet Gimbo Defragger (Aufgaben, Startmenü, Win+R, Explorer-Menü, Neustart) ohne die .NET-Variablen des Benutzers. DOTNET_*, COMPlus_*, CORECLR_* und COREHOST_*
+// Startet Gimbo Defragger (Aufgaben, Startmenü, Win+R, Explorer-Menü, Neustart) und mit --uninstaller dessen Deinstaller ohne die .NET-Variablen des Benutzers. DOTNET_*, COMPlus_*, CORECLR_* und COREHOST_*
 // (EventPipe-Ausgabe, Host-Protokoll, Absturzabbild, Profiler, Startup-Hooks) wirken sonst mit Adminrechten, bevor Gimbo selbst etwas tun kann,
 // und jedes Programm ohne Adminrechte kann sie in HKCU\Environment setzen.
 #define WIN32_LEAN_AND_MEAN
@@ -53,13 +53,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     if (n == 0 || n >= 32768 - 32) return 1;
     wchar_t* slash = wcsrchr(exe, L'\\');
     if (!slash) return 1;
-    wcscpy_s(slash + 1, 32768 - (slash + 1 - exe), L"Gimbo Defragger.exe");
 
     // eigene Argumente unverändert weitergeben (Programmname überspringen wie Windows)
     wchar_t* rest = GetCommandLineW();
     if (*rest == L'"') { rest++; while (*rest && *rest != L'"') rest++; if (*rest) rest++; }
     else while (*rest && *rest != L' ' && *rest != L'\t') rest++;
     while (*rest == L' ' || *rest == L'\t') rest++;
+    // Eintrag unter „Apps“ (stellt Gimbo um): der Deinstaller älterer Setups startet Gimbo direkt, er und alles, was er startet,
+    // erben so die bereinigte Umgebung
+    static const wchar_t Uninstaller[] = L"--uninstaller";
+    size_t u = wcslen(Uninstaller);
+    BOOL uninstall = _wcsnicmp(rest, Uninstaller, u) == 0 && (rest[u] == 0 || rest[u] == L' ' || rest[u] == L'\t');
+    if (uninstall)
+    {
+        rest += u;
+        while (*rest == L' ' || *rest == L'\t') rest++;
+    }
+    wcscpy_s(slash + 1, 32768 - (slash + 1 - exe), uninstall ? L"unins000.exe" : L"Gimbo Defragger.exe");
 
     size_t len = wcslen(exe) + wcslen(rest) + 4;
     wchar_t* line = (wchar_t*)HeapAlloc(GetProcessHeap(), 0, len * sizeof(wchar_t));

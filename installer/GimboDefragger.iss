@@ -109,7 +109,11 @@ begin
   Key := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F8941C1-033D-4F16-AFE7-988FF9C15F78}_is1';
   if not RegQueryStringValue(HKLM64, Key, 'InstallLocation', OldDir) then OldDir := '';
   if not RegQueryStringValue(HKLM64, Key, 'UninstallString', OldUninst) then OldUninst := '';
-  OldUninst := RemoveQuotes(OldUninst);
+  // die installierte Fassung stellt den Eintrag auf den Starter um ("...\Gimbo Defragger Start.exe" --uninstaller): der Deinstaller liegt daneben
+  if Pos('--uninstaller', OldUninst) > 0 then
+    OldUninst := AddBackslash(ExtractFileDir(RemoveQuotes(Trim(Copy(OldUninst, 1, Pos('--uninstaller', OldUninst) - 1))))) + 'unins000.exe'
+  else
+    OldUninst := RemoveQuotes(OldUninst);
   Result := True;
 end;
 

@@ -349,9 +349,20 @@ public partial class App
                     $"Not restored (file locked or a link): {string.Join(", ", _restoreFailed)}. Please restore the backup again.")));
         if (!demo)
         {
-            // ältere Setups trugen Startmenü, Desktop und Win+R auf die EXE ein, ein Update aus dem Programm ändert das nicht
+            // ältere Setups trugen Startmenü, Desktop, Win+R und den Deinstaller auf die EXE ein, ein Update aus dem Programm ändert das nicht
             var exe = ExePath;
-            _ = Task.Run(() => { try { StarterLinks.PointToStarter(exe, LaunchPath(exe)); } catch (Exception ex) { Debug.WriteLine(ex); } });
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    var launch = LaunchPath(exe);
+                    StarterLinks.PointToStarter(exe, launch);
+                    StarterLinks.UninstallViaStarter(exe, launch);
+                    // der Deinstaller älterer Setups löscht diesen Ordner samt Inhalt: nur Admins dürfen dort etwas anlegen, sonst ließe sich das Löschen umlenken
+                    if (launch != exe) AdminFolder.Ensure("GimboDefragger");
+                }
+                catch (Exception ex) { Debug.WriteLine(ex); }
+            });
         }
         if (!demo && _settings.ExplorerMenu)
         {
