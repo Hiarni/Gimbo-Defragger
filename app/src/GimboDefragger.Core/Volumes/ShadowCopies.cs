@@ -73,7 +73,8 @@ public static class ShadowCopies
             using (var s = new ManagementObjectSearcher(@"root\cimv2", "SELECT VolumeName FROM Win32_ShadowCopy"))
             {
                 s.Options.Timeout = TimeSpan.FromSeconds(15);
-                foreach (ManagementObject o in s.Get())
+                using var copies = s.Get();
+                foreach (ManagementObject o in copies)
                 {
                     using (o)
                     {
@@ -87,7 +88,8 @@ public static class ShadowCopies
                 s.Options.Timeout = TimeSpan.FromSeconds(15);
                 int a = guid.IndexOf('{'), b = guid.IndexOf('}');
                 string id = a >= 0 && b > a ? guid[a..(b + 1)] : guid;
-                foreach (ManagementObject o in s.Get())
+                using var storages = s.Get();
+                foreach (ManagementObject o in storages)
                 {
                     using (o)
                     {

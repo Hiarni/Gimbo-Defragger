@@ -93,7 +93,8 @@ public static class HealthProbe
             scope.Connect();
             using var disks = new ManagementObjectSearcher(scope, new ObjectQuery($"SELECT * FROM MSFT_PhysicalDisk WHERE DeviceId = '{diskNumber}'"));
             disks.Options.Timeout = TimeSpan.FromSeconds(10);
-            foreach (ManagementObject disk in disks.Get())
+            using var found = disks.Get();
+            foreach (ManagementObject disk in found)
             {
                 using (disk)
                 {
@@ -111,7 +112,8 @@ public static class HealthProbe
                     try { if (disk["Size"] is ulong sz && sz < long.MaxValue) size = (long)sz; } catch { }
                     try
                     {
-                        foreach (ManagementObject rc in disk.GetRelated("MSFT_StorageReliabilityCounter"))
+                        using var counters = disk.GetRelated("MSFT_StorageReliabilityCounter");
+                        foreach (ManagementObject rc in counters)
                         {
                             using (rc)
                             {
