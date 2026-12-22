@@ -42,7 +42,7 @@ public static class WindowsTasks
         if (UnsafeLocation(exePath) is not { } why) return CreateVia(name, exePath, xml);
         // Setup ohne seine DLLs (alter Updater tauschte nur die EXE): bis zur Reparatur keine Aufgabe (die EXE entpackt nach %TEMP%),
         // der Schalter bleibt aber an (RefusedAsUnsafe), der nächste Start danach trägt sie wieder ein
-        if (NeedsRepair(exePath)) return Delete(name) is { } failed ? why + "\n" + failed : why;
+        if (NeedsRepair(exePath)) return Delete(name) is { } notDeleted ? why + "\n" + notDeleted : why;
         // ist eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan für beide auszuschalten
         if (InstalledExe() is { } exe) return CreateVia(name, exe, xml);
         // Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
@@ -101,9 +101,11 @@ public static class WindowsTasks
     }
 
     /// <summary>Aufgaben starten Gimbo ohne Rückfrage mit Adminrechten: nur unter „Programme“ kann kein Programm ohne Adminrechte die EXE austauschen.</summary>
-    public static string? UnsafeLocation(string exePath)
+    public static string? UnsafeLocation(string exePath) => UnsafeLocation(exePath, Util.ProcessGuard.GuardMissing);
+
+    internal static string? UnsafeLocation(string exePath, bool guardMissing)
     {
-        if (Util.ProcessGuard.GuardMissing)
+        if (guardMissing)
             return Util.L.T("Geht erst ab Windows 11: dieser Windows-Version fehlt der Schutz vor untergeschobenen Verknüpfungen, ohne den andere Programme eine Aufgabe mit Administratorrechten ausnutzen könnten. Von Hand starten geht weiterhin.",
                             "Only available from Windows 11: this Windows version lacks the protection against planted links, without which other programs could abuse a task with administrator rights. Starting by hand still works.");
         string full = Path.GetFullPath(exePath);

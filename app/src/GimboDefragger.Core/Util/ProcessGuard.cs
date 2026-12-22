@@ -68,5 +68,5 @@ public static partial class ProcessGuard
     }
 
     /// <summary>Der Schutz ließ sich nicht einschalten (Windows 10): dann keine Aufgaben, die Gimbo still mit Adminrechten starten.</summary>
-    public static bool GuardMissing { get; internal set; }
+    public static bool GuardMissing { get; private set; }
 }

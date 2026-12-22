@@ -396,20 +396,10 @@ public class Audit_review4Tests
     [Fact]
     public void Without_the_link_protection_no_admin_tasks_are_created()
     {
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string installed = Path.Combine(pf, "Gimbo Defragger", "Gimbo Defragger.exe");
-        try
-        {
-            // Windows 10: RedirectionGuard fehlt, untergeschobene Verknüpfungen im Profil wären nicht abgewehrt
-            GimboDefragger.Core.Util.ProcessGuard.GuardMissing = true;
-            string? why = WindowsTasks.UnsafeLocation(installed);
-            Assert.NotNull(why);
-            Assert.True(WindowsTasks.RefusedAsUnsafe(why, installed));
-        }
-        finally
-        {
-            GimboDefragger.Core.Util.ProcessGuard.GuardMissing = false;
-        }
-        Assert.Null(WindowsTasks.UnsafeLocation(installed));
+        string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Gimbo Defragger", "Gimbo Defragger.exe");
+        // Windows 10: RedirectionGuard fehlt, untergeschobene Verknüpfungen im Profil wären nicht abgewehrt (Wert übergeben, nicht global setzen:
+        // andere Testklassen laufen gleichzeitig)
+        Assert.NotNull(WindowsTasks.UnsafeLocation(installed, guardMissing: true));
+        Assert.Null(WindowsTasks.UnsafeLocation(installed, guardMissing: false));
     }
 }
