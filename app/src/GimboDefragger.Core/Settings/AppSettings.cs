@@ -550,7 +550,7 @@ public sealed class AppSettings
         ScheduleMonthDay = Math.Clamp(ScheduleMonthDay, 1, 28);
         BlockSize = Math.Clamp(BlockSize, 4, 32);
         if (double.IsNaN(AutoMinFragmentation) || AutoMinFragmentation < 0) AutoMinFragmentation = 0;
-        if (AutoMinFragmentation > 100) AutoMinFragmentation = 100;
+        if (AutoMinFragmentation > 50) AutoMinFragmentation = 50; // wie das Feld unter Zeitplan
         // "Infinity" ist in der Datei erlaubt (benannte Zahlen), WPF wirft dann beim Öffnen des Fensters
         if (!double.IsFinite(WindowWidth) || !double.IsFinite(WindowHeight)) (WindowWidth, WindowHeight) = (DefaultWindowWidth, DefaultWindowHeight);
         if (!double.IsFinite(WindowLeft) || !double.IsFinite(WindowTop)) (WindowLeft, WindowTop) = (double.NaN, double.NaN);

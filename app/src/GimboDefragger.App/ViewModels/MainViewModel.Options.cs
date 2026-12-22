@@ -863,7 +863,7 @@ public sealed partial class MainViewModel
     public double AutoMinFragmentation
     {
         get => Settings.AutoMinFragmentation;
-        set { Settings.AutoMinFragmentation = Math.Clamp(value, 0, 50); Settings.Save(); OnPropertyChanged(); }
+        set { if (!double.IsNaN(value)) { Settings.AutoMinFragmentation = Math.Clamp(value, 0, 50); Settings.Save(); } OnPropertyChanged(); }
     }
 
     /// <summary>Automatik pflegt auch Laufwerke mit auffälligen (nicht kritischen) Gesundheitswerten.</summary>

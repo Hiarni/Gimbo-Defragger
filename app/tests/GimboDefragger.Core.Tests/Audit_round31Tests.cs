@@ -83,4 +83,15 @@ public class Audit_round31Tests
         real[3] = 100;
         Assert.False(SmartReader.Blank(real));
     }
+
+    [Fact]
+    public void The_automatic_threshold_stays_in_the_range_of_its_field()
+    {
+        var s = new AppSettings { AutoMinFragmentation = 80 };
+        s.Normalize();
+        Assert.Equal(50, s.AutoMinFragmentation);
+        s.AutoMinFragmentation = double.NaN;
+        s.Normalize();
+        Assert.Equal(0, s.AutoMinFragmentation);
+    }
 }
