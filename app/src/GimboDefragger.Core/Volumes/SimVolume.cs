@@ -198,8 +198,12 @@ public sealed class SimVolume : IVolume
     public Extent[]? QueryExtents(FileItem file)
     {
         ThrowIfGone();
+        if (QueryFails?.Invoke(file) == true) return null;
         lock (_sync) return _files.TryGetValue(file.Id, out var f) ? (Extent[])f.Extents.Clone() : []; // unbekannt = gelöscht
     }
+
+    /// <summary>Tests: die Lage-Abfrage scheitert (Windows: Datei nicht zu öffnen, etwa ohne Datei-ID nach dem Löschen).</summary>
+    public Func<FileItem, bool>? QueryFails { get; set; }
 
     public MoveResult Move(FileItem file, long vcn, long lcn, long count)
     {
