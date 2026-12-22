@@ -1026,8 +1026,9 @@ public partial class App
 
     private void HoldForHeat(bool heatHold, DateTime started, bool automatic)
     {
-        if (!heatHold || !_heldForHeat.IsCompleted) return;
-        // Lauf von Hand: wer davor sitzt, sieht seine Berichte gleich und erfährt, worauf die Danach-Aktion wartet
+        if (!heatHold) return;
+        // Lauf von Hand (auch ein zweiter, solange schon gewartet wird): wer davor sitzt, sieht seine Berichte gleich und erfährt,
+        // worauf die Danach-Aktion wartet
         if (!automatic && _vm != null)
         {
             _vm.ReleaseHeldReports(show: true);
@@ -1035,6 +1036,7 @@ public partial class App
                 L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion.",
                     "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards.")));
         }
+        if (!_heldForHeat.IsCompleted) return;
         _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
         _ = QuitAfterHeldAsync();
     }
