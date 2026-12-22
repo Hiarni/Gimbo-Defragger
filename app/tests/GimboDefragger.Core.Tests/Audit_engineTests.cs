@@ -1175,8 +1175,10 @@ public class Audit_engineTests
         var r = engine.Run(JobKind.Optimize, CancellationToken.None);
         EngineTests.AssertConsistent(vol, model);
         for (int i = 1; i < seen.Count; i++) Assert.True(seen[i].Overall >= seen[i - 1].Overall - 1e-9, "Fortschritt lief zurück");
-        var at90 = seen.First(x => x.Overall >= 0.9);
-        Assert.True(at90.Bytes >= r.BytesMoved * 85 / 100, $"bei 90 % erst {100.0 * at90.Bytes / r.BytesMoved:F0} % geschrieben");
+        // der Balken eilt den geschriebenen Daten nicht voraus (große alte Dateien, die hinten nie Platz finden, schreibt Gimbo seit
+        // dem Ausweichen gleich ans Ende nicht mehr zweimal: dann bleibt der zweite Durchgang leer und der Balken springt am Ende)
+        foreach (var (overall, bytes) in seen)
+            Assert.True((double)bytes / r.BytesMoved >= overall - 0.1, $"bei {overall:P0} erst {100.0 * bytes / r.BytesMoved:F0} % geschrieben");
     }
 
     private static SimVolume Hdd(long total = 800_000) =>

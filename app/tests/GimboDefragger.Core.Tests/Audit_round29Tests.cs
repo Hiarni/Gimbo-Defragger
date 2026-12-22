@@ -55,4 +55,46 @@ public class Audit_round29Tests
         Assert.Equal(0, vol.ClustersMoved - before);
         EngineTests.AssertConsistent(vol, model);
     }
+
+    [Theory]
+    [InlineData(1, 0.85, 6)]
+    [InlineData(4, 0.85, 4)]
+    [InlineData(5, 0.85, 6)]
+    [InlineData(6, 0.85, 4)]
+    public void Optimize_writes_no_large_old_file_twice(int seed, double fill, int mb)
+    {
+        // beim Platzmachen wichen große alte Dateien vor den Bereich am Ende aus, „Große Dateien nach hinten“ schrieb sie danach noch einmal
+        var s = new AppSettings { LargeFileMb = mb };
+        var (vol, model) = Disk(seed, fill, s, map: 2000);
+        var e = Engine(vol, model, s);
+        var layout = model.Files.ToDictionary(f => f, f => f.Extents);
+        var writes = new Dictionary<FileItem, int>();
+        e.AfterEachMove = f =>
+        {
+            if (Extents.SameLayout(layout[f], f.Extents)) return;
+            layout[f] = f.Extents;
+            writes[f] = writes.GetValueOrDefault(f) + 1;
+        };
+        e.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.Empty(writes.Where(kv => kv.Value > 1 && Classifier.IsCold(kv.Key, s)).Select(kv => model.PathOf(kv.Key)));
+        long before = vol.ClustersMoved;
+        Engine(vol, model, s).Run(JobKind.Optimize, CancellationToken.None);
+        Assert.Equal(0, vol.ClustersMoved - before);
+        EngineTests.AssertConsistent(vol, model);
+    }
+
+    [Theory]
+    [InlineData(1, 0.6)]
+    [InlineData(5, 0.7)]
+    public void Closing_gaps_progress_reaches_the_end_with_the_last_move(int seed, double fill)
+    {
+        // gemessen wurde nach Strecke samt freien Lücken: beim letzten Verschieben stand der Balken bei 80 % und sprang dann auf 100 %
+        var s = new AppSettings { LargeFileMb = 256 };
+        var (vol, model) = Disk(seed, fill, s, map: 2000);
+        var e = Engine(vol, model, s);
+        double last = 0;
+        e.AfterEachMove = _ => last = Math.Max(last, e.Status.Overall);
+        e.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.True(last >= 0.9, $"letztes Verschieben bei {last:P0}");
+    }
 }

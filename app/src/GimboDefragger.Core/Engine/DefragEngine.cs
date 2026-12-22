@@ -206,6 +206,7 @@ public sealed class DefragEngine
                     if (_coldList != null)
                     {
                         phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEndAgain));
+                        _againPhase = phases.Count - 1;
                         est.Add(coldEst - coldNow);
                         // eigener Schritt: im vorigen setzte er den Fortschritt zurück
                         phases.Add((L.T("Lücken schließen", "Closing gaps"), () => { if (_againMoved) Consolidate(); }));
@@ -557,6 +558,34 @@ public sealed class DefragEngine
     /// <summary>Bis hierher dürfen Dateien beim Platzmachen ausweichen (der Bereich dahinter ist für große Dateien).</summary>
     private long _evictEnd = long.MaxValue;
 
+    /// <summary>Optimieren: Schritt „Große Dateien nach hinten“ nach dem Lückenschließen (-1: keiner).</summary>
+    private int _againPhase = -1;
+    private double[]? _againWeights;
+
+    /// <summary>
+    /// Beim Lückenschließen ans Ende gelegt, was der zweite Durchgang „nach hinten“ erledigen sollte (<paramref name="left"/>: so viel lag
+    /// zu Beginn noch davor): dessen Anteil und den des Lückenschließens danach dem laufenden Schritt geben, sonst stünde der Balken nach
+    /// getaner Arbeit weit zurück und spränge auf 100 %.
+    /// </summary>
+    private void TakeOver(long clusters, long left)
+    {
+        if (_againPhase < 0 || left <= 0) return;
+        double share = Math.Min(1, (double)clusters / left);
+        SetStatus(s =>
+        {
+            if (s.PhaseWeights is not { } w || s.PhaseIndex >= _againPhase || _againPhase + 1 >= w.Length) return s;
+            _againWeights ??= [w[_againPhase], w[_againPhase + 1]];
+            var n = (double[])w.Clone();
+            for (int k = 0; k < 2; k++)
+            {
+                double d = Math.Min(n[_againPhase + k], _againWeights[k] * share);
+                n[_againPhase + k] -= d;
+                n[s.PhaseIndex] += d;
+            }
+            return s with { PhaseWeights = n };
+        });
+    }
+
     /// <summary>Große, selten genutzte Dateien, die nach hinten kommen (null: nichts nach hinten).</summary>
     private HashSet<FileItem>? _coldSet;
 
@@ -838,6 +867,10 @@ public sealed class DefragEngine
         if (_hotFrontEnd == 0) HotPlan(sorted: false, out _hotFrontEnd);
         long limit = Math.Min(_backStart, _m.TotalClusters);
         long maxEvict = Math.Max(1, (long)_s.ConsolidateMoveMaxMb * 1024 * 1024 / _m.Info.ClusterSize);
+        // was der zweite Durchgang „nach hinten“ noch vor sich hat (nur im ersten Lückenschließen)
+        long coldLeft = 0;
+        if (_againPhase >= 0 && _coldList != null && Status.PhaseIndex < _againPhase)
+            lock (_m.Sync) coldLeft = _coldList.Where(f => f.Movable && (f.Fragments > 1 || f.FirstLcn < _backStart)).Sum(f => f.Clusters);
         var bySize = new OrderedIndex<SizeKey>(Comparer<SizeKey>.Create((a, b) =>
         {
             int c = a.Clusters.CompareTo(b.Clusters);
@@ -896,9 +929,14 @@ public sealed class DefragEngine
             firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
             spanEnd = DataEnd(limit, firstGap);
         }
-        BeginPhase(Math.Max(1, spanEnd - firstGap));
+        // Fortschritt nach verdichteten Daten: die freien Lücken der Strecke zählen nicht (am Ende liegen die Daten vorn, die Lücken dahinter),
+        // übersprungene Lücken auch nicht (sonst stünde der Balken beim letzten Verschieben weit vor dem Ende und spränge auf 100 %)
+        long total;
+        lock (_m.Sync) total = Math.Max(1, spanEnd - firstGap - FreeIn(firstGap, Math.Max(0, spanEnd - firstGap)).Sum(r => r.Length));
+        BeginPhase(total);
+        long skipped = 0, reported = 0;
+        LcnRange current = default;
         long cursor = 0, evictions = 0, evictBudget = Math.Max(100, bySize.Count * 2L);
-        long lastReported = firstGap;
         int stuck = 0;
         // Ausweichen an derselben (wandernden) Lücke zusammengezählt: sonst holte das Füllen die eben ausgewichene Datei zurück,
         // die Restlücke rückte eine Datei weiter und jede Datei dahinter würde zweimal geschrieben
@@ -909,6 +947,8 @@ public sealed class DefragEngine
         var secondChance = new HashSet<FileItem>(ReferenceEqualityComparer.Instance);
         void MoveCursor(long to)
         {
+            // die Lücke bleibt: ihr Teil vor spanEnd zählt nicht als verdichtet
+            if (to >= current.End) skipped += Math.Max(0, Math.Min(current.End, spanEnd) - Math.Min(current.Lcn, spanEnd));
             cursor = to;
             evictedHere = 0;
             stuck = 0; // Fehlschläge an der vorigen Lücke zählen an der nächsten nicht mit
@@ -921,8 +961,9 @@ public sealed class DefragEngine
             LcnRange? g;
             lock (_m.Sync) g = _m.Free.GapAtOrAfter(cursor);
             if (g is not { } gap || gap.Lcn >= limit) break;
-            long at = Math.Min(gap.Lcn, spanEnd);
-            if (at > lastReported) { Advance(at - lastReported); lastReported = at; }
+            current = gap;
+            long done = Math.Min(gap.Lcn, spanEnd) - firstGap - skipped;
+            if (done > reported) { Advance(done - reported); reported = done; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
             // hinter dem Ende der vorigen: eine andere Lücke, nicht der Rest der vorigen
             if (gap.Lcn >= hereEnd) evictedHere = 0;
@@ -958,10 +999,18 @@ public sealed class DefragEngine
             if (next != null && (Back(next) ? next.Clusters <= maxEvict : evictedHere + next.Clusters <= EvictCap(gap.Length)) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
             {
                 long target;
-                // hinterste passende Lücke bis limit (ragt die letzte darüber, zählt ihr Teil davor);
-                // große, alte Dateien dürfen bis ans Ende, andere nicht in deren Bereich
-                long end = Math.Min(limit, Back(next) ? long.MaxValue : _evictEnd);
-                lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, next.FirstLcn + next.Clusters, end);
+                // hinterste passende Lücke bis limit (ragt die letzte darüber, zählt ihr Teil davor), andere nicht in den Bereich am Ende;
+                // große, alte Dateien zuerst gleich dorthin (davor abgelegt schriebe „Große Dateien nach hinten“ sie im selben Lauf noch
+                // einmal), ist dort kein Platz, bis limit
+                long from = next.FirstLcn + next.Clusters, end = Math.Min(limit, _evictEnd);
+                target = -1;
+                if (Back(next))
+                {
+                    end = limit;
+                    lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, Math.Max(from, Math.Min(_backStart, _evictEnd)), _m.TotalClusters);
+                    if (target >= 0) end = _m.TotalClusters;
+                }
+                if (target < 0) lock (_m.Sync) target = _m.Free.LastFit(next.Clusters, from, end);
                 if (target >= 0 && target + next.Clusters <= end)
                 {
                     RemoveIdx(next);
@@ -969,12 +1018,13 @@ public sealed class DefragEngine
                     if (!Back(next)) evictedHere += next.Clusters;
                     bool moved = MoveFile(next, target, countAsMoved: false);
                     AddIdx(next);
+                    if (moved && Back(next) && target >= _backStart) TakeOver(next.Clusters, coldLeft);
                     if (moved) continue;
                 }
             }
             MoveCursor(gap.End);
         }
-        if (spanEnd > lastReported) Advance(spanEnd - lastReported);
+        Advance(total);
     }
 
     /// <summary>
