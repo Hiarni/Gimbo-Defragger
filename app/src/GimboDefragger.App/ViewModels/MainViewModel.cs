@@ -1983,6 +1983,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Wann „Danach“ während des Laufs gewählt wurde: Ruhe am PC zählt erst ab da.</summary>
     private DateTime _afterChosen;
 
+    /// <summary>Letzter Stopp durch den Nutzer: eine spätere Danach-Wahl gilt trotzdem.</summary>
+    private DateTime _lastStop;
+
     private DateTime QuietSince => _afterChosen > _batchStarted ? _afterChosen : _batchStarted;
 
     /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (Prüfen/TRIM, Leerlauf, Fortsetzen: nichts).</summary>
@@ -2050,7 +2053,7 @@ public sealed partial class MainViewModel : ObservableObject
         LoadHistory();
         var after = AfterThisRun;
         var quietSince = QuietSince;
-        bool stopped = _userStopped || cancelled > 0;
+        bool stopped = AfterRunLogic.Stopped(_userStopped, cancelled, after, _afterChosen, _lastStop, _batchStarted);
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
         bool noAfter = AfterRunLogic.Blocked(after, stopped, filesOnly, _batchIdleOnly || _batchResumedOnly || _batchLightOnly);
         // Berichte nur nach selbst gestartetem Durchgang öffnen, nicht nach einzelnen Dateien, beim Beenden oder mit --exit
@@ -2125,7 +2128,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Selected is not { } d) return;
         // gehört das Laufwerk zum laufenden Durchgang, folgt keine Danach-Aktion (Herunterfahren usw.)
-        if (_outstanding > 0 && d.IsWorking && _batchDrives.Contains(d)) _userStopped = true;
+        if (_outstanding > 0 && d.IsWorking && _batchDrives.Contains(d))
+        {
+            _userStopped = true;
+            _lastStop = DateTime.Now;
+        }
         foreach (var (cts, drive) in _preps.ToList())
             if (drive == d) cts.Cancel();
         d.Stop();
@@ -2185,7 +2192,11 @@ public sealed partial class MainViewModel : ObservableObject
     public void StopAll()
     {
         _stopGeneration++;
-        if (_outstanding > 0 || _preparing > 0) _userStopped = true;
+        if (_outstanding > 0 || _preparing > 0)
+        {
+            _userStopped = true;
+            _lastStop = DateTime.Now;
+        }
         // Vorbereitungen abbrechen: nach der laufenden Analyse bzw. dem Start-Layout startet nichts mehr
         foreach (var (cts, _) in _preps.ToList()) cts.Cancel();
         foreach (var d in Drives.Where(d => d.IsWorking)) d.Stop();

@@ -162,4 +162,21 @@ public class Audit_round23Tests
         Assert.True(Extents.SameLayout(stepwise, joined));
         Assert.Equal(1, Extents.CountFragments(joined));
     }
+
+    [Fact]
+    public void An_after_choice_made_after_stopping_one_drive_still_applies()
+    {
+        var start = new DateTime(2026, 12, 22, 20, 0, 0);
+        DateTime stop = start.AddMinutes(5), chosen = start.AddMinutes(6);
+        const AfterRunAction shut = AfterRunAction.Shutdown;
+        // Laufwerk gestoppt, danach „Herunterfahren“ gewählt: gilt für den Rest
+        Assert.False(GimboDefragger.App.Services.AfterRunLogic.Stopped(true, 1, shut, chosen, stop, start));
+        // erst gewählt, dann gestoppt: keine Danach-Aktion
+        Assert.True(GimboDefragger.App.Services.AfterRunLogic.Stopped(true, 1, shut, stop, chosen, start));
+        // ohne eigene Wahl bleibt ein Stopp ein Stopp
+        Assert.True(GimboDefragger.App.Services.AfterRunLogic.Stopped(true, 0, null, default, stop, start));
+        // ein Stopp aus einem früheren Durchgang zählt nicht als „nach dem Stopp gewählt“
+        Assert.True(GimboDefragger.App.Services.AfterRunLogic.Stopped(false, 1, shut, chosen, start.AddHours(-1), start));
+        Assert.False(GimboDefragger.App.Services.AfterRunLogic.Stopped(false, 0, shut, chosen, stop, start));
+    }
 }

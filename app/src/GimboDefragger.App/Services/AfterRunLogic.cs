@@ -14,6 +14,10 @@ public static class AfterRunLogic
     public static bool Blocked(AfterRunAction? chosen, bool stopped, bool filesOnly, bool quietKind) =>
         stopped || filesOnly || quietKind && chosen == null;
 
+    /// <summary>Gestoppt zählt nicht, wenn „Danach“ erst nach dem letzten Stopp dieses Durchgangs gewählt wurde: die Wahl gilt für den Rest.</summary>
+    public static bool Stopped(bool userStopped, int cancelled, AfterRunAction? chosen, DateTime chosenAt, DateTime lastStop, DateTime batchStarted) =>
+        (userStopped || cancelled > 0) && !(chosen != null && lastStop >= batchStarted && chosenAt > lastStop);
+
     /// <summary>chosen: für diesen Durchgang gewählt (Leiste, Infobereich), sonst gilt die gespeicherte Einstellung.</summary>
     public static AfterRunAction Decide(AfterRunAction? chosen, AfterRunAction saved, bool blocked, int completed) =>
         blocked || completed == 0 ? AfterRunAction.Nothing : chosen ?? saved;
