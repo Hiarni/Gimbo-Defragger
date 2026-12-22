@@ -2078,8 +2078,9 @@ public sealed partial class MainViewModel : ObservableObject
         bool userRun = !automatic && !_batchIdleOnly && !_batchResumedOnly && !_batchQuiet && !filesOnly && !ShuttingDown;
         var plannedAfter = AfterRunLogic.Decide(after, Settings.After, noAfter, done.Count);
         // zurückgehaltene Berichte eines früheren selbst gestarteten Durchgangs: dessen Regeln, außer der neue ist automatisch
-        var held = _heldReports ?? [];
-        _heldReports = null;
+        // ein automatischer Durchgang lässt sie liegen: über sie entscheidet die Danach-Aktion des Laufs von Hand (nachgeholtes Herunterfahren)
+        var held = automatic ? [] : _heldReports ?? [];
+        if (!automatic) _heldReports = null;
         var mine = AutoSaveReports(done.Select(r => r.Drive).Distinct());
         bool show = userRun || held.Count > 0 && !automatic && !ShuttingDown;
         var reports = userRun ? held.Concat(mine).ToList() : held;

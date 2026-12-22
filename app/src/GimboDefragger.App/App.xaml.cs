@@ -798,16 +798,12 @@ public partial class App
         // „Danach: Programm schließen / Herunterfahren“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
         // (an dieser Pflege hängen, nicht an irgendeinem späteren Durchgang, sonst schlösse Tage später die Leerlauf-Pflege)
         if (!_closeAfterAuto && !_shutdownAfterAuto) return;
-        // fürs Herunterfahren auch die eigene Danach-Wahl der Pflege abwarten: schläft der PC danach, entscheidet die
-        while (!_exiting && (_closeAfterAuto || _shutdownAfterAuto) && (_vm.AnyRunning || _shutdownAfterAuto && _vm.PowerWaits > 0)) await Task.Delay(500);
+        // auch die eigene Danach-Wahl der Pflege abwarten (wartet sie auf Ruhe, um herunterzufahren, schlösse Gimbo sonst vorher)
+        while (!_exiting && (_closeAfterAuto || _shutdownAfterAuto) && (_vm.AnyRunning || _vm.PowerWaits > 0)) await Task.Delay(500);
         bool close = _closeAfterAuto && !_exiting, shutdown = _shutdownAfterAuto && !_exiting;
         _closeAfterAuto = _shutdownAfterAuto = false;
-        if (shutdown)
-        {
-            // inzwischen jemand am PC: nicht unter den Händen ausschalten
-            if (PcInUse(started) is { } why) ShowNotice(new Notice(NoticeKind.Info, L.T("Nicht heruntergefahren", "Not shut down"), why));
-            else if (!Power.Shutdown()) WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false);
-        }
+        // wie nach dem Lauf selbst: auf Ruhe warten, bei Benutzung auslassen und die zurückgehaltenen Berichte dann zeigen
+        if (shutdown) OnBatchFinished(new BatchOutcome(false, 1, Started: started, AfterThisRun: AfterRunAction.Shutdown));
         else if (close) CloseAfterRun();
     }
 
@@ -868,7 +864,8 @@ public partial class App
         // Windows es ablehnt), sonst vergessen
         power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
         // nach einem automatischen Durchgang (nachts) nie: dann sitzt niemand davor
-        if (!power) _vm.ReleaseHeldReports(show: !automatic);
+        // ein nachgeholtes Herunterfahren entscheidet noch über die Berichte des Laufs von Hand
+        if (!power) { if (!_shutdownAfterAuto) _vm.ReleaseHeldReports(show: !automatic); }
         else _shutdownAfterAuto = false; // eine eigene Energie-Aktion ersetzt das nachgeholte Herunterfahren (sonst ginge der PC nach dem Aufwachen aus)
         switch (action)
         {
