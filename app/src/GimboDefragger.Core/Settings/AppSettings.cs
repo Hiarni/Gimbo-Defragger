@@ -344,19 +344,27 @@ public sealed class AppSettings
     /// andere Platte gelegt) tauscht niemand aus, solange andere Programme darin Dateien offen haben; anderswo (ein selbst
     /// gewählter Berichtsordner) legt Gimbo nur neue Dateien an und überschreibt nichts.
     /// shortcut: prüft vor dem Zugriff, nicht im selben Handle; ein Austausch genau dazwischen bleibt möglich, dann Handles ohne Folgen von Verknüpfungen öffnen.
+    /// Ohne RedirectionGuard (Windows 10) zusätzlich bis zur Laufwerkswurzel: die beiden Ordner leitet Windows aus USERPROFILE ab, das
+    /// jedes Programm des Benutzers setzen kann; dort gelten nur Verknüpfungen, die Administratoren oder SYSTEM gehören.
     /// </summary>
-    public static string? LinkOnPath(string path)
+    public static string? LinkOnPath(string path) =>
+        LinkOnPath(path, [Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)],
+            ProcessGuard.GuardMissing);
+
+    internal static string? LinkOnPath(string path, string[] bases, bool toRoot)
     {
         string full = Path.GetFullPath(path).TrimEnd('\\');
-        string? stop = new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData }
-            .Select(f => Environment.GetFolderPath(f).TrimEnd('\\'))
+        string? stop = bases.Select(b => b.TrimEnd('\\'))
             .FirstOrDefault(b => b.Length > 0 && full.StartsWith(b + "\\", StringComparison.OrdinalIgnoreCase));
         if (stop == null) return null;
-        for (string? p = full; p != null && p.Length > stop.Length; p = Path.GetDirectoryName(p))
+        int end = toRoot ? (Path.GetPathRoot(full)?.TrimEnd('\\').Length ?? stop.Length) : stop.Length;
+        for (string? p = full; p != null && p.Length > end; p = Path.GetDirectoryName(p))
         {
             FileSystemInfo info = File.Exists(p) ? new FileInfo(p) : new DirectoryInfo(p);
             // erst das Kennzeichen: die Frage nach dem Ziel kann auf FAT oder manchen NAS mit Fehler statt „keine Verknüpfung“ antworten
             if (!info.Exists || !info.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            // oberhalb der beiden Ordner (nur ohne RedirectionGuard): vom System angelegte Verknüpfungen sind kein Angriff
+            if (p.Length <= stop.Length && OwnedBySystem(info)) continue;
             try
             {
                 if (info.LinkTarget != null) return p; // nur echte Verknüpfungen, keine OneDrive-Platzhalter
@@ -367,6 +375,18 @@ public sealed class AppSettings
             }
         }
         return null;
+    }
+
+    /// <summary>Besitzer Administratoren, SYSTEM oder TrustedInstaller: ohne Adminrechte nicht anzulegen.</summary>
+    private static bool OwnedBySystem(FileSystemInfo info)
+    {
+        try
+        {
+            var owner = (info is DirectoryInfo d ? (System.Security.AccessControl.FileSystemSecurity)d.GetAccessControl() : ((FileInfo)info).GetAccessControl())
+                .GetOwner(typeof(System.Security.Principal.SecurityIdentifier))?.Value;
+            return owner is "S-1-5-32-544" or "S-1-5-18" or "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 
     /// <summary>

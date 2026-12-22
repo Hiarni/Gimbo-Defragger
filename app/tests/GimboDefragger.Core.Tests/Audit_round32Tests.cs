@@ -135,4 +135,30 @@ public class Audit_round32Tests
         Assert.NotNull(f);
         Assert.True(f.Text.Contains("lohnt sich jetzt") || f.Text.Contains("pays off now"), f.Text);
     }
+
+    [Fact]
+    public void Without_redirection_guard_links_above_the_data_folder_count_too()
+    {
+        // USERPROFILE zeigt auf einen Ordner, dessen AppData eine selbst angelegte Junction ist (Windows 10 ohne RedirectionGuard)
+        string root = Path.Combine(Path.GetTempPath(), $"gimbo-up-{Guid.NewGuid():N}");
+        string real = Path.Combine(root, "real"), fake = Path.Combine(root, "fake"), link = Path.Combine(fake, "AppData");
+        Directory.CreateDirectory(Path.Combine(real, "Roaming", "GimboDefragger"));
+        Directory.CreateDirectory(fake);
+        try
+        {
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{real}\"") { CreateNoWindow = true, UseShellExecute = false }))
+                p!.WaitForExit();
+            Assert.True(Directory.Exists(link));
+            string roaming = Path.Combine(link, "Roaming"), file = Path.Combine(roaming, "GimboDefragger", "settings.json");
+            Assert.Null(AppSettings.LinkOnPath(file, [roaming], toRoot: false));
+            Assert.Equal(link, AppSettings.LinkOnPath(file, [roaming], toRoot: true));
+            // ohne Verknüpfung auf dem Weg bleibt es frei
+            Assert.Null(AppSettings.LinkOnPath(Path.Combine(real, "Roaming", "GimboDefragger", "settings.json"), [Path.Combine(real, "Roaming")], toRoot: true));
+        }
+        finally
+        {
+            try { Directory.Delete(link); } catch { }
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
 }
