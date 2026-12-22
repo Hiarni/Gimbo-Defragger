@@ -63,7 +63,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 - **Verschoben wird nur über Windows selbst** (`FSCTL_MOVE_FILE`): NTFS kopiert und schaltet erst danach um, auch bei Stromausfall bleibt jede Datei gültig.
 - **Erst prüfen, dann bewegen:** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel frei ist.
-- **Kein unnötiges Schreiben:** Die Automatik optimiert erst ab einstellbarer Fragmentierung und fasst Laufwerke mit kritischen SMART-Werten nie schreibend an.
+- **Kein unnötiges Schreiben:** Die Automatik optimiert erst ab einstellbarer Fragmentierung oder wenn der freie Platz stark zersplittert ist, und fasst Laufwerke mit kritischen SMART-Werten nie schreibend an.
 - **Nur echte Updates:** Jedes Release ist signiert; Gimbo installiert nur, wenn Signatur und Prüfsumme passen.
 
 ## Verbindungen

@@ -63,7 +63,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 - **Moving only through Windows itself** (`FSCTL_MOVE_FILE`): NTFS copies first and switches over afterwards, so every file stays valid even on power loss.
 - **Check first, then move:** before every step Gimbo reads the real position of the file and whether the target is free.
-- **No needless writing:** the automation only optimizes above an adjustable fragmentation and never writes to drives with critical SMART values.
+- **No needless writing:** the automation only optimizes above an adjustable fragmentation or when free space is badly scattered, and never writes to drives with critical SMART values.
 - **Only genuine updates:** every release is signed; Gimbo only installs when signature and checksum match.
 
 ## Connections
