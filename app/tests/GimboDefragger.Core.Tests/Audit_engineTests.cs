@@ -928,4 +928,47 @@ public class Audit_engineTests
         EngineTests.AssertConsistent(vol, model);
         Assert.Equal(79_000, vol.TruthOf(vm.Id)[0].Lcn);
     }
+
+    [Fact]
+    public void A_drive_made_mostly_of_old_large_files_keeps_them_where_they_are()
+    {
+        var vol = Small(100_000);
+        var ids = new Ids();
+        for (int i = 0; i < 10; i++) vol.AddFile(ids.Item($"n{i}.dat", 1000), [new Extent(0, i * 1000L, 1000)]);
+        // 40 000 von 50 000 Clustern sind alte Filme (80 %), mit Lücken dazwischen
+        var films = new List<FileItem>();
+        for (int i = 0; i < 40; i++)
+        {
+            var f = ids.Item($"film{i}.mkv", 1000, new DateTime(2000, 1, 1));
+            vol.AddFile(f, [new Extent(0, 20_000 + i * 1100L, 1000)]);
+            films.Add(f);
+        }
+        vol.FinishSetup();
+        var where = films.ToDictionary(f => f.Id, f => vol.TruthOf(f.Id)[0].Lcn);
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // nichts umschichten: weder ans Ende noch als Füllung nach vorn
+        int moved = films.Count(f => vol.TruthOf(f.Id)[0].Lcn != where[f.Id]);
+        Assert.True(moved == 0, $"{moved} Filme verschoben");
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(5, true)]
+    [InlineData(11, false)]
+    public void A_second_optimize_on_an_unchanged_drive_moves_nothing(int seed, bool bootFront)
+    {
+        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 3000, Seed = seed, Fill = 0.7, Root = @"T:\" });
+        var s = new AppSettings { LargeFileMb = 2, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = bootFront };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        long before = vol.ClustersMoved;
+        // wie in der App frisch analysiert: jede Regel, die Dateien hin und her schiebt, zeigt sich hier
+        var again = Analyze(vol, s);
+        Engine(vol, again, s).Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, again);
+        Assert.Equal(0, vol.ClustersMoved - before);
+    }
 }

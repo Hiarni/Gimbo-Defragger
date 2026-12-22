@@ -497,7 +497,7 @@ public sealed class DefragEngine
 
     private bool _coldTooMuch;
 
-    /// <summary>Große alte Dateien, die bleiben, wo sie sind (überwiegen sie): nie als Füllung nach vorn holen.</summary>
+    /// <summary>Große alte Dateien, die bleiben, wo sie sind (überwiegen sie): weder als Füllung nach vorn holen noch ausweichen lassen.</summary>
     private HashSet<FileItem>? _staySet;
 
     /// <summary>Vor dem ersten Schritt: was ans Ende kommt und wo der Bereich beginnt; Zersplitterte werden dort gleich am Stück abgelegt.</summary>
@@ -778,7 +778,7 @@ public sealed class DefragEngine
         HashSet<FileItem> atEnd = new(ReferenceEqualityComparer.Instance);
 
         // gewöhnliche Dateien auch aus dem Bereich am Ende nach vorn holen: sonst fände dort nie eine große alte Platz
-        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f)) && !atEnd.Contains(f);
+        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f)) && !atEnd.Contains(f) && _staySet?.Contains(f) != true;
         // je Lücke zusammen höchstens das Achtfache (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
         // was ohnehin nach hinten gehört, darf ganz (bis ConsolidateMoveMaxMb)
         long minEvict = Math.Max(1, (16L << 20) / _m.Info.ClusterSize);
@@ -792,7 +792,7 @@ public sealed class DefragEngine
             var key = new SizeKey(f.Clusters, f.FirstLcn, nextKey++, f);
             keyOf[f] = key;
             byStart[f.FirstLcn] = f;
-            if (Back(f) || _staySet?.Contains(f) == true) return;
+            if (Back(f)) return;
             bySize.Add(key);
         }
 
