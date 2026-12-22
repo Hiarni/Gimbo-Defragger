@@ -62,7 +62,11 @@ public static partial class ProcessGuard
     public static bool EnableRedirectionGuard()
     {
         uint enforce = 1;
-        try { return SetProcessMitigationPolicy(ProcessRedirectionTrustPolicy, ref enforce, sizeof(uint)); }
-        catch (EntryPointNotFoundException) { return false; }
+        try { GuardMissing = !SetProcessMitigationPolicy(ProcessRedirectionTrustPolicy, ref enforce, sizeof(uint)); }
+        catch (EntryPointNotFoundException) { GuardMissing = true; }
+        return !GuardMissing;
     }
+
+    /// <summary>Der Schutz ließ sich nicht einschalten (Windows 10): dann keine Aufgaben, die Gimbo still mit Adminrechten starten.</summary>
+    public static bool GuardMissing { get; internal set; }
 }

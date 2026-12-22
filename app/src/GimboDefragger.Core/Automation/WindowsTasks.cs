@@ -93,6 +93,9 @@ public static class WindowsTasks
     /// <summary>Aufgaben starten Gimbo ohne Rückfrage mit Adminrechten: nur unter „Programme“ kann kein Programm ohne Adminrechte die EXE austauschen.</summary>
     public static string? UnsafeLocation(string exePath)
     {
+        if (Util.ProcessGuard.GuardMissing)
+            return Util.L.T("Geht erst ab Windows 11: dieser Windows-Version fehlt der Schutz vor untergeschobenen Verknüpfungen, ohne den andere Programme eine Aufgabe mit Administratorrechten ausnutzen könnten. Von Hand starten geht weiterhin.",
+                            "Only available from Windows 11: this Windows version lacks the protection against planted links, without which other programs could abuse a task with administrator rights. Starting by hand still works.");
         string full = Path.GetFullPath(exePath);
         foreach (var root in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath))
             if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !ChangeableByOthers(full))

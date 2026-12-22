@@ -392,4 +392,24 @@ public class Audit_review4Tests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, r, Path.Combine(Path.GetTempPath(), "nie.exe")));
         Assert.True(ex.Message.Contains("Signatur") || ex.Message.Contains("signature"), ex.Message);
     }
+
+    [Fact]
+    public void Without_the_link_protection_no_admin_tasks_are_created()
+    {
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string installed = Path.Combine(pf, "Gimbo Defragger", "Gimbo Defragger.exe");
+        try
+        {
+            // Windows 10: RedirectionGuard fehlt, untergeschobene Verknüpfungen im Profil wären nicht abgewehrt
+            GimboDefragger.Core.Util.ProcessGuard.GuardMissing = true;
+            string? why = WindowsTasks.UnsafeLocation(installed);
+            Assert.NotNull(why);
+            Assert.True(WindowsTasks.RefusedAsUnsafe(why, installed));
+        }
+        finally
+        {
+            GimboDefragger.Core.Util.ProcessGuard.GuardMissing = false;
+        }
+        Assert.Null(WindowsTasks.UnsafeLocation(installed));
+    }
 }
