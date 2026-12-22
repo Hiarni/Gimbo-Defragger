@@ -9,7 +9,7 @@ using GimboDefragger.Core.Settings;
 namespace GimboDefragger.Core.Automation;
 
 /// <summary>Über die Aufgabenplanung startet Gimbo ohne UAC-Abfrage mit Adminrechten; ein Eintrag unter "Run" würde beim Anmelden blockiert.</summary>
-public static class WindowsTasks
+public static partial class WindowsTasks
 {
     public const string Folder = @"\Gimbo Defragger\";
     public const string ScheduleName = Folder + "Zeitplan";
@@ -102,14 +102,15 @@ public static class WindowsTasks
         ": schedule, autostart and resume exist only once per PC. Turn it off there, then turn it on here.");
 
     /// <summary>Aufgabennamen gelten für den ganzen PC, Einstellungen je Konto: das Konto, dem die Aufgabe gehört, wenn es nicht das eigene ist.
-    /// Ein nicht mehr auflösbares Konto (gelöscht) zählt nicht, sonst ließe sich die Aufgabe nie mehr übernehmen.</summary>
+    /// Ein nicht mehr auflösbares Konto (gelöscht) zählt nicht, sonst ließe sich die Aufgabe nie mehr übernehmen; ein Konto ohne Adminrechte
+    /// auch nicht: es kann Gimbo nicht starten, aber Aufgaben in diesem Ordner anlegen und so Zeitplan und Autostart sperren.</summary>
     public static string? ForeignOwner(string? taskXml)
     {
         using var me = WindowsIdentity.GetCurrent();
-        return ForeignOwner(taskXml, me.User);
+        return ForeignOwner(taskXml, me.User, IsLocalAdmin);
     }
 
-    internal static string? ForeignOwner(string? taskXml, SecurityIdentifier? me)
+    internal static string? ForeignOwner(string? taskXml, SecurityIdentifier? me, Func<SecurityIdentifier, bool> isAdmin)
     {
         if (taskXml == null || me == null) return null;
         string? id;
@@ -127,12 +128,44 @@ public static class WindowsTasks
         try
         {
             var sid = id.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase) ? new SecurityIdentifier(id) : (SecurityIdentifier)new NTAccount(id).Translate(typeof(SecurityIdentifier));
-            if (sid == me) return null;
+            if (sid == me || !isAdmin(sid)) return null;
             return ((NTAccount)sid.Translate(typeof(NTAccount))).Value;
         }
         catch (SystemException)
         {
             return null;
+        }
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("netapi32.dll", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
+    private static partial int NetUserGetLocalGroups(string? server, string user, int level, int flags, out nint buffer, int maxLength, out int read, out int total);
+
+    [System.Runtime.InteropServices.LibraryImport("netapi32.dll")]
+    private static partial int NetApiBufferFree(nint buffer);
+
+    /// <summary>Lokales System oder (auch über Gruppen) in der lokalen Gruppe Administratoren; im Zweifel nein.</summary>
+    internal static bool IsLocalAdmin(SecurityIdentifier sid)
+    {
+        if (sid.IsWellKnown(WellKnownSidType.LocalSystemSid)) return true;
+        try
+        {
+            string user = ((NTAccount)sid.Translate(typeof(NTAccount))).Value;
+            string admins = ((NTAccount)new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Translate(typeof(NTAccount))).Value;
+            admins = admins[(admins.IndexOf('\\') + 1)..];
+            // 1: LG_INCLUDE_INDIRECT (auch über eine Domänengruppe), -1: so viel wie nötig
+            if (NetUserGetLocalGroups(null, user, 0, 1, out nint buf, -1, out int read, out _) != 0) return false;
+            try
+            {
+                for (int i = 0; i < read; i++)
+                    if (string.Equals(System.Runtime.InteropServices.Marshal.PtrToStringUni(System.Runtime.InteropServices.Marshal.ReadIntPtr(buf, i * nint.Size)), admins, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                return false;
+            }
+            finally { NetApiBufferFree(buf); }
+        }
+        catch (SystemException)
+        {
+            return false;
         }
     }
 

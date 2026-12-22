@@ -117,14 +117,32 @@ public class ScheduleCheckTests
               <Principals><Principal id="Author"><UserId>{principal}</UserId></Principal></Principals>
             </Task>
             """;
-        Assert.Null(WindowsTasks.ForeignOwner(Task(me.Value), me));
-        Assert.Null(WindowsTasks.ForeignOwner(Task(id.Name), me));
+        static bool Admin(System.Security.Principal.SecurityIdentifier _) => true;
+        Assert.Null(WindowsTasks.ForeignOwner(Task(me.Value), me, Admin));
+        Assert.Null(WindowsTasks.ForeignOwner(Task(id.Name), me, Admin));
         // das Konto im Auslöser zählt nicht, nur das, unter dem die Aufgabe läuft
-        Assert.NotNull(WindowsTasks.ForeignOwner(Task("S-1-5-18", $"<UserId>{id.Name}</UserId>"), me));
-        Assert.NotNull(WindowsTasks.ForeignOwner(Task(@"NT AUTHORITY\SYSTEM"), me));
+        Assert.NotNull(WindowsTasks.ForeignOwner(Task("S-1-5-18", $"<UserId>{id.Name}</UserId>"), me, Admin));
+        Assert.NotNull(WindowsTasks.ForeignOwner(Task(@"NT AUTHORITY\SYSTEM"), me, Admin));
         // gelöschtes Konto: übernehmen, sonst bliebe die Aufgabe für immer gesperrt
-        Assert.Null(WindowsTasks.ForeignOwner(Task("S-1-5-21-1-2-3-9999"), me));
-        Assert.Null(WindowsTasks.ForeignOwner(null, me));
-        Assert.Null(WindowsTasks.ForeignOwner("kaputt", me));
+        Assert.Null(WindowsTasks.ForeignOwner(Task("S-1-5-21-1-2-3-9999"), me, Admin));
+        Assert.Null(WindowsTasks.ForeignOwner(null, me, Admin));
+        Assert.Null(WindowsTasks.ForeignOwner("kaputt", me, Admin));
+        // ein Konto ohne Adminrechte kann Gimbo nicht starten, aber die Aufgabe anlegen: übernehmen, sonst sperrte es Zeitplan und Autostart
+        Assert.Null(WindowsTasks.ForeignOwner(Task(@"NT AUTHORITY\SYSTEM"), me, _ => false));
+        Assert.NotNull(WindowsTasks.ForeignOwner(Task(@"NT AUTHORITY\SYSTEM"), me, WindowsTasks.IsLocalAdmin));
+        Assert.Null(WindowsTasks.ForeignOwner(Task(@"NT AUTHORITY\LOCAL SERVICE"), me, WindowsTasks.IsLocalAdmin));
+    }
+
+    [Fact]
+    public void Local_admins_are_recognised()
+    {
+        var admins = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null);
+        using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+        // ohne erhöhte Rechte steht die Gruppe nur als „nur verweigern“ im Token, gehört aber trotzdem dazu
+        bool expected = id.Groups!.Contains(admins) || id.Claims.Any(c => c.Type.EndsWith("/denyonlysid", StringComparison.Ordinal) && c.Value == admins.Value);
+        Assert.Equal(expected, WindowsTasks.IsLocalAdmin(id.User!));
+        Assert.True(WindowsTasks.IsLocalAdmin(new("S-1-5-18")));
+        Assert.False(WindowsTasks.IsLocalAdmin(new("S-1-5-19")));
+        Assert.False(WindowsTasks.IsLocalAdmin(new("S-1-5-21-1-2-3-9999")));
     }
 }
