@@ -744,7 +744,9 @@ public sealed partial class MainViewModel : ObservableObject
         string text = string.Join("\n", changes.Select(c => c.Text))
             + (heatOnly
                 ? L.T("\nBesser kühlen (Kühlkörper, Luftstrom), sonst drosselt die SSD und altert schneller.", "\nImprove cooling (heatsink, airflow), otherwise the SSD throttles and ages faster.")
-                : L.T("\nBitte wichtige Daten sichern. Gimbo fragt vor dem Optimieren nach.", "\nPlease back up important data. Gimbo asks before optimizing."));
+                : L.T("\nBitte wichtige Daten sichern.", "\nPlease back up important data.")
+                  // die Rückfrage gibt es nur mit „Gesundheit (SMART) prüfen“
+                  + (Settings.CheckHealthFirst ? L.T(" Gimbo fragt vor dem Optimieren nach.", " Gimbo asks before optimizing.") : ""));
         Notify?.Invoke(new Notice(critical ? NoticeKind.Warning : NoticeKind.Info, title, text));
     }
 
