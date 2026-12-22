@@ -936,9 +936,11 @@ public sealed class DefragEngine
             spanEnd = DataEnd(limit, firstGap);
         }
         // Fortschritt nach verdichteten Daten: die freien Lücken der Strecke zählen nicht (am Ende liegen die Daten vorn, die Lücken dahinter),
-        // übersprungene Lücken auch nicht (sonst stünde der Balken beim letzten Verschieben weit vor dem Ende und spränge auf 100 %)
+        // übersprungene Lücken auch nicht (sonst stünde der Balken beim letzten Verschieben weit vor dem Ende und spränge auf 100 %), der
+        // Bereich ab _evictEnd auch nicht (dorthin weicht nichts aus, er bliebe ohne Arbeit übrig)
+        long countEnd = Math.Max(firstGap, Math.Min(spanEnd, _evictEnd));
         long total;
-        lock (_m.Sync) total = Math.Max(1, spanEnd - firstGap - FreeIn(firstGap, Math.Max(0, spanEnd - firstGap)).Sum(r => r.Length));
+        lock (_m.Sync) total = Math.Max(1, countEnd - firstGap - FreeIn(firstGap, countEnd - firstGap).Sum(r => r.Length));
         BeginPhase(total);
         long skipped = 0, reported = 0;
         LcnRange current = default;
@@ -954,7 +956,7 @@ public sealed class DefragEngine
         void MoveCursor(long to)
         {
             // die Lücke bleibt: ihr Teil vor spanEnd zählt nicht als verdichtet
-            if (to >= current.End) skipped += Math.Max(0, Math.Min(current.End, spanEnd) - Math.Min(current.Lcn, spanEnd));
+            if (to >= current.End) skipped += Math.Max(0, Math.Min(current.End, countEnd) - Math.Min(current.Lcn, countEnd));
             cursor = to;
             evictedHere = 0;
             stuck = 0; // Fehlschläge an der vorigen Lücke zählen an der nächsten nicht mit
@@ -968,7 +970,7 @@ public sealed class DefragEngine
             lock (_m.Sync) g = _m.Free.GapAtOrAfter(cursor);
             if (g is not { } gap || gap.Lcn >= limit) break;
             current = gap;
-            long done = Math.Min(gap.Lcn, spanEnd) - firstGap - skipped;
+            long done = Math.Min(gap.Lcn, countEnd) - firstGap - skipped;
             if (done > reported) { Advance(done - reported); reported = done; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
             // hinter dem Ende der vorigen: eine andere Lücke, nicht der Rest der vorigen

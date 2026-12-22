@@ -107,6 +107,23 @@ public class Audit_round29Tests
     }
 
     [Theory]
+    [InlineData(1, 0.85, 6)]
+    [InlineData(4, 0.85, 6)]
+    [InlineData(5, 0.7, 4)]
+    [InlineData(4, 0.85, 4)]
+    public void Closing_gaps_alone_progress_reaches_the_end_with_the_last_move(int seed, double fill, int mb)
+    {
+        // der Bereich am Ende (große, alte Dateien) wird beim Lückenschließen allein nicht gefüllt: zählte er mit, sprang der Balken am Ende
+        var s = new AppSettings { LargeFileMb = mb };
+        var (vol, model) = Disk(seed, fill, s, map: 2000);
+        var e = Engine(vol, model, s);
+        double last = 0;
+        e.AfterEachMove = _ => last = Math.Max(last, e.Status.Overall);
+        e.Run(JobKind.Consolidate, CancellationToken.None);
+        Assert.True(last >= 0.95, $"letztes Verschieben bei {last:P0}");
+    }
+
+    [Theory]
     [InlineData(1, 0.6)]
     [InlineData(5, 0.7)]
     public void Closing_gaps_progress_reaches_the_end_with_the_last_move(int seed, double fill)
