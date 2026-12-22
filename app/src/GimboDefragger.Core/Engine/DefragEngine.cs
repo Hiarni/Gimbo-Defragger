@@ -370,8 +370,16 @@ public sealed class DefragEngine
             long n = f.Clusters;
             if (f.Fragments < minFragments || !f.Movable) { Advance(n); continue; }
 
+            bool ok = false;
+            // 0. Gehört ans Ende und liegt davor: gleich dort am Stück ablegen; am Ort zusammengefügt schriebe Optimieren sie noch einmal ganz
+            if (_coldSet?.Contains(f) == true && f.FirstLcn < _backStart)
+            {
+                long back;
+                lock (_m.Sync) back = _m.Free.LastFit(f.Clusters, _backStart);
+                if (back >= 0) ok = MoveFile(f, back);
+            }
             // 1. Am Ort: das größte Stück bleibt, die übrigen direkt davor und dahinter (nur schreiben, was fehlt)
-            bool ok = JoinInPlace(f, aroundLargest: true);
+            if (!ok) ok = JoinInPlace(f, aroundLargest: true);
             // 2. Am Ort verlängern: hinter dem ersten Stück ist genug frei für den Rest
             if (!ok) ok = JoinInPlace(f, aroundLargest: false);
 

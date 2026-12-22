@@ -823,4 +823,22 @@ public class Audit_engineTests
         }
         Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 8000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
     }
+
+    [Fact]
+    public void Defragment_puts_a_split_old_large_file_straight_at_the_end()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        // zweigeteilter alter Film vorn, hinter dem ersten Stück wäre Platz zum Zusammenfügen am Ort
+        var film = ids.Item("film.mkv", 400, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 1000, 200), new Extent(200, 3000, 200)]);
+        vol.AddFile(ids.Item("n.dat", 2000), [new Extent(0, 4000, 2000)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        engine.Run(JobKind.Defragment, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // gleich ans Ende statt vorn zusammengefügt (Optimieren schriebe ihn sonst noch einmal ganz)
+        Assert.Single(vol.TruthOf(film.Id));
+        Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 9000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
+    }
 }
