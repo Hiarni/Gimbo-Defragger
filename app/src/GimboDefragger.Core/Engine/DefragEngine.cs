@@ -955,7 +955,7 @@ public sealed class DefragEngine
         var secondChance = new HashSet<FileItem>(ReferenceEqualityComparer.Instance);
         void MoveCursor(long to)
         {
-            // die Lücke bleibt: ihr Teil vor spanEnd zählt nicht als verdichtet
+            // die Lücke bleibt: ihr Teil vor countEnd zählt nicht als verdichtet
             if (to >= current.End) skipped += Math.Max(0, Math.Min(current.End, countEnd) - Math.Min(current.Lcn, countEnd));
             cursor = to;
             evictedHere = 0;
