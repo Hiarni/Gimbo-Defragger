@@ -925,11 +925,27 @@ public partial class App
                 // wie beim Schließen: eine wartende Zeitplan-Pflege erst erledigen, sonst fiele sie bis zum nächsten Termin aus
                 if (_autoPending) { _shutdownAfterAuto = true; return; }
                 if (!Power.Shutdown()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false); }
+                else
+                {
+                    // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten: die Berichte bis dahin zurückhalten
+                    _ = ShutdownStalledAsync();
+                    power = false;
+                }
                 break;
         }
         if (power) _vm.ReleaseHeldReports(show: false);
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
         if (automatic && !_autoPending && _startedAuto && MayQuit(null)) QuitTransient();
+    }
+
+    /// <summary>Läuft Gimbo nach dem Herunterfahren noch, hat ein Programm es aufgehalten oder jemand hat abgebrochen: sagen und die Berichte zeigen.</summary>
+    private async Task ShutdownStalledAsync()
+    {
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        if (_exiting || _vm == null) return;
+        _vm.ReleaseHeldReports(show: true);
+        ShowNotice(new Notice(NoticeKind.Warning, L.T("Herunterfahren abgebrochen", "Shutdown cancelled"),
+            L.T("Ein Programm mit ungespeicherten Daten hat es aufgehalten, oder es wurde abgebrochen.", "A program with unsaved data held it up, or it was cancelled.")));
     }
 
     private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.IdleTime());
