@@ -330,6 +330,9 @@ public partial class ReportWindow : FluentWindow
 
     private bool? _narrow;
 
+    // schmal kurz: sonst verdrängte der Hinweis mit Suche und Trefferzahl die Knöpfe rechts
+    private string PdfSavedText() => _narrow == true ? L.T("PDF · öffnen", "PDF · open") : L.T("PDF gespeichert · öffnen", "PDF saved · open");
+
     /// <summary>Schmales Fenster: kürzeres Suchfeld, Drucken und PDF nur als Symbol, damit rechts nichts abgeschnitten wird.</summary>
     private void Narrow(bool on)
     {
@@ -337,6 +340,7 @@ public partial class ReportWindow : FluentWindow
         _narrow = on;
         Search.Width = on ? 140 : 230;
         Search.PlaceholderText = on ? L.T("Suchen", "Search") : L.T("Im Bericht suchen", "Search report");
+        if (Status.Visibility == Visibility.Visible) Status.Content = PdfSavedText();
         foreach (var (b, text) in new[] { (BtnPrint, L.T("Drucken", "Print")), (BtnPdf, "PDF") })
         {
             b.Content = on ? null : text;
@@ -482,7 +486,7 @@ public partial class ReportWindow : FluentWindow
             if (ok)
             {
                 _pdf = dlg.FileName;
-                Status.Content = L.T("PDF gespeichert · öffnen", "PDF saved · open");
+                Status.Content = PdfSavedText();
                 Status.ToolTip = dlg.FileName;
                 Status.Visibility = Visibility.Visible;
                 _statusTimer.Stop();
