@@ -832,7 +832,7 @@ public partial class App
             _vm.UpdateStatus = L.T($"Neue Version {_release.VersionText} verfügbar.", $"New version {_release.VersionText} available.");
             bool canWrite = AppUpdate.CanWrite(ExePath);
             if (_settings.AutoUpdate && canWrite && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
-                && !_autoPending && !_vm.Drives.Any(d => d.IsWorking))
+                && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow)
             {
                 await InstallUpdateAsync(auto: true);
                 return;
@@ -854,6 +854,9 @@ public partial class App
     private bool _installingUpdate;
 
     private Task InstallUpdateAsync() => InstallUpdateAsync(auto: false);
+
+    /// <summary>Automatisches Update nicht, während jemand im offenen Fenster arbeitet: der Neustart schlösse Dialoge samt Eingaben.</summary>
+    private bool UserAtWindow => _win?.IsVisible == true && UserPresence.IdleTime() < TimeSpan.FromMinutes(10);
 
     /// <summary>auto: Auto-Update ohne Nutzer, fragt nicht nach (startet inzwischen ein Lauf, wird das Update nur wieder angeboten).</summary>
     private async Task InstallUpdateAsync(bool auto)
@@ -886,7 +889,7 @@ public partial class App
             var progress = new Progress<double>(p => vm.UpdateStatus = L.T($"Lade Version {release.VersionText} … {p:P0}", $"Downloading version {release.VersionText} … {p:P0}"));
             var newExe = await AppUpdate.PrepareAsync(http, release, exe, progress);
             // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen. Auto-Update fragt nie, sondern bietet nur wieder an, sonst ginge der Lauf mit dem Neustart verloren.
-            if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
+            if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending || UserAtWindow) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
             {
                 try { AppUpdate.Discard(exe); } catch { }
                 OfferUpdateAgain(vm, release);
