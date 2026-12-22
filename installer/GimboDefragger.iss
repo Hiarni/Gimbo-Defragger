@@ -85,6 +85,8 @@ Type: files; Name: "{app}\{#AppExe}.old"
 Type: files; Name: "{app}\{#AppExe}.new"
 ; gesperrte alte Version und abgebrochener Download
 Type: files; Name: "{app}\{#AppExe}.old.*"
+; Starter der Aufgaben (legt Gimbo selbst an)
+Type: files; Name: "{app}\Gimbo Defragger Start.exe"
 Type: files; Name: "{app}\.gimbo-update-*"
 Type: files; Name: "{app}\.gimbo-schreibtest-*"
 ; DLLs, die erst ein Update gebracht hat, und ihre Reste

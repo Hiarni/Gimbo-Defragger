@@ -13,4 +13,9 @@
     <PackageReference Include="System.Management" Version="10.0.2" />
   </ItemGroup>
 
+  <!-- Starter für die Aufgabenplanung (app\starter\build.ps1, braucht MSVC); ohne ihn starten Aufgaben die EXE direkt -->
+  <ItemGroup Condition="Exists('..\..\starter\bin\GimboStart.exe')">
+    <EmbeddedResource Include="..\..\starter\bin\GimboStart.exe" LogicalName="GimboDefragger.Starter.exe" />
+  </ItemGroup>
+
 </Project>

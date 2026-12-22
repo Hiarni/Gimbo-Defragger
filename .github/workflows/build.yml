@@ -62,6 +62,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Aufgaben starten Gimbo darüber, ohne die .NET-Variablen des Benutzers; der Kern bettet ihn ein
+      - name: Starter bauen (MSVC)
+        shell: pwsh
+        run: app/starter/build.ps1
+
       - name: Kern testen
         timeout-minutes: 15
         run: dotnet test app/tests/GimboDefragger.Core.Tests -c Release --logger "console;verbosity=normal"

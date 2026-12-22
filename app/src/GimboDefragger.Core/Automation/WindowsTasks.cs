@@ -39,13 +39,22 @@ public static class WindowsTasks
     /// <summary>Nur mit sicherer EXE (<see cref="SafeExe"/>); gibt es keine, wird die Aufgabe entfernt und der Grund gemeldet.</summary>
     private static string? Register(string name, string exePath, Func<string, string> xml)
     {
-        if (UnsafeLocation(exePath) is not { } why) return Create(name, xml(exePath));
+        if (UnsafeLocation(exePath) is not { } why) return CreateVia(name, exePath, xml);
         // Setup ohne seine DLLs (alter Updater tauschte nur die EXE): die Aufgabe bleibt bis zur Reparatur, nichts wird ausgeschaltet
         if (NeedsRepair(exePath)) return why;
         // ist eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan für beide auszuschalten
-        if (InstalledExe() is { } exe) return Create(name, xml(exe));
+        if (InstalledExe() is { } exe) return CreateVia(name, exe, xml);
         // Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
         return Delete(name) is { } failed ? why + "\n" + failed : why;
+    }
+
+    /// <summary>Über den <see cref="Starter"/> neben der EXE; lässt er sich nicht anlegen, der Fehler statt der EXE direkt.</summary>
+    private static string? CreateVia(string name, string exe, Func<string, string> xml)
+    {
+        string command;
+        try { command = Starter.Provide(exe); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
+        return Create(name, xml(command));
     }
 
     /// <summary>Die AppId steht auch im Setup-Skript.</summary>
