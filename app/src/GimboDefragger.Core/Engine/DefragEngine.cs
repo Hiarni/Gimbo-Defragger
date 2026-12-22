@@ -542,7 +542,7 @@ public sealed class DefragEngine
             Checkpoint();
             long target;
             // zersplitterte Dateien landen dabei am Stück; findet sich kein Platz, fügt die Nacharbeit sie zusammen
-            lock (_m.Sync) target = _m.Free.LastFit(f.Clusters, f.Fragments > 1 ? _backStart : Math.Max(_backStart, f.FirstLcn + 1));
+            lock (_m.Sync) target = _m.Free.LastFit(f.Clusters, _backStart);
             if (target >= 0) MoveFile(f, target);
             Advance(f.Clusters);
         }
@@ -737,7 +737,8 @@ public sealed class DefragEngine
         }
     }
 
-    private readonly record struct SizeKey(long Clusters, long Lcn, ulong Key);
+    /// <summary>File trägt die Datei gleich mit (ein Wörterbuch weniger je Datei); verglichen wird nur nach Größe, Lage, Key.</summary>
+    private readonly record struct SizeKey(long Clusters, long Lcn, ulong Key, FileItem? File);
 
     /// <summary>
     /// HDD: Lücken von vorn nach hinten schließen mit der größten passenden Datei von weiter hinten; passt keine, weicht
@@ -770,7 +771,6 @@ public sealed class DefragEngine
             c = a.Lcn.CompareTo(b.Lcn); // gleich groß: TryFloor liefert damit die weiter hinten liegende (ein Umzug statt zwei)
             return c != 0 ? c : a.Key.CompareTo(b.Key);
         }));
-        var byKey = new Dictionary<ulong, FileItem>();
         var byStart = new Dictionary<long, FileItem>();
         ulong nextKey = 1;
         // je Datei der Schlüssel, unter dem sie im Index steht (Größe und Lage zum Zeitpunkt der Aufnahme)
@@ -789,18 +789,16 @@ public sealed class DefragEngine
         void AddIdx(FileItem f)
         {
             if (!Candidate(f)) return;
-            var key = new SizeKey(f.Clusters, f.FirstLcn, nextKey++);
+            var key = new SizeKey(f.Clusters, f.FirstLcn, nextKey++, f);
             keyOf[f] = key;
             byStart[f.FirstLcn] = f;
             if (Back(f) || _staySet?.Contains(f) == true) return;
-            byKey[key.Key] = f;
             bySize.Add(key);
         }
 
         void RemoveIdx(FileItem f)
         {
             if (!keyOf.Remove(f, out var key)) return;
-            byKey.Remove(key.Key);
             bySize.Remove(key);
             if (byStart.TryGetValue(key.Lcn, out var s) && ReferenceEquals(s, f)) byStart.Remove(key.Lcn);
         }
@@ -821,7 +819,7 @@ public sealed class DefragEngine
         long firstGap;
         lock (_m.Sync) firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
         BeginPhase(Math.Max(1, limit - firstGap));
-        long cursor = 0, evictions = 0, evictBudget = Math.Max(100, byKey.Count * 2L);
+        long cursor = 0, evictions = 0, evictBudget = Math.Max(100, bySize.Count * 2L);
         long lastReported = firstGap;
         int stuck = 0;
         // Ausweichen an derselben (wandernden) Lücke zusammengezählt: sonst holte das Füllen die eben ausgewichene Datei zurück,
@@ -854,10 +852,10 @@ public sealed class DefragEngine
             // größte passende Datei hinter der Lücke; Dateien davor sind fertig (Lücken wandern nur nach hinten) und fliegen aus dem Index
             FileItem? pick = null;
             // Schranke hinter allen gleich großen (größte Lage), damit TryFloor bei gleicher Größe die hinterste liefert
-            var bound = new SizeKey(len, long.MaxValue, ulong.MaxValue);
+            var bound = new SizeKey(len, long.MaxValue, ulong.MaxValue, null);
             while (bySize.TryFloor(bound, out var k))
             {
-                var f = byKey[k.Key];
+                var f = k.File!;
                 if (f.FirstLcn > gap.Lcn && f.Fragments == 1 && f.Movable) { pick = f; break; }
                 RemoveIdx(f);
             }
