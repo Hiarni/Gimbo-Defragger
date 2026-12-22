@@ -1021,6 +1021,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (now - _lastSecond >= 950)
         {
             _lastSecond = now;
+            UserPresence.QuietTime(); // merkt sich, wann der PC zuletzt aufgewacht ist
             // nächster Zeitplan-Termin im Seitenkopf: nach dem Termin auf den folgenden springen
             if (++_summaryTicks % 30 == 0) OnPropertyChanged(nameof(NextRunText));
             // Fenster versteckt (Infobereich): Statistik nur alle 10 s statt jede Sekunde neu rechnen

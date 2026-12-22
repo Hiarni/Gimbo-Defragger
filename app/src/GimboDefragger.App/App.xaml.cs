@@ -1147,7 +1147,7 @@ public partial class App
         if (reports > 0) _vm.ShowReportsPage();
     }
 
-    private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.IdleTime());
+    private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.QuietTime());
 
     /// <summary>Grund, den PC nicht auszuschalten, oder null (Regel in <see cref="AfterRunLogic.Power"/>).</summary>
     private static string? PcInUse(DateTime started)
@@ -1155,7 +1155,7 @@ public partial class App
         if (UserPresence.FullscreenApp() != null)
             return L.T("Ein Programm läuft im Vollbild.", "A program is running full screen.");
         if (QuietCheck(started) != AfterRunLogic.PowerCheck.Go)
-            return L.T("Der PC wurde während des Laufs benutzt.", "The PC was in use during the run.");
+            return L.T("Der PC wurde während des Laufs benutzt oder ist gerade erst aufgewacht.", "The PC was in use during the run or has only just woken up.");
         return null;
     }
 

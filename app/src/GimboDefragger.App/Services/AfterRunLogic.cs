@@ -49,3 +49,21 @@ public static class AfterRunLogic
     /// <summary>Kam ein Herunterfahren nicht zustande? Dann lief Windows schon davor (jetzt minus Laufzeit liegt vor dem Start des Herunterfahrens).</summary>
     public static bool ShutdownAborted(DateTime startedAt, DateTime now, TimeSpan uptime) => now - uptime < startedAt;
 }
+
+/// <summary>
+/// Ruhe am PC ohne die Zeit im Schlaf: Windows zählt sie als „keine Eingabe“, sonst ginge der PC gleich nach dem Aufwachen aus.
+/// Läuft im Sekundentakt mit; eine Lücke über einer Minute heißt, der PC hat geschlafen, dann zählt Ruhe erst ab jetzt.
+/// </summary>
+public sealed class AwakeClock
+{
+    private long _last = -1, _awakeSince = -1;
+
+    public TimeSpan Quiet(TimeSpan idle, long nowMs)
+    {
+        if (_last >= 0 && nowMs - _last > 60_000) _awakeSince = nowMs;
+        _last = nowMs;
+        if (_awakeSince < 0) return idle;
+        var awake = TimeSpan.FromMilliseconds(nowMs - _awakeSince);
+        return awake < idle ? awake : idle;
+    }
+}

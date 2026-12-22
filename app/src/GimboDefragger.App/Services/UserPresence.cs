@@ -76,6 +76,11 @@ public static class UserPresence
         }
     }
 
+    private static readonly AwakeClock Awake = new();
+
+    /// <summary>Wie <see cref="IdleTime"/>, aber höchstens seit dem Aufwachen; jede Sekunde aufrufen (Oberflächen-Thread), sonst gilt die Lücke als Schlaf.</summary>
+    public static TimeSpan QuietTime() => Awake.Quiet(IdleTime(), Environment.TickCount64);
+
     /// <summary>Warum ein Lauf jetzt nicht starten soll (Vollbild oder PC in den letzten zwei Minuten benutzt), sonst null.</summary>
     public static string? BusyReason(bool fullscreen)
     {
