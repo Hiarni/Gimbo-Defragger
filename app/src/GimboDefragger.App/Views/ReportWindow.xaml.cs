@@ -99,6 +99,9 @@ public partial class ReportWindow : FluentWindow
     {
         if (!Available) return false;
         string full = Path.GetFullPath(path);
+        // „%41“ o. Ä. im Pfad liest die Adresse als Zeichen: das Fenster zeigte eine andere oder keine Datei, dann den Browser nehmen
+        if (!Uri.TryCreate(full, UriKind.Absolute, out var uri) || !uri.IsFile || !string.Equals(uri.LocalPath, full, StringComparison.OrdinalIgnoreCase))
+            return false;
         if (OpenWindows.TryGetValue(full, out var open))
         {
             if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
