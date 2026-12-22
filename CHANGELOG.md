@@ -20,7 +20,7 @@
 - **Herunterfahren ohne Zwang:** Andere Programme verlieren keine ungespeicherten Daten mehr, Updates kommen auch bei reinen Zeitplan-Starts an
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-149.svg" alt="149 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-148.svg" alt="148 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -64,7 +64,6 @@
 | <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | „Lücken schließen“ nennt das Wachstum der Wiederherstellungspunkte als ungefähren Wert statt als Obergrenze, die nicht immer hielt |
 | <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Der Fortschritt bei „Lücken schließen“ springt am Ende nicht mehr von etwa 60 % auf 100 % |
 | <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Große Dateien aus schnellen Ordnern kommen beim Optimieren gleich nach vorn, der nächste Lauf schreibt sie nicht noch einmal |
-| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | „Startdateien nach vorn“ verschiebt beim zweiten Lauf nichts mehr |
 | <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Optimieren schreibt große, alte Dateien nicht mehr zweimal im selben Lauf (weniger Schreiblast auf vollen Laufwerken) |
 | <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Eine defekte Stelle im freien Platz lässt nicht mehr jede Datei als gesperrt enden, die dorthin sollte |
 | <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Syslinux-Bootlader (ldlinux.sys) bleibt auch in Unterordnern liegen, der Stick startet weiter |
@@ -80,7 +79,7 @@
 | <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Antwortet eine angeschlagene Platte vor dem Lauf nicht, gilt ihre bekannte Warnung weiter und die Automatik schreibt nicht ungefragt darauf |
 | <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Der Hinweis auf verschlechterte SMART-Werte verspricht keine Rückfrage mehr, wenn „Gesundheit prüfen“ aus ist |
 | <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Eine gehaltene Laufwerkswarnung übernimmt die neue Temperatur und hängt bei Laufwerken ohne SMART-Werte nicht mehr fest |
-| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Danach herunterfahren“ (oder Energiesparen) fällt nach kurzen Läufen und bei einer Wahl während des Laufs nicht mehr aus; Gimbo wartet auf zwei Minuten Ruhe |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Danach herunterfahren“ (oder Energiesparen) fällt nach kurzen Läufen und bei einer Wahl während des Laufs nicht mehr aus |
 | <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Unterbrochene Läufe gehen nach einem Neustart auch dann weiter, wenn beim Anmelden zuerst eine geplante Pflege oder eine eigene Aufgabe startet |
 | <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Eine während des Laufs gewählte Danach-Aktion (z. B. Herunterfahren) wartet wieder so lange auf Ruhe wie vorgesehen statt nur 2 Minuten |
 | <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Danach: Programm schließen“ schließt Gimbo nicht mehr, während ein Dialog offen ist (z. B. Regeln); die Eingabe bleibt, ein Hinweis sagt es |
@@ -155,7 +154,7 @@
 | <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein zweiter Auftrag „Mit Gimbo defragmentieren“ für ein Laufwerk, das gerade arbeitet, meldet das jetzt, statt still zu verschwinden |
 | <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein Befehl mit --exit und „Danach herunterfahren“ beendet Gimbo erst, nachdem die Aktion ausgeführt oder ausgelassen wurde |
 | <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Relative Pfade bei --files gelten wieder ab dem Ordner, aus dem Gimbo aufgerufen wurde |
-| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Befehlszeile: Hilfe, Fortschritt und Ergebnis erscheinen wieder in der Konsole, Fehlercodes kommen an |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Befehlszeile: Hilfe, Fortschritt und Ergebnis erscheinen wieder in der Konsole |
 | <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Fehlt das Programm, meldet der Start das, statt still nichts zu tun |
 | <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Nach dem Deinstallieren bleibt kein Starter im Programmordner zurück |
 | <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Schließen der Konsole oder Strg+C beendet Gimbo nicht mehr mitten in einem Befehlszeilen-Lauf |

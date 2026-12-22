@@ -20,7 +20,7 @@
 - **Shutdown without force:** Other programs no longer lose unsaved data, and updates also arrive for schedule-only starts
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-149.svg" alt="149 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-148.svg" alt="148 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -64,7 +64,6 @@
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Close gaps” gives the restore point growth as an approximate value instead of an upper limit that did not always hold |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Progress for “close gaps” no longer jumps from about 60 % to 100 % at the end |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Large files from fast folders come to the front in the same Optimize run, the next run no longer rewrites them |
-| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Boot files to the front” no longer moves anything on a second run |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Optimize no longer writes large old files twice in one run (less writing on full drives) |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A bad spot in free space no longer leaves every file headed there marked as locked |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Syslinux boot loader (ldlinux.sys) stays put in subfolders too, so the stick still boots |
@@ -75,12 +74,12 @@
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | If Gimbo stops mid-file because of file system errors, the map and free space are still correct |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | After a crash with a damaged allocation table, Gimbo no longer writes into the piece list of heavily fragmented files or into named streams |
 | <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A heavily fragmented huge file on a nearly full drive no longer spends minutes recalculating without progress |
-| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | Healthy Crucial and Intel SSDs are no longer marked “Looks bad” because of vendor-specific SMART values |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | Healthy Crucial and Intel SSDs are no longer marked “Needs attention” because of vendor-specific SMART values |
 | <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | NVMe SSDs in USB enclosures without health data no longer show a false spare warning |
 | <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | If a failing drive does not answer before a run, its known warning still applies and maintenance does not write to it unasked |
 | <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | The notice about worse SMART values no longer promises a prompt when “Check health” is off |
 | <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | A kept drive warning takes the new temperature and no longer sticks on drives without SMART values |
-| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Shut down afterwards” (or sleep) no longer gets skipped after short runs or when chosen during the run; Gimbo waits for two quiet minutes |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Shut down afterwards” (or sleep) no longer gets skipped after short runs or when chosen during the run |
 | <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Interrupted runs now continue after a restart even when a scheduled maintenance or your own task starts first at logon |
 | <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | An after-run action chosen during a run (e.g. shut down) waits for quiet as long as intended again instead of only 2 minutes |
 | <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Close the program afterwards” no longer closes Gimbo while a dialog is open (e.g. rules); the input stays and a notice says so |
@@ -155,7 +154,7 @@
 | <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A second “Defragment with Gimbo” request for a drive that is busy now says so instead of vanishing silently |
 | <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A command with --exit and “shut down afterwards” closes Gimbo only after the action ran or was skipped |
 | <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Relative paths with --files are resolved against the caller's folder again |
-| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Command line: help, progress and result show in the console again, exit codes come through |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Command line: help, progress and result show in the console again |
 | <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | If the program is missing, starting it shows a message instead of silently doing nothing |
 | <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Uninstalling no longer leaves the starter in the program folder |
 | <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Closing the console or Ctrl+C no longer ends Gimbo in the middle of a command-line run |
