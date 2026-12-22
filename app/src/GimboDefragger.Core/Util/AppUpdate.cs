@@ -28,6 +28,12 @@ public static partial class AppUpdate
     public static bool HasNativeFiles(string exePath) =>
         Path.GetDirectoryName(exePath) is { Length: > 0 } dir && File.Exists(Path.Combine(dir, NativeMarker));
 
+    /// <summary>DLL-Reste nur, wo Gimbos DLLs liegen oder gerade eingespielt werden: neben der portablen EXE (z. B. in „Downloads“)
+    /// gehören „*.dll.old“ und „runtimes\“ anderen Programmen.</summary>
+    private static bool OwnsNativeFiles(string exePath) =>
+        HasNativeFiles(exePath) || (Path.GetDirectoryName(exePath) is { Length: > 0 } dir
+            && (File.Exists(Path.Combine(dir, NativeMarker + ".new")) || File.Exists(Path.Combine(dir, NativeMarker + ".old"))));
+
     // immer dabei: WPF zeichnet damit
     private const string NativeMarker = "wpfgfx_cor3.dll";
 
@@ -372,6 +378,21 @@ public static partial class AppUpdate
     private static void ExtractNativeFiles(ZipArchive? zip, string exePath)
     {
         var dir = Path.GetDirectoryName(exePath)!;
+        var written = new List<string>();
+        try
+        {
+            ExtractNativeFiles(zip, exePath, dir, written);
+        }
+        catch
+        {
+            // eigene Reste selbst entfernen: das Aufräumen danach kennt ohne die Marker-DLL keine fremden von eigenen
+            foreach (var f in written) try { DeleteFile(f); } catch { }
+            throw;
+        }
+    }
+
+    private static void ExtractNativeFiles(ZipArchive? zip, string exePath, string dir, List<string> written)
+    {
         int found = 0;
         bool marker = false;
         foreach (var e in zip?.Entries ?? (IEnumerable<ZipArchiveEntry>)[])
@@ -385,6 +406,7 @@ public static partial class AppUpdate
             var path = Path.Combine(dir, rel) + ".new";
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             e.ExtractToFile(path);
+            written.Add(path);
             ClearReadOnly(path);
             using (var fs = File.OpenRead(path))
                 if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
@@ -403,6 +425,7 @@ public static partial class AppUpdate
     public static void Discard(string exePath)
     {
         DeleteFile(exePath + ".new");
+        if (!OwnsNativeFiles(exePath)) return;
         foreach (var p in NativeWith(exePath, ".new")) DeleteFile(p);
     }
 
@@ -539,8 +562,9 @@ public static partial class AppUpdate
         }
         try
         {
-            foreach (var f in NativeWith(exePath, ".old").Concat(NativeWith(exePath, ".new")).Concat(NativeWith(exePath, ".old.*")))
-                try { DeleteFile(f); } catch { }
+            if (OwnsNativeFiles(exePath))
+                foreach (var f in NativeWith(exePath, ".old").Concat(NativeWith(exePath, ".new")).Concat(NativeWith(exePath, ".old.*")))
+                    try { DeleteFile(f); } catch { }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

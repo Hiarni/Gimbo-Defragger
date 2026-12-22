@@ -69,6 +69,28 @@ public class Audit_round24Tests
     }
 
     [Fact]
+    public void Cleanup_next_to_the_portable_exe_leaves_other_programs_dll_backups()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-port-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(dir, "runtimes", "win-x64"));
+        string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        try
+        {
+            File.WriteAllText(exe, "MZ");
+            string[] foreign = [Path.Combine(dir, "7z.dll.old"), Path.Combine(dir, "x.dll.new"), Path.Combine(dir, "runtimes", "win-x64", "y.dll.old")];
+            foreach (var f in foreign) File.WriteAllText(f, "fremd");
+            AppUpdate.CleanupOld(exe);
+            AppUpdate.Discard(exe);
+            Assert.All(foreign, f => Assert.True(File.Exists(f)));
+            // die Setup-Fassung (DLLs daneben) räumt ihre Reste weiter auf
+            File.WriteAllText(Path.Combine(dir, "wpfgfx_cor3.dll"), "MZ");
+            AppUpdate.CleanupOld(exe);
+            Assert.All(foreign, f => Assert.False(File.Exists(f)));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Uninstall_leaves_a_data_folder_that_another_program_created()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"gimbo-del-{Guid.NewGuid():N}");
