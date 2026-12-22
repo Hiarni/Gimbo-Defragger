@@ -628,7 +628,7 @@ public partial class App
             _vm?.ForgetUnstartedAutoRun();
             _win?.SavePlacement();
             // selbst gestartetes Herunterfahren: hält es ein anderes Programm auf, holt der nächste Start Hinweis und Berichte nach
-            if (_shutdownAt is { } at && DateTime.Now - at < TimeSpan.FromMinutes(10))
+            if (_shutdownAt is { } at && DateTime.UtcNow - at < TimeSpan.FromMinutes(10))
             {
                 _settings.ShutdownAt = at;
                 _settings.ShutdownReports = _vm?.HeldReportCount ?? 0;
@@ -962,14 +962,17 @@ public partial class App
             case AfterRunAction.Shutdown:
                 // wie beim Schließen: eine wartende Zeitplan-Pflege erst erledigen, sonst fiele sie bis zum nächsten Termin aus
                 if (_autoPending) { _powerAfterAuto = action; return; }
-                if (!Power.Shutdown()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false); }
-                else
+                // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
+                // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start.
+                // Vorher setzen: während Power.Shutdown auf shutdown.exe wartet, kann die Frage schon kommen
+                _shutdownAt = DateTime.UtcNow;
+                if (!Power.Shutdown())
                 {
-                    // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
-                    // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start
-                    _shutdownAt = DateTime.Now;
-                    power = false;
+                    _shutdownAt = null;
+                    _vm.ReleaseHeldReports(show: true);
+                    WarnPower(L.T("Herunterfahren nicht möglich", "Shutdown not possible"), hibernate: false);
                 }
+                else power = false;
                 break;
         }
         if (power) _vm.ReleaseHeldReports(show: false);
@@ -985,7 +988,8 @@ public partial class App
         _settings.ShutdownAt = null;
         _settings.ShutdownReports = 0;
         _settings.Save();
-        if (!AfterRunLogic.ShutdownAborted(at, DateTime.Now, TimeSpan.FromMilliseconds(Environment.TickCount64))) return;
+        // UTC: sonst hielte die Nacht der Zeitumstellung ein gelungenes Herunterfahren für abgebrochen
+        if (!AfterRunLogic.ShutdownAborted(at.ToUniversalTime(), DateTime.UtcNow, TimeSpan.FromMilliseconds(Environment.TickCount64))) return;
         ShowNotice(new Notice(NoticeKind.Warning, L.T("Herunterfahren abgebrochen", "Shutdown cancelled"),
             L.T("Ein Programm mit ungespeicherten Daten hat es aufgehalten, oder es wurde abgebrochen.", "A program with unsaved data held it up, or it was cancelled.")));
         if (reports > 0) _vm.ShowReportsPage();

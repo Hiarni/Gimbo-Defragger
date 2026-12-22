@@ -283,7 +283,7 @@ public sealed class AppSettings
     /// <summary>Danach-Aktion der von einem Update unterbrochenen Läufe: gilt einmal für den fortgesetzten Durchgang.</summary>
     public AfterRunAction? ResumeAfter { get; set; }
 
-    /// <summary>Von Gimbo gestartetes Herunterfahren, das beim Abmelden noch ausstand: der nächste Start prüft, ob es zustande kam.</summary>
+    /// <summary>Von Gimbo gestartetes Herunterfahren (UTC), das beim Abmelden noch ausstand: der nächste Start prüft, ob es zustande kam.</summary>
     public DateTime? ShutdownAt { get; set; }
 
     /// <summary>Dafür zurückgehaltene Berichte (nur die Anzahl; die Seite Berichte listet sie).</summary>
