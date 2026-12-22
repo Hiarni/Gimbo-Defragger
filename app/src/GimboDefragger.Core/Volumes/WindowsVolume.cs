@@ -400,7 +400,7 @@ public sealed unsafe class WindowsVolume : IVolume
         long seen = 0;
         long usedBytes = Math.Max(1, Info.UsedBytes);
         long usedClusters = bitmap != null ? bitmap.Length - bitmap.FreeClusters : usedBytes / Math.Max(1, Info.ClusterSize);
-        long found = 0;
+        long found = 0, bareFiles = 0;
         // Hardlinks erscheinen unter mehreren Namen, liegen aber auf denselben Clustern: nur einmal zählen
         var seenStart = new HashSet<long>();
 
@@ -474,7 +474,7 @@ public sealed unsafe class WindowsVolume : IVolume
                     else f.Extents = Retrieve(h) ?? [];
                 }
                 f.Update();
-                if (f.Clusters == 0 && !isDir) continue;
+                if (f.Clusters == 0 && !isDir) { bareFiles++; continue; }
                 if (f.Clusters > 0 && f.Extents.FirstOrDefault(x => !x.IsVirtual) is { Length: > 0 } first && !seenStart.Add(first.Lcn)) continue;
                 found += f.Clusters;
                 files.Add(f);
@@ -495,7 +495,7 @@ public sealed unsafe class WindowsVolume : IVolume
                 foreach (var x in f.Extents.Concat(f.OtherExtents ?? []))
                     if (!x.IsVirtual && x.Lcn >= 0 && x.End <= Info.TotalClusters) bitmap.Set(x.Lcn, x.Length, true);
         }
-        return new VolumeModel(Info, bitmap, files, MftZone) { ScanMethod = Util.L.T("Ordner", "Folders") };
+        return new VolumeModel(Info, bitmap, files, MftZone) { ScanMethod = Util.L.T("Ordner", "Folders"), BareFiles = bareFiles };
     }
 
     /// <summary>Ordner im Stamm, deren ganzer Inhalt dem System gehört (wie beim Einlesen über die MFT).</summary>

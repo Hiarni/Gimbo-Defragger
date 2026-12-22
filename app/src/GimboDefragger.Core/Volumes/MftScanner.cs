@@ -300,6 +300,8 @@ internal sealed class MftAssembler(VolumeInfo info)
     private readonly Dictionary<long, Partial> _partials = new();
     private readonly List<FileItem> _files = new();
     private readonly Dictionary<long, (long Parent, string Name)> _dirParents = new();
+    // ganz in der MFT liegende Dateien und Ordner: ohne Eintrag, aber in „Dateien“ und „Ordner“ mitgezählt
+    private long _bareFiles, _bareFolders;
 
     public void Add(MftRecord r)
     {
@@ -323,7 +325,7 @@ internal sealed class MftAssembler(VolumeInfo info)
             return;
         }
         // Kleine Dateien liegen ganz in der MFT (resident) und brauchen keinen Eintrag, Ordner schon (für die Pfade).
-        if (!r.IsDirectory && r.Streams.Count == 0 && !r.HasAttributeList && r.Index >= 24) return;
+        if (!r.IsDirectory && r.Streams.Count == 0 && !r.HasAttributeList && r.Index >= 24) { _bareFiles++; return; }
         // Ohne Attributliste gibt es keine Erweiterungsdatensätze: gleich die Datei bauen, den Datensatz nicht aufheben
         if (!r.HasAttributeList && !_partials.ContainsKey(r.Index))
         {
@@ -375,7 +377,7 @@ internal sealed class MftAssembler(VolumeInfo info)
             if (UnderSystem((long)(f.ParentId & 0xFFFFFFFFFFFF))) f.Flags |= FileFlags.Metafile;
         }
 
-        var model = new VolumeModel(info, bitmap, _files, zone) { ScanMethod = "MFT" };
+        var model = new VolumeModel(info, bitmap, _files, zone) { ScanMethod = "MFT", BareFiles = _bareFiles, BareFolders = _bareFolders };
         foreach (var (idx, d) in _dirParents) model.AddDirectoryName(idx, d.Parent, d.Name);
         return model;
     }
@@ -429,7 +431,11 @@ internal sealed class MftAssembler(VolumeInfo info)
                 if (s.StartVcn == 0 && s.DataSize >= 0) size = s.DataSize;
             }
         }
-        if (mainExt.Length == 0 && otherExt == null) return;
+        if (mainExt.Length == 0 && otherExt == null)
+        {
+            if (idx >= 24) { if (b.IsDirectory) _bareFolders++; else _bareFiles++; }
+            return;
+        }
 
         var flags = FileFlags.None;
         if (b.IsDirectory) flags |= FileFlags.Directory;

@@ -53,6 +53,10 @@ public sealed class VolumeModel
         Free = FreeSpace.FromBitmap(bitmap, mftZone);
     }
 
+    /// <summary>Dateien und Ordner ohne Cluster außerhalb der MFT (leer oder ganz in der MFT): ohne Eintrag, nur für die Anzeige gezählt.</summary>
+    public long BareFiles { get; init; }
+    public long BareFolders { get; init; }
+
     /// <summary>Wer das Modell ändert oder die Karte neu aufbaut, hält diese Sperre.</summary>
     public object Sync { get; } = new();
 
@@ -143,8 +147,8 @@ public sealed class VolumeModel
             long free = Bitmap.FreeClusters;
             return new VolumeStats
             {
-                Files = files,
-                Folders = folders,
+                Files = files + BareFiles,
+                Folders = folders + BareFolders,
                 FragmentedFiles = fragFiles,
                 ExcessFragments = excess,
                 FragmentedClusters = fragClusters,

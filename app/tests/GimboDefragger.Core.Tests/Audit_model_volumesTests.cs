@@ -208,6 +208,22 @@ public class Audit_model_volumesTests
     }
 
     [Fact]
+    public void Files_and_folders_inside_the_mft_are_counted()
+    {
+        // kleine Dateien und Ordner liegen ganz in der MFT und bekommen keinen Eintrag; die Anzeige muss sie trotzdem zählen
+        var m = Assemble(
+            Dir(30, 5, "klein"),
+            Rec(31, 30, "a.txt"),
+            Rec(32, 30, "b.txt"),
+            Rec(33, 30, "c.txt", Data(0, 4096, new Extent(0, 100, 1))),
+            Rec(34, 5, "d.txt", Data(0, 0)));
+        var s = m.ComputeStats();
+        Assert.Equal(4, s.Files);
+        Assert.Equal(1, s.Folders);
+        Assert.Single(m.Files, f => !f.IsDirectory);
+    }
+
+    [Fact]
     public void Extension_records_are_merged_in_vcn_order_and_the_long_name_wins()
     {
         var baseRec = new MftRecord { Index = 100, Sequence = 2, Name = "LANGER~1.TXT", NameSpace = 2, ParentRef = 5, HasAttributeList = true };
