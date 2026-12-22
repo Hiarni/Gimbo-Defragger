@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace GimboDefragger.Core.Util;
 
@@ -21,6 +22,31 @@ public static partial class ProcessGuard
         }
         return n;
     }
+
+    /// <summary>
+    /// Wirklicher Pfad hinter Verknüpfungen (z. B. eine portable EXE, über eine Junction gestartet); vor <see cref="EnableRedirectionGuard"/>
+    /// aufrufen, danach ließe sich eine vom Benutzer angelegte Verknüpfung nicht mehr öffnen. Im Zweifel der Pfad wie gegeben.
+    /// </summary>
+    public static unsafe string FinalPath(string path)
+    {
+        try
+        {
+            using var h = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            char* buf = stackalloc char[1024];
+            uint n = GetFinalPathNameByHandle(h, buf, 1024, 0);
+            if (n == 0 || n >= 1024) return path;
+            string p = new(buf, 0, (int)n);
+            if (p.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) return @"\\" + p[8..];
+            return p.StartsWith(@"\\?\", StringComparison.Ordinal) ? p[4..] : p;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return path;
+        }
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true)]
+    private static unsafe partial uint GetFinalPathNameByHandle(SafeFileHandle file, char* buffer, uint length, uint flags);
 
     private const int ProcessRedirectionTrustPolicy = 16;
 

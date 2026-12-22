@@ -31,6 +31,31 @@ public class Audit_settings_utilTests
         }
     }
 
+    [Fact]
+    public void Settings_behind_a_linked_data_folder_count_as_unreadable()
+    {
+        // der Prozess mit Adminrechten liest nicht durch die Verknüpfung: ohne Datei dahinter keine Standardwerte, die Autostart und Zeitplan abräumen
+        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), $"gimbo-link-{Guid.NewGuid():N}");
+        string target = Path.Combine(root, "ziel"), link = Path.Combine(root, "link");
+        Directory.CreateDirectory(target);
+        try
+        {
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false }))
+                p!.WaitForExit();
+            Assert.True(Directory.Exists(link));
+            AppSettings.OverridePath = Path.Combine(link, "settings.json");
+            Assert.True(AppSettings.Load().LoadFailed);
+            AppSettings.OverridePath = Path.Combine(target, "settings.json");
+            Assert.False(AppSettings.Load().LoadFailed);
+        }
+        finally
+        {
+            AppSettings.OverridePath = null;
+            try { Directory.Delete(link); } catch { }
+            RemoveDir(root);
+        }
+    }
+
     /// <summary>Lädt Einstellungen aus einem eigenen Ordner: settings.json und optional .bak mit dem angegebenen Inhalt.</summary>
     private static void WithSettings(string? target, string? bak, Action<string> test)
     {

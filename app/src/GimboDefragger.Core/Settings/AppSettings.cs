@@ -423,6 +423,12 @@ public sealed class AppSettings
     /// <summary>Unlesbare Datei nicht weggesichert: die Sicherung in dieser Sitzung nicht anfassen.</summary>
     private bool _keepBackup;
 
+    private static bool LinkedFolder()
+    {
+        try { return Path.GetDirectoryName(Path.GetFullPath(Target)) is { } dir && LinkOnPath(dir) != null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
+    }
+
     public static AppSettings Load()
     {
         string? broken = null;
@@ -461,7 +467,9 @@ public sealed class AppSettings
         }
         return new AppSettings
         {
-            LoadFailed = File.Exists(Target),
+            // durch eine Verknüpfung liest der Prozess mit Adminrechten nicht (ProcessGuard): nicht als „keine Einstellungen“ werten,
+            // sonst entfernte der Abgleich Autostart und Zeitplan
+            LoadFailed = File.Exists(Target) || LinkedFolder(),
             _targetUnreadable = targetUnreadable,
             _keepBackup = copyFailed,
             BrokenCopy = broken,

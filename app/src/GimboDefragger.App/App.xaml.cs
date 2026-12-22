@@ -23,7 +23,8 @@ public partial class App
 
     public static string? ScreenshotFolder { get; private set; }
 
-    public static string ExePath { get; } = Environment.ProcessPath ?? "";
+    /// <summary>Wirklicher Pfad (vor dem Schutz vor Verknüpfungen aufgelöst, sonst scheiterte der Neustart über eine Junction).</summary>
+    public static string ExePath { get; private set; } = Environment.ProcessPath ?? "";
 
 
     static App() => FocusFrames.Install();
@@ -95,6 +96,7 @@ public partial class App
     {
         // vor allem anderen: nichts aus der Umgebung des Benutzers soll den Prozess mit Adminrechten steuern
         ProcessGuard.ClearWebView2Environment();
+        if (ExePath.Length > 0) ExePath = ProcessGuard.FinalPath(ExePath);
         ProcessGuard.EnableRedirectionGuard();
         base.OnStartup(e);
         var args = e.Args;
@@ -362,12 +364,12 @@ public partial class App
     {
         if (_dataLink != null)
             ShowNotice(new Notice(NoticeKind.Warning, L.T("Datenordner ist eine Verknüpfung", "Data folder is a link"),
-                L.T("Gimbo speichert aus Sicherheitsgründen nichts durch eine Verknüpfung (Einstellungen, Verlauf, Berichte). Bitte wieder als normalen Ordner anlegen: ",
-                    "For safety Gimbo saves nothing through a link (settings, history, reports). Please make it a normal folder again: ") + _dataLink));
+                L.T("Gimbo liest und speichert aus Sicherheitsgründen nichts durch eine Verknüpfung (Einstellungen, Verlauf, Berichte); Autostart und Zeitplan bleiben, wie sie sind. Bitte wieder als normalen Ordner anlegen: ",
+                    "For safety Gimbo reads and saves nothing through a link (settings, history, reports); autostart and schedule stay as they are. Please make it a normal folder again: ") + _dataLink));
         string? text = null;
         if (_settings.RestoredFromBackup)
             text = L.T("Die Einstellungen waren unlesbar und wurden aus der Sicherung geholt.", "The settings were unreadable and were restored from the backup.");
-        else if (_settings.LoadFailed || _settings.BrokenCopy != null)
+        else if (_settings.LoadFailed && _dataLink == null || _settings.BrokenCopy != null)
             text = L.T("Die Einstellungen waren unlesbar und wurden zurückgesetzt.", "The settings were unreadable and have been reset.")
                    + (_settings.BrokenCopy is { } copy
                        ? L.T(" Die alte Datei liegt als Kopie daneben: ", " The old file was kept as a copy: ") + copy
