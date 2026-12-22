@@ -33,9 +33,6 @@ public class Audit_review4Tests
     [Fact]
     public void Portable_copy_leaves_the_installed_copys_task_alone()
     {
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        static string Task(string exe) =>
-            $"<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Actions><Exec><Command>\"{exe}\"</Command></Exec></Actions></Task>";
         // eine Datei, die es unter „Programme“ wirklich gibt (die installierte EXE muss noch da sein)
         string installed = typeof(object).Assembly.Location, portable = @"C:\Users\x\Downloads\Gimbo Defragger.exe";
         // ausgeschaltet wird nur bei genau diesem Grund, nicht bei einem Aussetzer der Aufgabenplanung
@@ -43,13 +40,10 @@ public class Audit_review4Tests
         Assert.False(WindowsTasks.RefusedAsUnsafe("Der RPC-Server ist nicht verfügbar.", portable));
         Assert.False(WindowsTasks.RefusedAsUnsafe(null, portable));
         if (WindowsTasks.UnsafeLocation(installed) != null) return; // .NET liegt hier nicht unter „Programme“
-        Assert.Null(WindowsTasks.SafeExe(portable, Task(Path.Combine(pf, "Gimbo Defragger", "fehlt.exe")))); // gelöscht: nicht weiter eintragen
-        // portable neben der installierten: neu eintragen, aber mit der installierten EXE (sonst blieben Uhrzeit/Tage alt)
-        Assert.Equal(installed, WindowsTasks.SafeExe(portable, Task(installed)));
-        Assert.Null(WindowsTasks.SafeExe(portable, Task(portable)));
-        Assert.Null(WindowsTasks.SafeExe(portable, null)); // keine Aufgabe: entfernen und Grund melden
-        Assert.Null(WindowsTasks.SafeExe(portable, "<kaputt"));
-        Assert.Equal(installed, WindowsTasks.SafeExe(installed, Task(portable)));
+        // portable: nur die installierte aus HKLM, nie ein Programm, das eine fremde Aufgabe im Ordner eingetragen hat
+        Assert.Equal(WindowsTasks.InstalledExe(), WindowsTasks.SafeExe(portable));
+        Assert.NotEqual(installed, WindowsTasks.SafeExe(portable));
+        Assert.Equal(installed, WindowsTasks.SafeExe(installed));
     }
 
     [Fact]

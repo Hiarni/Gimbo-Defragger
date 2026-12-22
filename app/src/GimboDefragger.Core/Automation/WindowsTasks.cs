@@ -40,13 +40,8 @@ public static class WindowsTasks
     private static string? Register(string name, string exePath, Func<string, string> xml)
     {
         if (UnsafeLocation(exePath) is not { } why) return Create(name, xml(exePath));
-        string? task = ScheduleCheck.ReadTask(name);
-        // unlesbar, aber nicht Code 1 („nicht gefunden“): vorhanden oder Zeitüberschreitung (-1, beim Anmelden üblich).
-        // In Ruhe lassen statt löschen, und nicht „Programme“ als Grund melden (das schaltete den Zeitplan aus)
-        if (task == null && Run($"/Query /TN \"{name}\"", out _) != 1)
-            return Util.L.T("Die Aufgabenplanung antwortet gerade nicht, später noch einmal versuchen.", "Task Scheduler is not responding right now, try again later.");
         // ist eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan für beide auszuschalten
-        if ((SafeExe(exePath, task) ?? InstalledExe()) is { } exe) return Create(name, xml(exe));
+        if (InstalledExe() is { } exe) return Create(name, xml(exe));
         // Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
         return Delete(name) is { } failed ? why + "\n" + failed : why;
     }
@@ -70,10 +65,9 @@ public static class WindowsTasks
         }
     }
 
-    /// <summary>Die eigene EXE unter „Programme“, sonst die installierte, auf die die Aufgabe schon zeigt (portable daneben); null: keine sichere.</summary>
-    internal static string? SafeExe(string exePath, string? taskXml) =>
-        UnsafeLocation(exePath) == null ? exePath
-        : taskXml != null && ScheduleCheck.CommandOf(taskXml) is { Length: > 0 } exe && UnsafeLocation(exe) == null && File.Exists(exe) ? exe : null;
+    /// <summary>Die eigene EXE unter „Programme“, sonst die installierte (portable daneben); null: keine sichere.
+    /// Nie den Befehl einer vorhandenen Aufgabe: den Aufgabenordner dürfen alle Benutzer beschreiben.</summary>
+    internal static string? SafeExe(string exePath) => UnsafeLocation(exePath) == null ? exePath : InstalledExe();
 
     /// <summary>Nur bei diesem Grund den Schalter ausschalten; ein Aussetzer der Aufgabenplanung soll nichts dauerhaft abschalten.</summary>
     public static bool RefusedAsUnsafe([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? error, string exePath) => error != null && UnsafeLocation(exePath) is { } why && error.StartsWith(why, StringComparison.Ordinal);
