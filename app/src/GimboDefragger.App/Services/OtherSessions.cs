@@ -39,7 +39,10 @@ public static unsafe class OtherSessions
     [DllImport("wtsapi32.dll")]
     private static extern void WTSFreeMemory(void* memory);
 
-    /// <summary>Aktive Sitzung mit angemeldetem, nicht gesperrtem Benutzer außer der eigenen. Im Zweifel nein.</summary>
+    /// <summary>
+    /// Aktive Sitzung mit angemeldetem, nicht gesperrtem Benutzer außer der eigenen. Im Zweifel nein.
+    /// shortcut: ob dort noch jemand sitzt, bleibt offen; ein offen gelassenes Konto hält den PC an, bis es gesperrt ist.
+    /// </summary>
     public static bool InUse()
     {
         try

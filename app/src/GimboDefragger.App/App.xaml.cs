@@ -73,9 +73,9 @@ public partial class App
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
     private bool _autoPending;
     private Task _autoTask = Task.CompletedTask;
-    private bool _closeAfterAuto;
-    // Energie-Aktion, die erst nach einer wartenden Zeitplan-Pflege kommt
-    private AfterRunAction? _powerAfterAuto;
+    // Danach-Aktion, die erst nach einer wartenden Zeitplan-Pflege oder Nachholung kommt; Leiste und Infobereich zeigen sie
+    private bool CloseAfterAuto { get; set { field = value; _vm?.HeldAfterChanged(); } }
+    private AfterRunAction? PowerAfterAuto { get; set { field = value; _vm?.HeldAfterChanged(); } }
     private bool _windowShown;
     // Zeitpunkt des zuletzt selbst gestarteten Herunterfahrens
     private DateTime? _shutdownAt;
@@ -270,7 +270,7 @@ public partial class App
         _vm.Notify += ShowNotice;
         _vm.BatchFinished += OnBatchFinished;
         _vm.AfterRunChosen += OnAfterRunChosen;
-        _vm.HeldAfter = () => _powerAfterAuto ?? (_closeAfterAuto ? AfterRunAction.CloseApp : null);
+        _vm.HeldAfter = () => PowerAfterAuto ?? (CloseAfterAuto ? AfterRunAction.CloseApp : null);
         _vm.ShowWindowRequested += ShowMainWindow;
 
         if (ScreenshotFolder != null)
@@ -936,7 +936,7 @@ public partial class App
         await _vm.RunAutomaticAsync("schedule");
         // „Danach: Programm beenden / Energiesparen / Ruhezustand / Herunterfahren“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
         // (an dieser Pflege hängen, nicht an irgendeinem späteren Durchgang, sonst schlösse Tage später die Leerlauf-Pflege)
-        if (!_closeAfterAuto && _powerAfterAuto == null) return;
+        if (!CloseAfterAuto && PowerAfterAuto == null) return;
         await RunHeldAfterAsync(started, heat: false);
     }
 
@@ -948,13 +948,13 @@ public partial class App
     {
         if (_vm == null) return;
         // auch die eigene Danach-Wahl der Pflege abwarten (wartet sie auf Ruhe, um herunterzufahren, schlösse Gimbo sonst vorher)
-        while (!_exiting && (_closeAfterAuto || _powerAfterAuto != null)
+        while (!_exiting && (CloseAfterAuto || PowerAfterAuto != null)
                && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.HeatWaiting || (heat && (_vm.AutomaticRun || _autoPending))))
             await Task.Delay(heat ? 2000 : 500);
-        bool close = _closeAfterAuto && !_exiting;
-        var power = _exiting ? null : _powerAfterAuto;
-        _closeAfterAuto = false;
-        _powerAfterAuto = null;
+        bool close = CloseAfterAuto && !_exiting;
+        var power = _exiting ? null : PowerAfterAuto;
+        CloseAfterAuto = false;
+        PowerAfterAuto = null;
         // wie nach dem Lauf selbst: auf Ruhe warten, bei Benutzung auslassen und die zurückgehaltenen Berichte dann zeigen
         if (power is { } p) OnBatchFinished(new BatchOutcome(false, 1, Started: started, AfterThisRun: p));
         // Stunden später (Hitze): wer gerade im Fenster arbeitet, dem nicht unter den Händen schließen
@@ -1027,10 +1027,10 @@ public partial class App
     /// <summary>„Danach“ neu gewählt, während eine zurückgehaltene Aktion wartet: die letzte Wahl gilt, „Nichts“ hebt sie auf.</summary>
     private void OnAfterRunChosen(AfterRunAction action)
     {
-        if (_vm == null || (!_closeAfterAuto && _powerAfterAuto == null)) return;
-        _closeAfterAuto = action == AfterRunAction.CloseApp;
-        _powerAfterAuto = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown ? action : null;
-        if (_powerAfterAuto == null) _vm.ReleaseHeldReports(show: true);
+        if (_vm == null || (!CloseAfterAuto && PowerAfterAuto == null)) return;
+        CloseAfterAuto = action == AfterRunAction.CloseApp;
+        PowerAfterAuto = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown ? action : null;
+        if (PowerAfterAuto == null) _vm.ReleaseHeldReports(show: true);
     }
 
     private void HoldForHeat(bool heatHold, DateTime started, bool automatic)
@@ -1049,8 +1049,8 @@ public partial class App
         {
             _vm.ReleaseHeldReports(show: true);
             ShowNotice(new Notice(NoticeKind.Info, L.T("Danach-Aktion wartet", "Afterwards action is waiting"),
-                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion. „Danach: Nichts“ im Infobereich hebt sie auf.",
-                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards. “Afterwards: Nothing” in the tray menu cancels it.")));
+                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion. „Danach: Nichts“ hebt sie auf und gilt dann auch als Einstellung.",
+                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards. “Afterwards: Nothing” cancels it and then also becomes the setting.")));
         }
         if (!_heldForHeat.IsCompleted) return;
         _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
@@ -1076,15 +1076,15 @@ public partial class App
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped)
         {
-            _closeAfterAuto = false;
-            _powerAfterAuto = null;
+            CloseAfterAuto = false;
+            PowerAfterAuto = null;
         }
         // für diesen Durchgang ausdrücklich gewählt: ersetzt, was von einem früheren noch aussteht
         if (outcome.AfterThisRun is AfterRunAction.Nothing or AfterRunAction.CloseApp)
         {
-            if (outcome.AfterThisRun == AfterRunAction.Nothing && (_closeAfterAuto || _powerAfterAuto != null)) _vm.ReleaseHeldReports(show: true);
-            _closeAfterAuto = false;
-            _powerAfterAuto = null;
+            if (outcome.AfterThisRun == AfterRunAction.Nothing && (CloseAfterAuto || PowerAfterAuto != null)) _vm.ReleaseHeldReports(show: true);
+            CloseAfterAuto = false;
+            PowerAfterAuto = null;
         }
         // Stopp, nur einzelne Dateien und Fortsetzen hat FinishBatch schon in Completed = 0 gefasst
         var action = _vm.Demo ? AfterRunAction.Nothing
@@ -1112,27 +1112,31 @@ public partial class App
         power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
         // nach einem automatischen Durchgang (nachts) nie: dann sitzt niemand davor
         // ein nachgeholtes Herunterfahren entscheidet noch über die Berichte des Laufs von Hand
-        if (!power) { if (_powerAfterAuto == null) _vm.ReleaseHeldReports(show: !automatic); }
-        else _powerAfterAuto = null; // eine eigene Energie-Aktion ersetzt das nachgeholte Herunterfahren (sonst ginge der PC nach dem Aufwachen aus)
+        if (!power) { if (PowerAfterAuto == null) _vm.ReleaseHeldReports(show: !automatic); }
+        else
+        {
+            PowerAfterAuto = null; // eine eigene Energie-Aktion ersetzt das nachgeholte Herunterfahren (sonst ginge der PC nach dem Aufwachen aus)
+            if (outcome.AfterThisRun != null) CloseAfterAuto = false; // ausdrücklich gewählt: ersetzt auch ein wartendes „Programm beenden“
+        }
         switch (action)
         {
             case AfterRunAction.CloseApp:
                 // eine wartende Zeitplan-Pflege erst noch erledigen und danach schließen (sonst fiele sie still aus)
-                if (hold) { _closeAfterAuto = true; HoldForHeat(heatHold, outcome.Started, automatic); }
+                if (hold) { CloseAfterAuto = true; HoldForHeat(heatHold, outcome.Started, automatic); }
                 else CloseAfterRun();
                 return;
             case AfterRunAction.Sleep:
                 // wie beim Herunterfahren: eine wartende Zeitplan-Pflege erst erledigen
-                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
+                if (hold) { PowerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
                 if (!Power.Sleep()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false); }
                 break;
             case AfterRunAction.Hibernate:
-                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
+                if (hold) { PowerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
                 if (!Power.Hibernate()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true); }
                 break;
             case AfterRunAction.Shutdown:
                 // wie beim Schließen: eine wartende Zeitplan-Pflege erst erledigen, sonst fiele sie bis zum nächsten Termin aus
-                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
+                if (hold) { PowerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
                 // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
                 // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start.
                 // Start der Aufgabenplanung: ein Update vorher laden und tauschen (danach käme es nie an; neu gestartet wird nicht)
@@ -1180,7 +1184,7 @@ public partial class App
         if (UserPresence.FullscreenApp() != null)
             return L.T("Ein Programm läuft im Vollbild.", "A program is running full screen.");
         if (OtherSessions.InUse())
-            return L.T("Ein anderes Windows-Konto wird gerade benutzt.", "Another Windows account is in use.");
+            return L.T("Ein anderes Windows-Konto ist geöffnet und nicht gesperrt.", "Another Windows account is open and not locked.");
         if (QuietCheck(started) != AfterRunLogic.PowerCheck.Go)
             return L.T("Der PC wurde während des Laufs benutzt oder ist gerade erst aufgewacht.", "The PC was in use during the run or has only just woken up.");
         return null;

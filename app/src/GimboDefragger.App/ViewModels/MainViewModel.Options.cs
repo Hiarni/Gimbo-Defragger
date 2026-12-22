@@ -295,7 +295,7 @@ public sealed partial class MainViewModel
         set { Settings.TrayIcon = value; Settings.Save(); ApplyStartOptions?.Invoke(); OnPropertyChanged(); }
     }
 
-    /// <summary>Die Grundeinstellung „Danach“ wurde gewählt; eine noch wartende Aktion richtet sich danach.</summary>
+    /// <summary>„Danach“ gewählt (Grundeinstellung oder für einen Durchgang, der nicht zustande kam): eine noch wartende Aktion richtet sich danach.</summary>
     public event Action<AfterRunAction>? AfterRunChosen;
 
     /// <summary>Gespeicherte Danach-Aktion (Einstellungen; gilt für Zeitplan-Läufe und wenn für den Durchgang nichts gewählt ist).</summary>

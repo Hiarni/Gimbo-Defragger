@@ -2110,6 +2110,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Danach-Aktion eines früheren Durchgangs, die noch wartet (App), sonst null.</summary>
     public Func<AfterRunAction?>? HeldAfter { get; set; }
 
+    public void HeldAfterChanged() => OnPropertyChanged(nameof(AfterThisRunIndex));
+
     /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (<see cref="AfterRunLogic.Shown"/>).</summary>
     private AfterRunAction AfterDefault =>
         AfterRunLogic.Shown(HeldAfter?.Invoke(), Settings.After, _outstanding > 0, _batchLightOnly || _batchIdleOnly || _batchResumedOnly);
@@ -2121,10 +2123,15 @@ public sealed partial class MainViewModel : ObservableObject
         BatchFinished?.Invoke(outcome);
     }
 
-    /// <summary>Nichts läuft oder wird vorbereitet: eigene Danach-Aktion vergessen, sonst griffe sie unsichtbar bei einem späteren Durchgang.</summary>
+    /// <summary>
+    /// Nichts läuft oder wird vorbereitet: eigene Danach-Aktion vergessen, sonst griffe sie unsichtbar bei einem späteren Durchgang.
+    /// Eine noch wartende Aktion ersetzt sie vorher („Nichts“, während die Pflege noch prüfte, was zu tun ist).
+    /// </summary>
     private void ForgetAfterIfIdle()
     {
-        if (_outstanding == 0 && _preparing == 0) AfterThisRun = null;
+        if (_outstanding > 0 || _preparing > 0 || AfterThisRun is not { } chosen) return;
+        AfterRunChosen?.Invoke(chosen);
+        AfterThisRun = null;
     }
 
     /// <summary>Danach-Aktion eines Durchgangs, der während einer Vorbereitung endete; wird nachgereicht, wenn daraus kein neuer Durchgang wird.</summary>
