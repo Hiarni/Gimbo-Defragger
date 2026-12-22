@@ -439,7 +439,7 @@ internal sealed class MftAssembler(VolumeInfo info)
         if (idx == 0) flags |= FileFlags.Mft;
         else if (idx < 24 || (parentIdx == VolumeModel.RootIndex && IsRootSystemFile(name)))
             flags |= FileFlags.Metafile;
-        if (parentIdx == VolumeModel.RootIndex && !b.IsDirectory && IsRootBootLoader(name)) flags |= FileFlags.Unmovable;
+        if (!b.IsDirectory && IsBootLoader(name, parentIdx == VolumeModel.RootIndex)) flags |= FileFlags.Unmovable;
         // beschädigte Laufliste über das Laufwerksende hinaus: nicht anfassen (die Karte begrenzt selbst)
         if (mainExt.Concat(otherExt ?? []).Any(e => !e.IsVirtual && e.Lcn > info.TotalClusters - e.Length)) flags |= FileFlags.Unmovable;
 
@@ -470,10 +470,10 @@ internal sealed class MftAssembler(VolumeInfo info)
         name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("DumpStack.log.tmp", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Bootlader mit fester Lage im Bootsektor (Syslinux, z. B. Rufus-Sticks; altes DOS): verschoben startet der Stick nicht mehr.</summary>
-    internal static bool IsRootBootLoader(string name) =>
+    /// <summary>Bootlader mit fester Lage im Bootsektor (Syslinux, z. B. Rufus-Sticks; altes DOS): verschoben startet der Stick nicht mehr.
+    /// Syslinux auch in Unterordnern (syslinux -d \boot\syslinux), DOS nur im Stamm.</summary>
+    internal static bool IsBootLoader(string name, bool atRoot) =>
         name.Equals("ldlinux.sys", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("ldlinux.c32", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("io.sys", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("msdos.sys", StringComparison.OrdinalIgnoreCase);
+        atRoot && (name.Equals("io.sys", StringComparison.OrdinalIgnoreCase) || name.Equals("msdos.sys", StringComparison.OrdinalIgnoreCase));
 }

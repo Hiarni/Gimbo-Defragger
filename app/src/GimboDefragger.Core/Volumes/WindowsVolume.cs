@@ -507,7 +507,7 @@ public sealed unsafe class WindowsVolume : IVolume
     {
         bool isDir = (attr & FileAttributes.Directory) != 0;
         bool rootSystem = atRoot && (isDir ? IsSystemDir(name) : MftAssembler.IsRootSystemFile(name));
-        bool bootLoader = atRoot && !isDir && MftAssembler.IsRootBootLoader(name);
+        bool bootLoader = !isDir && MftAssembler.IsBootLoader(name, atRoot);
         return (isDir ? FileFlags.Directory : 0)
             | ((attr & FileAttributes.Compressed) != 0 ? FileFlags.Compressed : 0)
             | ((attr & FileAttributes.Encrypted) != 0 ? FileFlags.Encrypted : 0)
