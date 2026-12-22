@@ -125,6 +125,8 @@ For the setup (DLLs next to the EXE):
 ```powershell
 dotnet publish app/src/GimboDefragger.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o publish-setup
 Rename-Item 'publish-setup\GimboDefragger.exe' 'Gimbo Defragger.exe'
+Copy-Item 'LICENSE' 'publish-setup\LICENSE.txt'
+Copy-Item 'THIRD-PARTY-NOTICES.md' 'publish-setup\THIRD-PARTY-NOTICES.txt'
 ```
 
 Then build `installer/GimboDefragger.iss` with Inno Setup 6.

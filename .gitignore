@@ -1,1 +1,4 @@
 setup-out/
+/publish/
+/publish-setup/
+/*.zip
