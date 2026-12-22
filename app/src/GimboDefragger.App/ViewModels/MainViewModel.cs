@@ -1420,6 +1420,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_autoUndo is not { } u) return;
         _autoUndo = null;
+        // schon erledigt (z. B. nichts zu tun): das Beenden läuft dann noch innerhalb der Pflege an, bevor sie _autoUndo leert
+        if (_maintainSettled) return;
         Settings.LastAutoRun = u.AutoRun;
         Settings.LastAutoTrigger = u.Trigger;
         if (u.Scheduled is { } s) Settings.LastScheduledRun = s;
