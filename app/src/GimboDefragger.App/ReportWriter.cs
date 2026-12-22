@@ -87,7 +87,7 @@ public static class ReportWriter
         {
             // in dieser Sitzung nicht analysiert: den letzten bekannten Stand zeigen, sonst ausdrücklich „nicht analysiert“
             if (d.Known is { } k)
-                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(k.Fragmentation), Advice(d, settings), FragClass(k.ForLimit, settings));
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(k.Fragmentation), Advice(d, settings), FragClass(d, k.ForLimit, settings));
             else
                 Kpi(sb, L.T("Fragmentierung", "Fragmentation"), "–", L.T("nicht analysiert", "not analysed"));
         }
@@ -96,7 +96,7 @@ public static class ReportWriter
             if (d.FragUnknown)
                 Kpi(sb, L.T("Fragmentierung", "Fragmentation"), L.T("unbekannt", "unknown"), Advice(d, settings));
             else
-                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings) + (MainViewModel.FixedShare(s.Fragmentation, s.ActionableFragmentation) is { } fixedNote ? " · " + fixedNote : ""), FragClass(s.ActionableFragmentation, settings));
+                Kpi(sb, L.T("Fragmentierung", "Fragmentation"), Fmt.Percent(s.Fragmentation), Advice(d, settings) + (MainViewModel.FixedShare(s.Fragmentation, s.ActionableFragmentation) is { } fixedNote ? " · " + fixedNote : ""), FragClass(d, s.ActionableFragmentation, settings));
             if (!d.Blocked)
             {
                 Kpi(sb, L.T("Dateien", "Files"), Fmt.Number(s.Files), L.T($"{Fmt.Number(s.Folders)} Ordner", s.Folders == 1 ? "1 folder" : $"{Fmt.Number(s.Folders)} folders"));
@@ -165,7 +165,7 @@ public static class ReportWriter
         if (hdds.Count > 0)
         {
             double avg = hdds.Average(d => Frag(d)!.Value);
-            Kpi(sb, L.T("Fragmentierung HDDs", "HDD fragmentation"), Fmt.Percent(avg), L.T("Durchschnitt", "average"), FragClass(hdds.Average(d => FragForLimit(d)!.Value), settings));
+            Kpi(sb, L.T("Fragmentierung HDDs", "HDD fragmentation"), Fmt.Percent(avg), L.T("Durchschnitt", "average"), FragClass(hdds[0], hdds.Average(d => FragForLimit(d)!.Value), settings));
         }
         // „alles in Ordnung“ nur, wenn auch wirklich alle Festplatten bewertet sind
         string todoHint = unrated > 0 ? L.T($"{unrated} nicht analysiert", $"{unrated} not analysed")
@@ -189,7 +189,7 @@ public static class ReportWriter
                 : L.T("nicht analysiert", "not analysed");
             string health = d.Health is { } hh ? hh.Summary + (hh.Temperature is { } t ? $" · {t} °C" : "") : "–";
             sb.Append($"<tr><td><b>{E(d.Name)}</b><div class=\"sub\">{E(d.Info.Model)}</div></td><td>{E(type)}</td><td class=\"r\">{E(Fmt.Bytes(d.Info.TotalBytes))}</td><td class=\"r\">{E(Fmt.Bytes(d.Info.FreeBytes))}</td>" +
-                      $"<td class=\"r {(fv is { } f2 ? FragClass(f2, settings) : "")}\">{E(frag)}</td><td class=\"{HealthClass(d.Health?.State ?? HealthState.Unknown)}\">{E(health)}</td>" +
+                      $"<td class=\"r {(fv is { } f2 ? FragClass(d, f2, settings) : "")}\">{E(frag)}</td><td class=\"{HealthClass(d.Health?.State ?? HealthState.Unknown)}\">{E(health)}</td>" +
                       $"<td>{E(last != null ? Time(last.Time) + " · " + new HistoryRow(last).Job : "–")}</td><td>{E(Advice(d, settings))}</td></tr>");
         }
         sb.Append("</table></div>");
@@ -280,7 +280,8 @@ public static class ReportWriter
 
     private static string Time(DateTime t) => t.ToString(L.German ? "dd.MM.yyyy HH:mm" : "yyyy-MM-dd HH:mm", L.Culture);
 
-    private static string FragClass(double f, AppSettings s) => MainViewModel.FragLevel(f, s.AutoMinFragmentation) switch { 0 => "ok", 1 => "warn", _ => "err" };
+    // SSD: wie das Urteil in der App nie Warnung oder Fehler, nur ein Hinweis
+    private static string FragClass(DriveViewModel d, double f, AppSettings s) => d.IsSsd ? (f < 0.02 ? "ok" : "info") : MainViewModel.FragLevel(f, s.AutoMinFragmentation) switch { 0 => "ok", 1 => "warn", _ => "err" };
 
     private static string HealthClass(HealthState s) => s switch { HealthState.Good => "ok", HealthState.Warning => "warn", HealthState.Bad => "err", _ => "" };
 
