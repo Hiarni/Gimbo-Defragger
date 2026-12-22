@@ -829,7 +829,7 @@ public partial class App
             }
             _vm.SetUpdateNotes(_release);
             _vm.UpdateAvailable = true;
-            _vm.UpdateStatus = L.T($"Neue Version {_release.VersionText} verfügbar.", $"New version {_release.VersionText} available.");
+            _vm.UpdateStatus = OfferText(_release);
             bool canWrite = AppUpdate.CanWrite(ExePath);
             if (_settings.AutoUpdate && canWrite && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
                 && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow)
@@ -837,8 +837,12 @@ public partial class App
                 await InstallUpdateAsync(auto: true);
                 return;
             }
-            ShowNotice(new Notice(NoticeKind.Update, L.T("Neue Version verfügbar", "New version available"),
-                L.T($"Gimbo Defragger {_release.VersionText} ist da.", $"Gimbo Defragger {_release.VersionText} is available."))
+            bool same = IsRepair(_release);
+            ShowNotice(new Notice(NoticeKind.Update,
+                same ? L.T("Programmteile nachinstallieren", "Install missing program parts") : L.T("Neue Version verfügbar", "New version available"),
+                same ? L.T($"Gimbo Defragger {_release.VersionText} holt seine Programmteile nach „Programme“, statt sie in den Temp-Ordner zu entpacken.",
+                           $"Gimbo Defragger {_release.VersionText} installs its program parts in “Program Files” instead of unpacking them to the temp folder.")
+                     : L.T($"Gimbo Defragger {_release.VersionText} ist da.", $"Gimbo Defragger {_release.VersionText} is available."))
             {
                 CanInstallUpdate = canWrite,
                 ReplaceKey = Notice.ReplaceUpdate,
@@ -946,8 +950,16 @@ public partial class App
     {
         _stopConfirmed = false;
         vm.UpdateAvailable = true;
-        vm.UpdateStatus = L.T($"Neue Version {release.VersionText} verfügbar.", $"New version {release.VersionText} available.");
+        vm.UpdateStatus = OfferText(release);
     }
+
+    /// <summary>Dieselbe Version noch einmal: eine ältere Installation ohne DLLs neben der EXE bekommt sie nachinstalliert.</summary>
+    private static bool IsRepair(AppRelease release) =>
+        AppUpdate.Norm(release.Version) == AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0)) && release.Stage == AppUpdate.Final;
+
+    private static string OfferText(AppRelease release) => IsRepair(release)
+        ? L.T($"Programmteile von {release.VersionText} nachinstallieren.", $"Install missing program parts of {release.VersionText}.")
+        : L.T($"Neue Version {release.VersionText} verfügbar.", $"New version {release.VersionText} available.");
 
     private void StartScreenshots()
     {
