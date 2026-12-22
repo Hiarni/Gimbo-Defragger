@@ -575,7 +575,7 @@ public partial class App
             // erst jetzt, nach allem Warten: wollte inzwischen jemand das Fenster sehen, nicht versteckt neu starten,
             // und was kam (Zeitplan, Auftrag aus dem Explorer), an den neuen Prozess weitergeben
             await StopListeningAsync();
-            if (_lateShow) extra = extra.Where(a => a != "--tray").ToArray();
+            if (_lateShow) extra = extra.Where(a => a is not ("--tray" or "--resume")).ToArray(); // --resume beendete den neuen Prozess gleich
             if (_autoPending) _lateAuto = true; // wartende Zeitplan-Pflege an den neuen Prozess
             var args = string.Join(" ", extra.Where(a => a.Length > 0).Append("--restart").Concat(_vm?.Demo == true ? ["--demo"] : []).Append(LateArgs()).Where(a => a.Length > 0));
             // während des Wartens kam das Deinstallieren: nur beenden, sonst wäre die EXE für den Deinstallierer belegt
@@ -783,12 +783,27 @@ public partial class App
             if (_resumeStart.IsCompleted) _resumeStart = ResumeThenQuitAsync();
             return;
         }
-        _ = UpdateThenExitAsync();
+        _exitShown ??= _windowShown;
+        _ = QuitWhenQuietAsync();
     }
 
-    private async Task UpdateThenExitAsync()
+    private async Task QuitWhenQuietAsync()
     {
-        if (!await UpdateBeforeQuitAsync() && !_exiting) ExitApp();
+        if (!await UpdateThenExitAsync()) return;
+        _quitAfterResume = true;
+        if (_resumeStart.IsCompleted) _resumeStart = ResumeThenQuitAsync();
+    }
+
+    /// <summary>
+    /// Update versuchen, dann beenden. Suche und Download dauern: danach neu prüfen. true: inzwischen läuft etwas, danach erneut;
+    /// ein inzwischen geöffnetes Fenster bleibt offen.
+    /// </summary>
+    private async Task<bool> UpdateThenExitAsync()
+    {
+        if (await UpdateBeforeQuitAsync() || _exiting || _vm == null) return false;
+        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0) return true;
+        if (MayQuit(_exitShown)) ExitApp();
+        return false;
     }
 
     /// <summary>Neustart nach einem Update aus einem kurzlebigen Start: der neue Prozess beendet sich ebenfalls gleich (--resume).</summary>
@@ -804,12 +819,18 @@ public partial class App
         _quietRestart = true;
         try
         {
+            // installiert gerade die stündliche Prüfung: abwarten, sie startet dann ebenfalls leise neu
+            while (_installingUpdate && !_exiting) await Task.Delay(500);
+            if (_exiting) return true;
             // fand die Suche etwas und darf installieren, installiert sie selbst
             if (_release == null && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20)) await CheckUpdateAsync(false);
             else if (_release != null && _vm.UpdateAvailable && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
                 await InstallUpdateAsync(auto: true);
         }
-        finally { _quietRestart = false; }
+        finally
+        {
+            if (!_exiting) _quietRestart = false;
+        }
         return _exiting;
     }
 
@@ -845,25 +866,29 @@ public partial class App
     private async Task ResumeThenQuitAsync()
     {
         if (_vm == null) return;
-        while (_quitAfterResume && !_exiting)
+        do
         {
-            // wartet „Danach“ auf Ruhe, startet ResumeLeftovers nichts: erst abwarten, sonst blieben die Läufe bis zur nächsten Anmeldung liegen
-            while (!_exiting && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.AutomaticRun)) await Task.Delay(2000);
-            // eine inzwischen gemeldete Zeitplan-Pflege erst erledigen lassen (wie beim Befehl mit --exit), sonst fiele sie still aus
-            if (!_autoTask.IsCompleted) { await _autoTask; continue; }
-            if (_exiting || !(_vm.HasLeftovers || _vm.HeatWaiting)) break;
-            _vm.ResumeLeftovers();
-            await Task.Delay(2000);
-            if (!_vm.AnyRunning)
+            while (_quitAfterResume && !_exiting)
             {
-                // zu warm: der Takt versucht es nach der Wartezeit erneut (höchstens 6 h)
-                if (_vm.HeatWaiting) { await Task.Delay(30_000); continue; }
-                break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
+                // wartet „Danach“ auf Ruhe, startet ResumeLeftovers nichts: erst abwarten, sonst blieben die Läufe bis zur nächsten Anmeldung liegen
+                while (!_exiting && (_vm.AnyRunning || _vm.PowerWaits > 0 || _vm.AutomaticRun)) await Task.Delay(2000);
+                // eine inzwischen gemeldete Zeitplan-Pflege erst erledigen lassen (wie beim Befehl mit --exit), sonst fiele sie still aus
+                if (!_autoTask.IsCompleted) { await _autoTask; continue; }
+                if (_exiting || !(_vm.HasLeftovers || _vm.HeatWaiting)) break;
+                _vm.ResumeLeftovers();
+                await Task.Delay(2000);
+                if (!_vm.AnyRunning)
+                {
+                    // zu warm: der Takt versucht es nach der Wartezeit erneut (höchstens 6 h)
+                    if (_vm.HeatWaiting) { await Task.Delay(30_000); continue; }
+                    break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
+                }
             }
+            await PowerSettledAsync();
+            // nur für das Fortsetzen gestartet und nie geöffnet, oder ein kurzlebiger Start, dessen Fenster seither niemand geöffnet hat
+            if (!_quitAfterResume || _exiting || !MayQuit(_exitShown)) return;
         }
-        await PowerSettledAsync();
-        // nur für das Fortsetzen gestartet und nie geöffnet, oder ein kurzlebiger Start, dessen Fenster seither niemand geöffnet hat
-        if (_quitAfterResume && MayQuit(_exitShown) && !_exiting && !await UpdateBeforeQuitAsync() && !_exiting) ExitApp();
+        while (await UpdateThenExitAsync());
     }
 
 
@@ -895,8 +920,20 @@ public partial class App
         // „Danach: Programm beenden / Energiesparen / Ruhezustand / Herunterfahren“ kam, während diese Pflege wartete: jetzt einlösen, sobald auch sonst nichts mehr läuft
         // (an dieser Pflege hängen, nicht an irgendeinem späteren Durchgang, sonst schlösse Tage später die Leerlauf-Pflege)
         if (!_closeAfterAuto && _powerAfterAuto == null) return;
+        await RunHeldAfterAsync(started, heat: false);
+    }
+
+    /// <summary>Zurückgehaltene Danach-Aktion, während eine Nachholung wegen Hitze wartet.</summary>
+    private Task _heldForHeat = Task.CompletedTask;
+
+    /// <summary>Zurückgehaltene Danach-Aktion einlösen, sobald nichts mehr läuft (heat: auch keine Nachholung wegen Hitze mehr wartet).</summary>
+    private async Task RunHeldAfterAsync(DateTime started, bool heat)
+    {
+        if (_vm == null) return;
         // auch die eigene Danach-Wahl der Pflege abwarten (wartet sie auf Ruhe, um herunterzufahren, schlösse Gimbo sonst vorher)
-        while (!_exiting && (_closeAfterAuto || _powerAfterAuto != null) && (_vm.AnyRunning || _vm.PowerWaits > 0)) await Task.Delay(500);
+        while (!_exiting && (_closeAfterAuto || _powerAfterAuto != null)
+               && (_vm.AnyRunning || _vm.PowerWaits > 0 || (heat && (_vm.HeatWaiting || _vm.AutomaticRun || _autoPending))))
+            await Task.Delay(heat ? 2000 : 500);
         bool close = _closeAfterAuto && !_exiting;
         var power = _exiting ? null : _powerAfterAuto;
         _closeAfterAuto = false;
@@ -939,10 +976,18 @@ public partial class App
         FinishAfterRun(outcome);
     }
 
+    private void HoldForHeat(bool heatHold, DateTime started)
+    {
+        if (heatHold && _heldForHeat.IsCompleted) _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
+    }
+
     private void FinishAfterRun(BatchOutcome outcome)
     {
         if (_vm == null || _exiting) return;
         bool automatic = outcome.Automatic;
+        // eine wegen Hitze verschobene Pflege wartet noch: die Danach-Aktion der Automatik erst nach ihr (sonst fiele sie still aus)
+        bool heatHold = automatic && !_autoPending && _vm.HeatWaiting;
+        bool hold = _autoPending || heatHold;
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped)
         {
@@ -981,21 +1026,21 @@ public partial class App
         {
             case AfterRunAction.CloseApp:
                 // eine wartende Zeitplan-Pflege erst noch erledigen und danach schließen (sonst fiele sie still aus)
-                if (_autoPending) _closeAfterAuto = true;
+                if (hold) { _closeAfterAuto = true; HoldForHeat(heatHold, outcome.Started); }
                 else CloseAfterRun();
                 return;
             case AfterRunAction.Sleep:
                 // wie beim Herunterfahren: eine wartende Zeitplan-Pflege erst erledigen
-                if (_autoPending) { _powerAfterAuto = action; return; }
+                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
                 if (!Power.Sleep()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false); }
                 break;
             case AfterRunAction.Hibernate:
-                if (_autoPending) { _powerAfterAuto = action; return; }
+                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
                 if (!Power.Hibernate()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true); }
                 break;
             case AfterRunAction.Shutdown:
                 // wie beim Schließen: eine wartende Zeitplan-Pflege erst erledigen, sonst fiele sie bis zum nächsten Termin aus
-                if (_autoPending) { _powerAfterAuto = action; return; }
+                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
                 // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
                 // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start.
                 // Vorher setzen: während Power.Shutdown auf shutdown.exe wartet, kann die Frage schon kommen
