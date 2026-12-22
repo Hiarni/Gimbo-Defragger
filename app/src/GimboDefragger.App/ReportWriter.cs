@@ -29,7 +29,23 @@ public static class ReportWriter
     public static string FolderFor(AppSettings s) => FolderOverride ?? ConfiguredFolder(s);
 
     public static string ConfiguredFolder(AppSettings s) =>
-        string.IsNullOrWhiteSpace(s.ReportFolder) || !ReportFiles.UserMayWrite(s.ReportFolder) ? DefaultFolder : s.ReportFolder!;
+        string.IsNullOrWhiteSpace(s.ReportFolder) || !MayWrite(s.ReportFolder) ? DefaultFolder : s.ReportFolder!;
+
+    private sealed record WriteCheck(string Folder, bool Ok);
+    private static volatile WriteCheck? _lastCheck;
+
+    /// <summary>
+    /// UserMayWrite je Ordner nur einmal: sie liest die Rechte die Ordner hinauf, und die Anzeige fragt mehrmals je Aktualisierung im UI-Thread.
+    /// Antwortet der Ordner nicht rechtzeitig (schlafende Platte), gilt er bis zur nächsten Frage als erlaubt; die Proben danach greifen dann.
+    /// </summary>
+    private static bool MayWrite(string folder)
+    {
+        if (_lastCheck is { } c && c.Folder == folder) return c.Ok;
+        bool ok = true;
+        if (!ReportFiles.Responds(() => ok = ReportFiles.UserMayWrite(folder), ReportFiles.ProbeTimeout)) return true;
+        _lastCheck = new WriteCheck(folder, ok);
+        return ok;
+    }
 
     /// <summary>Ordner zum Anzeigen: unter %APPDATA% oder „Dokumente“ ohne den Benutzerpfad davor.</summary>
     public static string Friendly(string folder)

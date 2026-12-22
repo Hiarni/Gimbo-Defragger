@@ -88,7 +88,7 @@ public static partial class ReportFiles
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 
-    internal static bool Responds(Func<bool> probe, TimeSpan timeout)
+    public static bool Responds(Func<bool> probe, TimeSpan timeout)
     {
         var t = Task.Run(probe);
         try { return t.Wait(timeout); }
