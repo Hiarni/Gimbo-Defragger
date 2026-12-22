@@ -114,7 +114,8 @@ public interface ITrayHost
     void PauseResume();
     void Cancel();
     void SetPauseOnUse(bool on);
-    void SetAfterRun(AfterRunAction action);
+    /// <summary>forRun: das Menü wurde während eines Durchgangs geöffnet (ist er inzwischen vorbei, gilt die Wahl nicht).</summary>
+    void SetAfterRun(AfterRunAction action, bool forRun);
     void OpenTargetFolder();
     void OpenLog();
     void Exit();

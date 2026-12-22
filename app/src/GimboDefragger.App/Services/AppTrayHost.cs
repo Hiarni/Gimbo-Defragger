@@ -63,7 +63,12 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     }
 
     /// <summary>Gilt nur für den laufenden Durchgang (die gespeicherte Einstellung bleibt für Zeitplan-Läufe).</summary>
-    public void SetAfterRun(AfterRunAction action) => vm.AfterThisRun = action;
+    public void SetAfterRun(AfterRunAction action, bool forRun)
+    {
+        // endete der Lauf, während das Menü offen war, würde die Wahl sonst zur Grundeinstellung (ab dann bei jedem Lauf)
+        if (forRun && !vm.AnyRunning) return;
+        vm.AfterThisRun = action;
+    }
 
     public void OpenTargetFolder()
     {
