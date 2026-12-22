@@ -1,3 +1,4 @@
+using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Health;
 using GimboDefragger.Core.Model;
@@ -122,5 +123,16 @@ public class Audit_round32Tests
         Assert.Same(predicted, DriveHealth.Newer(warn, predicted));
         var none = new DriveHealth { State = HealthState.Unknown };
         Assert.Same(none, DriveHealth.Newer(good, none));
+    }
+
+    [Theory]
+    [InlineData(0.15, 0.15, 0.1502)]
+    [InlineData(0.20, 0.19, 0.18)]
+    public void Forecast_above_the_threshold_never_says_nothing_to_do(double a, double b, double c)
+    {
+        var t = new DateTime(2026, 9, 1);
+        var f = FragHistory.Forecast([new(t, a), new(t.AddDays(3), b), new(t.AddDays(7), c)], 3)!;
+        Assert.NotNull(f);
+        Assert.True(f.Text.Contains("lohnt sich jetzt") || f.Text.Contains("pays off now"), f.Text);
     }
 }

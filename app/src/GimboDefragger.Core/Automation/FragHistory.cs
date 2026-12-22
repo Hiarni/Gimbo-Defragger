@@ -134,7 +134,12 @@ public static class FragHistory
             until = now >= thresholdPercent ? 0 : (thresholdPercent - now) / perDay;
 
         string text;
-        if (perWeek <= -0.05)
+        // schon über der Schwelle: egal wie es weitergeht, jetzt lohnt es sich (sonst riete die Prognose daneben „nichts zu tun“)
+        if (now >= thresholdPercent && (perWeek < 0.05 || until == null))
+            text = (perWeek <= -0.05 ? L.T("Wird eher weniger, ", "Is rather going down, ") : L.T("Bleibt praktisch gleich, ", "Stays practically the same, "))
+                + L.T($"liegt aber über der Schwelle von {thresholdPercent:0.#} %: Optimieren lohnt sich jetzt.",
+                      $"but is above the {thresholdPercent:0.#} % threshold: optimizing pays off now.");
+        else if (perWeek <= -0.05)
             text = L.T("Wird eher weniger: nichts zu tun.", "Is rather going down: nothing to do.");
         else if (perWeek < 0.05 || until == null)
             text = L.T("Bleibt praktisch gleich: Optimieren ist selten nötig, ein monatlicher Zeitplan reicht.",
