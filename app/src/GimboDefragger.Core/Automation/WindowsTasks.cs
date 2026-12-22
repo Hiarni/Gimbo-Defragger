@@ -52,12 +52,18 @@ public static class WindowsTasks
     /// <summary>Nur wenn sie unter „Programme“ liegt und da ist; sonst null.</summary>
     internal static string? InstalledExe()
     {
+        if (InstallDir() is not { } dir) return null;
+        string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        return UnsafeLocation(exe) == null && File.Exists(exe) ? exe : null;
+    }
+
+    /// <summary>Ordner, den das Setup eingetragen hat (auch außerhalb von „Programme“), sonst null.</summary>
+    internal static string? InstallDir()
+    {
         try
         {
             using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(UninstallKey);
-            if (k?.GetValue("InstallLocation") is not string dir || dir.Length == 0) return null;
-            string exe = Path.Combine(dir, "Gimbo Defragger.exe");
-            return UnsafeLocation(exe) == null && File.Exists(exe) ? exe : null;
+            return k?.GetValue("InstallLocation") is string dir && dir.Length > 0 ? dir : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         {
