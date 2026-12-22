@@ -727,13 +727,13 @@ public partial class App
         await ResumeThenQuitAsync();
     }
 
+    /// <summary>„Danach“ wartet auf Ruhe (der Neustart ließe Herunterfahren ausfallen) oder ein Dialog ist offen (Eingabe ginge verloren).</summary>
+    private static bool AutoUpdateWouldInterrupt(MainViewModel vm) => vm.PowerWaits > 0 || System.Windows.Interop.ComponentDispatcher.IsThreadModal;
+
     /// <summary>
     /// Lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
     /// sonst beendete sich Gimbo in der Lücke), erst dann leise beenden.
     /// </summary>
-    /// <summary>„Danach“ wartet auf Ruhe (der Neustart ließe Herunterfahren ausfallen) oder ein Dialog ist offen (Eingabe ginge verloren).</summary>
-    private static bool AutoUpdateWouldInterrupt(MainViewModel vm) => vm.PowerWaits > 0 || System.Windows.Interop.ComponentDispatcher.IsThreadModal;
-
     private async Task ResumeThenQuitAsync()
     {
         if (_vm == null) return;
