@@ -125,6 +125,20 @@ public class Audit_round32Tests
         Assert.Same(none, DriveHealth.Newer(good, none));
     }
 
+    [Fact]
+    public void A_kept_warning_takes_the_new_temperature_and_needs_real_values()
+    {
+        // nur WMI, nie Werte (USB-Gehäuse): eine alte Warnung bleibt nicht hängen
+        var wmiWarn = new DriveHealth { State = HealthState.Warning };
+        var wmiGood = new DriveHealth { State = HealthState.Good };
+        Assert.Same(wmiGood, DriveHealth.Newer(wmiWarn, wmiGood));
+        // bleibt die Warnung, zählt die neue Messung der Hitze (sonst schriebe die Automatik auf die heiße Platte)
+        var warn = new DriveHealth { State = HealthState.Warning, Attributes = [new SmartAttribute(197, "Pending", 100, 100, 0, 8, "8", SmartStatus.Warn, "")] };
+        var kept = DriveHealth.Newer(warn, new DriveHealth { State = HealthState.Warning, Hot = true, HeatOnly = true });
+        Assert.True(kept.Hot);
+        Assert.True(kept.WarnBeforeWriting);
+    }
+
     [Theory]
     [InlineData(0.15, 0.15, 0.1502)]
     [InlineData(0.20, 0.19, 0.18)]

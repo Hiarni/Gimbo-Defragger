@@ -75,10 +75,12 @@ public sealed record DriveHealth
 
     /// <summary>
     /// Neu gelesener Stand, außer das Lesen brachte keine Werte (Platte antwortet nicht, Zeitüberschreitung): dann bleibt eine
-    /// bekannte Warnung stehen, sonst schriebe die Automatik gerade auf eine angeschlagene Platte.
+    /// aus Werten bekannte Warnung stehen, sonst schriebe die Automatik gerade auf eine angeschlagene Platte. Die Temperatur gilt neu.
     /// </summary>
     public static DriveHealth Newer(DriveHealth? old, DriveHealth fresh) =>
-        old is { WarnBeforeWriting: true } && !fresh.HasDetails && !fresh.WarnBeforeWriting ? old : fresh;
+        old is { WarnBeforeWriting: true, HasDetails: true } && !fresh.HasDetails && !fresh.WarnBeforeWriting
+            ? (old.Hot == fresh.Hot ? old : old with { Hot = fresh.Hot })
+            : fresh;
 }
 
 /// <summary>MSFT_PhysicalDisk, Zuverlässigkeitszähler und SMART-Vorhersage, ergänzt um Werte direkt von der Platte.</summary>
