@@ -26,10 +26,6 @@ public partial class App
     /// <summary>Wirklicher Pfad (vor dem Schutz vor Verknüpfungen aufgelöst, sonst scheiterte der Neustart über eine Junction).</summary>
     public static string ExePath { get; private set; } = Environment.ProcessPath ?? "";
 
-    /// <summary>
-    /// Was Gimbo von außen startet: installiert der Starter neben der EXE (löscht die .NET-Variablen des Benutzers, die sonst mit
-    /// Adminrechten wirken), portabel oder ohne Starter die EXE selbst.
-    /// </summary>
     /// <summary>Startet Gimbo neu; scheitert der Start hinter dem Starter (etwa die eben getauschte EXE blockiert), eine Ausnahme wie beim
     /// direkten Start, damit ein Update zurückgerollt wird und diese Instanz weiterläuft.</summary>
     private static void StartGimbo(string exe, string args)
@@ -40,6 +36,10 @@ public partial class App
         if (!ReferenceEquals(launch, exe) && p.WaitForExit(10_000) && p.ExitCode != 0) throw new System.ComponentModel.Win32Exception(p.ExitCode);
     }
 
+    /// <summary>
+    /// Was Gimbo von außen startet: installiert der Starter neben der EXE (löscht die .NET-Variablen des Benutzers, die sonst mit
+    /// Adminrechten wirken), portabel oder ohne Starter die EXE selbst.
+    /// </summary>
     internal static string LaunchPath(string exe)
     {
         if (exe.Length == 0 || !InstallInfo.IsInstalled(exe)) return exe;

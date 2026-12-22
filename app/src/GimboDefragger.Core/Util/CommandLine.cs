@@ -68,7 +68,6 @@ public static class CommandLine
         return null;
     }
 
-    /// <summary>Action None, wenn die Argumente nur Programmschalter enthalten.</summary>
     /// <summary>Vom Starter (app\starter): der Ordner, aus dem Gimbo aufgerufen wurde; Gimbo selbst läuft im Programmordner.</summary>
     public const string CallerDirVariable = "GIMBO_CWD";
 
@@ -82,6 +81,7 @@ public static class CommandLine
         _callerDir = d is { Length: > 0 } && Path.IsPathFullyQualified(d) ? d : null;
     }
 
+    /// <summary>Action None, wenn die Argumente nur Programmschalter enthalten.</summary>
     public static CliCommand Parse(IReadOnlyList<string> args) => Parse(args, _callerDir);
 
     internal static CliCommand Parse(IReadOnlyList<string> args, string? callerDir)
