@@ -18,8 +18,7 @@ public static class InstallInfo
         {
             using var k = Registry.LocalMachine.OpenSubKey(UninstallKey);
             if (k?.GetValue("InstallLocation") is not string dir || dir.Length == 0 || exePath.Length == 0) return false;
-            return string.Equals(Path.GetFullPath(dir).TrimEnd('\\'), Path.GetDirectoryName(Path.GetFullPath(exePath))?.TrimEnd('\\'),
-                StringComparison.OrdinalIgnoreCase);
+            return Core.Util.AppUpdate.SameFile(exePath, Path.Combine(dir, Core.Util.AppUpdate.ExeName));
         }
         catch
         {

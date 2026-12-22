@@ -26,20 +26,22 @@ public static partial class AppUpdate
     /// könnte. Ihr Update bringt sie im Update-Paket mit; welche, sagt das Paket (ein älterer Updater kennt künftige DLLs nicht).
     /// </summary>
     public static bool HasNativeFiles(string exePath) =>
-        Path.GetDirectoryName(exePath) is { Length: > 0 } dir && SetupFolder(exePath, dir) && File.Exists(Path.Combine(dir, NativeMarker));
+        Path.GetDirectoryName(exePath) is { Length: > 0 } dir && SetupFolder(exePath) && File.Exists(Path.Combine(dir, NativeMarker));
 
     /// <summary>DLL-Reste nur, wo Gimbos DLLs liegen oder gerade eingespielt werden: neben der portablen EXE (z. B. in „Downloads“)
     /// gehören „*.dll.old“ und „runtimes\“ anderen Programmen.</summary>
     private static bool OwnsNativeFiles(string exePath) =>
-        HasNativeFiles(exePath) || (Path.GetDirectoryName(exePath) is { Length: > 0 } dir && SetupFolder(exePath, dir)
+        HasNativeFiles(exePath) || (Path.GetDirectoryName(exePath) is { Length: > 0 } dir && SetupFolder(exePath)
             && (File.Exists(Path.Combine(dir, NativeMarker + ".new")) || File.Exists(Path.Combine(dir, NativeMarker + ".old"))));
 
     /// <summary>Für das laufende Programm zählt nur der Ordner des Setups: dieselbe WPF-DLL eines anderen Programms neben der
     /// portablen EXE machte sie sonst zur Setup-Fassung. Andere Pfade (Tests) entscheidet allein die Datei.</summary>
-    private static bool SetupFolder(string exePath, string dir) =>
-        !string.Equals(Path.GetFullPath(exePath), RunningExe, StringComparison.OrdinalIgnoreCase)
-        || (Automation.WindowsTasks.InstallDir() is { } setup
-            && string.Equals(Path.GetFullPath(setup).TrimEnd('\\'), Path.GetFullPath(dir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+    private static bool SetupFolder(string exePath) =>
+        RunningExe is not { } run || !SameFile(exePath, run) || (Automation.WindowsTasks.InstallDir() is { } setup && SameFile(exePath, Path.Combine(setup, ExeName)));
+
+    /// <summary>Über die aufgelösten Pfade: auch über einen 8.3-Namen, ein subst-Laufwerk oder „C:\\Programme“ gestartet dieselbe Datei.</summary>
+    public static bool SameFile(string a, string b) =>
+        string.Equals(ProcessGuard.FinalPath(Path.GetFullPath(a)), ProcessGuard.FinalPath(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Pfad des laufenden Programms; über eine Verknüpfung gestartet der aufgelöste (setzt der Start).</summary>
     public static string? RunningExe { get; set; } = Environment.ProcessPath;

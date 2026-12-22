@@ -139,4 +139,48 @@ public class UpdatePackageTests
         Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(dir)!, "evil.dll.new")));
         Assert.Empty(Directory.GetFiles(dir, "*.new", SearchOption.AllDirectories));
     });
+
+    [Fact]
+    public void A_foreign_wpf_dll_next_to_the_running_portable_exe_does_not_make_it_the_setup()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-setup-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        var keep = AppUpdate.RunningExe;
+        try
+        {
+            File.WriteAllText(exe, "MZ");
+            File.WriteAllText(Path.Combine(dir, "wpfgfx_cor3.dll"), "MZ");
+            // so läuft die portable EXE wirklich: nicht aus dem Ordner des Setups
+            AppUpdate.RunningExe = exe;
+            Assert.False(AppUpdate.HasNativeFiles(exe));
+        }
+        finally
+        {
+            AppUpdate.RunningExe = keep;
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void The_same_exe_through_a_junction_counts_as_the_same_file()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"gimbo-same-{Guid.NewGuid():N}");
+        string real = Path.Combine(root, "real"), link = Path.Combine(root, "link");
+        Directory.CreateDirectory(real);
+        try
+        {
+            File.WriteAllText(Path.Combine(real, "Gimbo Defragger.exe"), "MZ");
+            var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{real}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+            p.WaitForExit();
+            if (!Directory.Exists(link)) return;
+            Assert.True(AppUpdate.SameFile(Path.Combine(link, "Gimbo Defragger.exe"), Path.Combine(real, "Gimbo Defragger.exe")));
+            Assert.False(AppUpdate.SameFile(Path.Combine(link, "Gimbo Defragger.exe"), Path.Combine(real, "andere.exe")));
+        }
+        finally
+        {
+            if (Directory.Exists(link)) Directory.Delete(link);
+            Directory.Delete(root, true);
+        }
+    }
 }
