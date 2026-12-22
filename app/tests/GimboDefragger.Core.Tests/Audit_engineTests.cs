@@ -400,6 +400,27 @@ public class Audit_engineTests
     }
 
     [Fact]
+    public void Closing_gaps_does_not_rewrite_a_big_file_for_a_tiny_gap()
+    {
+        var vol = Small(20_000);
+        var ids = new Ids();
+        vol.AddFile(ids.Item("x.dat", 100), [new Extent(0, 0, 100)]);
+        var tiny = ids.Item("klein.tmp", 4);
+        vol.AddFile(tiny, [new Extent(0, 100, 4)]);
+        var big = ids.Item("gross.dat", 6000);
+        vol.AddFile(big, [new Extent(0, 104, 6000)]);
+        vol.FinishSetup();
+        // eine Kleinigkeit vorn gelöscht: 16 KB Lücke vor 23 MB
+        vol.RemoveFile(tiny.Id);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol);
+        engine.Run(JobKind.Consolidate, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(104, vol.TruthOf(big.Id)[0].Lcn);
+        Assert.Equal(0, vol.MoveCalls);
+    }
+
+    [Fact]
     public void Closing_gaps_takes_the_rearmost_of_equal_files()
     {
         var vol = Small();

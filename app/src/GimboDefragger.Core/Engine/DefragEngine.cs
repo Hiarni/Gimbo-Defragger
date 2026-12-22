@@ -749,6 +749,10 @@ public sealed class DefragEngine
         var keyOf = new Dictionary<FileItem, SizeKey>(ReferenceEqualityComparer.Instance);
 
         bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && f.FirstLcn < limit;
+        // höchstens das Achtfache der Lücke (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
+        // was ohnehin nach hinten gehört, darf ganz
+        long minEvict = Math.Max(1, (16L << 20) / _m.Info.ClusterSize);
+        long EvictCap(FileItem f, long gapLen) => Back(f) ? maxEvict : Math.Min(maxEvict, Math.Max(gapLen * 8, minEvict));
         // gehört nach hinten: nie nach vorn in eine Lücke, nur beim Platzmachen nach hinten ausweichen
         bool Back(FileItem f) => _coldSet?.Contains(f) == true;
 
@@ -829,7 +833,7 @@ public sealed class DefragEngine
             FileItem? next = null;
             if (byStart.TryGetValue(gap.End, out var nf) && keyOf.ContainsKey(nf) && nf.FirstLcn == gap.End) next = nf;
             // was „nach vorn“ eben dorthin gelegt hat, nicht wieder nach hinten schieben (sonst bei jedem Lauf neu geschrieben)
-            if (next != null && next.Clusters <= maxEvict && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
+            if (next != null && next.Clusters <= EvictCap(next, gap.Length) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
             {
                 long target;
                 // hinterste passende Lücke bis limit (ragt die letzte darüber, zählt ihr Teil davor);
