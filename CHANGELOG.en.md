@@ -12,7 +12,7 @@
 
 </div>
 
-## 3.25.0
+## 3.25.1
 
 - **Protected start:** Schedule, autostart, Start menu and uninstalling go through a small starter that removes injected .NET variables
 - **Large files like Windows:** Pieces of 64 MB and more stay put, a grown VM file is no longer rewritten in full

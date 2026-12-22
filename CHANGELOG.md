@@ -12,7 +12,7 @@
 
 </div>
 
-## 3.25.0
+## 3.25.1
 
 - **Geschützter Start:** Zeitplan, Autostart, Startmenü und Deinstallieren laufen über einen kleinen Starter, der eingeschleuste .NET-Variablen entfernt
 - **Große Dateien wie bei Windows:** Stücke ab 64 MB bleiben liegen, eine gewachsene VM-Datei wird nicht mehr ganz neu geschrieben
