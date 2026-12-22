@@ -1820,6 +1820,16 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Noch laufendes Anlegen oder Löschen der Aufgabe „Fortsetzen“ (vor dem Beenden abwarten).</summary>
     public Task ResumeTaskPending => _resumeChain;
 
+    /// <summary>
+    /// Beim Start mit wartenden Läufen: die Aufgabe nicht nur als vorhanden annehmen (fehlte sie, legte ein späteres SetResumeTask(true) sie nie an),
+    /// sondern dem gewünschten Stand angleichen, auch eine übrig gebliebene entfernen, wenn Gimbo jetzt mit Windows startet.
+    /// </summary>
+    private void EnsureResumeTask()
+    {
+        _resumeTask = !(Settings.ResumeAfterRestart && !Settings.StartWithWindows);
+        SetResumeTask(true);
+    }
+
     /// <summary>Aufgabe „Fortsetzen“ nur, solange ein Lauf aktiv ist und Gimbo nicht ohnehin mit Windows startet.</summary>
     private void SetResumeTask(bool on)
     {
@@ -1893,7 +1903,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // es läuft schon etwas (z. B. die geplante Pflege): nicht dazwischenfunken, ResumeLeftovers übernimmt danach
             _leftovers.AddRange(Settings.Pending);
-            if (Settings.Pending.Count > 0) _resumeTask = true;
+            if (Settings.Pending.Count > 0) EnsureResumeTask();
             else RemoveResumeTask(); // alles abgelaufen: die Aufgabe auch wirklich entfernen
             return false;
         }
@@ -1903,10 +1913,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // nichts fortzusetzen: eine übrig gebliebene Aufgabe „Fortsetzen“ entfernen, aber nur, wenn auch nichts mehr wartet
             if (Settings.Pending.Count == 0) RemoveResumeTask();
-            else _resumeTask = true;
+            else EnsureResumeTask();
             return false;
         }
-        _resumeTask = true; // die Aufgabe gibt es noch; sie wird nach getaner Arbeit entfernt
+        EnsureResumeTask(); // wird nach getaner Arbeit entfernt
         // nur für die jetzt weitergehenden Läufe; später fortgesetzte bekommen keine, sonst ginge der PC womöglich Tage später aus
         _resumeAfter = after;
         try { await StartResumedAsync(jobs.Select(j => (j.Run, j.Drive!)).ToList()); }
