@@ -287,19 +287,20 @@ public static partial class AppUpdate
                 throw new InvalidOperationException(L.T("Keine Quelle für das Update.", "No source for the update."));
             }
 
-            // ohne Prüfsumme (nur lokale Testdateien) entscheidet die Versionsprüfung unten
-            if (release.Sha256 is { Length: 64 } expected)
-            {
-                string actual;
-                await using (var fs = File.OpenRead(source)) actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false)).ToLowerInvariant();
-                if (actual != expected)
-                    throw new InvalidOperationException(L.T("Das heruntergeladene Update ist beschädigt (Prüfsumme stimmt nicht). Es wurde nichts geändert.",
-                                                            "The downloaded update is damaged (checksum mismatch). Nothing was changed."));
-            }
-
             DeleteFile(newExe);
-            using (var zip = ZipFile.OpenRead(source))
+            // einmal öffnen und bis nach dem Auspacken gegen Schreiben sperren: sonst ließe sich das geprüfte Paket dazwischen tauschen
+            await using (var fs = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
+                // ohne Prüfsumme (nur lokale Testdateien) entscheidet die Versionsprüfung unten
+                if (release.Sha256 is { Length: 64 } expected)
+                {
+                    string actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false)).ToLowerInvariant();
+                    if (actual != expected)
+                        throw new InvalidOperationException(L.T("Das heruntergeladene Update ist beschädigt (Prüfsumme stimmt nicht). Es wurde nichts geändert.",
+                                                                "The downloaded update is damaged (checksum mismatch). Nothing was changed."));
+                    fs.Position = 0;
+                }
+                using var zip = new ZipArchive(fs, ZipArchiveMode.Read, leaveOpen: true);
                 // nur das Programm selbst, keine beliebige andere .exe im Paket
                 var entry = zip.Entries.FirstOrDefault(e => e.Name.Equals(ExeName, StringComparison.OrdinalIgnoreCase))
                             ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(OldExeName, StringComparison.OrdinalIgnoreCase))
