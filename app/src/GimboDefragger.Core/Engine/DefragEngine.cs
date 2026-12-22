@@ -497,6 +497,9 @@ public sealed class DefragEngine
 
     private bool _coldTooMuch;
 
+    /// <summary>Große alte Dateien, die bleiben, wo sie sind (überwiegen sie): nie als Füllung nach vorn holen.</summary>
+    private HashSet<FileItem>? _staySet;
+
     /// <summary>Vor dem ersten Schritt: was ans Ende kommt und wo der Bereich beginnt; Zersplitterte werden dort gleich am Stück abgelegt.</summary>
     private void PlanBack()
     {
@@ -515,6 +518,8 @@ public sealed class DefragEngine
         if (sum > used * 6 / 10)
         {
             _coldTooMuch = true;
+            // sonst holte „Lücken schließen“ genau sie nach vorn, und fällt der Anteil wieder unter 60 %, kämen sie zurück
+            _staySet = new HashSet<FileItem>(cold, ReferenceEqualityComparer.Instance);
             return;
         }
         long slack = Math.Max(_m.TotalClusters / 200, 1);
@@ -786,7 +791,7 @@ public sealed class DefragEngine
             var key = new SizeKey(f.Clusters, f.FirstLcn, nextKey++);
             keyOf[f] = key;
             byStart[f.FirstLcn] = f;
-            if (Back(f)) return;
+            if (Back(f) || _staySet?.Contains(f) == true) return;
             byKey[key.Key] = f;
             bySize.Add(key);
         }

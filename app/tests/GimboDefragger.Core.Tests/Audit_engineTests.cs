@@ -881,4 +881,32 @@ public class Audit_engineTests
         // die Restlücke wanderte sonst Datei für Datei nach hinten, jede einmal hin und einmal zurück (rund 38 000 Cluster)
         Assert.True(vol.ClustersMoved <= 2 * 4096 + 2000, $"{vol.ClustersMoved} Cluster für eine Lücke von 100");
     }
+
+    [Fact]
+    public void Old_large_files_stay_at_the_end_when_they_cross_sixty_percent()
+    {
+        var vol = Small(100_000);
+        var ids = new Ids();
+        var old = new DateTime(2000, 1, 1);
+        var ordinary = new List<FileItem>();
+        long lcn = 0;
+        for (int i = 0; i < 30; i++) { var f = ids.Item($"n{i}.dat", 1000); vol.AddFile(f, [new Extent(0, lcn, 1000)]); ordinary.Add(f); lcn += 1000; }
+        var films = new List<FileItem>();
+        for (int i = 0; i < 40; i++) { var f = ids.Item($"film{i}.mkv", 1000, old); vol.AddFile(f, [new Extent(0, lcn + 200, 1000)]); films.Add(f); lcn += 1100; }
+        vol.FinishSetup();
+        var s = ColdToEnd();
+        // 40 000 von 70 000 Clustern (57 %): die Filme kommen ans Ende
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        Assert.All(films, f => Assert.True(vol.TruthOf(f.Id)[0].Lcn >= 50_000));
+        // vier gewöhnliche gelöscht: 40 000 von 66 000 (60,6 %), die Filme bleiben jetzt, wo sie sind
+        for (int i = 0; i < 4; i++) vol.RemoveFile(ordinary[i].Id);
+        vol.FinishSetup();
+        long before = vol.ClustersMoved;
+        var again = Analyze(vol, s);
+        Engine(vol, again, s).Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, again);
+        int front = films.Count(f => vol.TruthOf(f.Id)[0].Lcn < 50_000);
+        Assert.True(front == 0, $"{front} Filme als Füllung nach vorn geholt ({vol.ClustersMoved - before} Cluster)");
+    }
 }
