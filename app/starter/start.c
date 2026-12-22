@@ -54,7 +54,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     wchar_t dir[32768];
     wcscpy_s(dir, 32768, exe);
     *wcsrchr(dir, L'\\') = 0;
-    STARTUPINFOW si = { sizeof si };
+    // wie gestartet (Verknüpfung, „Minimiert“): weitergeben, damit Taskleiste und Anheften zur Verknüpfung passen
+    STARTUPINFOW own, si = { sizeof si };
+    GetStartupInfoW(&own);
+    si.dwFlags = own.dwFlags & (STARTF_USESHOWWINDOW | STARTF_TITLEISLINKNAME | STARTF_TITLEISAPPID | STARTF_PREVENTPINNING);
+    si.wShowWindow = own.wShowWindow;
+    si.lpTitle = own.lpTitle;
     PROCESS_INFORMATION pi;
     if (!CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) return (int)GetLastError();
     CloseHandle(pi.hThread);

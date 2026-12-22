@@ -7,7 +7,7 @@ $env:PATH = "$(Split-Path $vswhere);$env:PATH" # vcvars sucht vswhere im PATH
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'MSVC (Visual Studio Build Tools mit C++) nicht gefunden' }
 New-Item -ItemType Directory -Force bin | Out-Null
-$cl = 'cl /nologo /O1 /MT /W4 /WX /GS /guard:cf /utf-8 /DUNICODE /D_UNICODE /Fobin\ start.c /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /CETCOMPAT /guard:cf /Brepro ' +
+$cl = 'rc /nologo /fobin\start.res start.rc && cl /nologo /O1 /MT /W4 /WX /GS /guard:cf /utf-8 /DUNICODE /D_UNICODE /Fobin\ start.c bin\start.res /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /CETCOMPAT /guard:cf /Brepro ' +
       '/MANIFEST:EMBED "/MANIFESTUAC:level=''requireAdministrator'' uiAccess=''false''" /OUT:bin\GimboStart.exe'
 cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && $cl"
 if ($LASTEXITCODE -ne 0) { throw "Starter: cl scheiterte (Exit-Code $LASTEXITCODE)" }

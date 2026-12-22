@@ -1,0 +1,26 @@
+// Name und Symbol fuer die UAC-Abfrage beim Start ueber Verknuepfung, Win+R oder Explorer-Menue
+#include <winver.h>
+
+1 ICON "..\\src\\GimboDefragger.App\\Assets\\GimboDefragger.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Gimbo Defragger"
+            VALUE "ProductName", "Gimbo Defragger"
+            VALUE "CompanyName", "Hiarni"
+            VALUE "OriginalFilename", "Gimbo Defragger Start.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
