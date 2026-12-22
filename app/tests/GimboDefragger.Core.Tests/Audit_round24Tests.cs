@@ -1,3 +1,6 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 
@@ -20,6 +23,36 @@ public class Audit_round24Tests
             Assert.Equal("1", Environment.GetEnvironmentVariable("GIMBO_TEST_KEEP"));
         }
         finally { Environment.SetEnvironmentVariable("GIMBO_TEST_KEEP", null); }
+    }
+
+    [Fact]
+    public void A_program_files_folder_that_users_may_change_is_not_safe_for_admin_tasks()
+    {
+        static DirectorySecurity Acl(SecurityIdentifier owner, params (WellKnownSidType Sid, FileSystemRights Rights, PropagationFlags Prop)[] rules)
+        {
+            var s = new DirectorySecurity();
+            s.SetAccessRuleProtection(true, false);
+            s.SetOwner(owner);
+            foreach (var (sid, rights, prop) in rules)
+                s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid, null), rights,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, prop, AccessControlType.Allow));
+            return s;
+        }
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        // wie unter „Programme“ üblich: Benutzer nur lesen, Ersteller-Besitzer nur vererbt
+        var normal = Acl(admins, (WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl, PropagationFlags.None),
+            (WellKnownSidType.LocalSystemSid, FileSystemRights.FullControl, PropagationFlags.None),
+            (WellKnownSidType.BuiltinUsersSid, FileSystemRights.ReadAndExecute, PropagationFlags.None),
+            (WellKnownSidType.CreatorOwnerSid, FileSystemRights.FullControl, PropagationFlags.InheritOnly));
+        Assert.False(WindowsTasks.WritableByOthers(normal));
+        // von einem anderen Setup für alle freigegeben, oder einem Benutzer gehörend
+        Assert.True(WindowsTasks.WritableByOthers(Acl(admins, (WellKnownSidType.BuiltinUsersSid, FileSystemRights.Modify, PropagationFlags.None))));
+        Assert.True(WindowsTasks.WritableByOthers(Acl(admins, (WellKnownSidType.AuthenticatedUserSid, FileSystemRights.Write, PropagationFlags.None))));
+        Assert.True(WindowsTasks.WritableByOthers(Acl(users, (WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl, PropagationFlags.None))));
+        // .NET unter „Programme“ ist so ein normaler Ordner
+        string dotnet = typeof(object).Assembly.Location;
+        if (WindowsTasks.UnsafeLocation(dotnet) == null) Assert.False(WindowsTasks.WritableByOthers(new DirectoryInfo(Path.GetDirectoryName(dotnet)!).GetAccessControl()));
     }
 
     [Fact]

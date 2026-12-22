@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Security;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
@@ -81,9 +83,46 @@ public static class WindowsTasks
     {
         string full = Path.GetFullPath(exePath);
         foreach (var root in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath))
-            if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return null;
+            if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !ChangeableByOthers(full)) return null;
         return Util.L.T("Geht nur, wenn Gimbo unter „Programme“ liegt (mit dem Setup neu installieren): Dieser Ordner (portable Version oder eigener Installationsordner) lässt sich von anderen Programmen ändern, die Gimbo dann ohne Rückfrage mit Administratorrechten starten würde.",
                         "Only available when Gimbo is in “Program Files” (reinstall with the setup): this folder (portable version or a custom install folder) can be changed by other programs, which Gimbo would then start with administrator rights without asking.");
+    }
+
+    /// <summary>Manche Programme geben ihren Ordner unter „Programme“ für alle frei: dort könnte jedes Programm die EXE tauschen.
+    /// Nicht lesbare Rechte zählen als änderbar.</summary>
+    private static bool ChangeableByOthers(string exe)
+    {
+        try
+        {
+            var dir = new DirectoryInfo(Path.GetDirectoryName(exe)!);
+            if (dir.Exists && WritableByOthers(dir.GetAccessControl())) return true;
+            var file = new FileInfo(exe);
+            return file.Exists && WritableByOthers(file.GetAccessControl());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return true;
+        }
+    }
+
+    private const FileSystemRights Changing = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteAttributes
+        | FileSystemRights.WriteExtendedAttributes | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles
+        | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | (FileSystemRights)0x50000000; // GENERIC_WRITE, GENERIC_ALL
+
+    /// <summary>Besitzer oder Schreibrecht bei jemand anderem als Administratoren, SYSTEM und Diensten (TrustedInstaller);
+    /// „Ersteller-Besitzer“ und andere nur vererbte Regeln gelten nicht für diesen Ordner selbst.</summary>
+    internal static bool WritableByOthers(FileSystemSecurity s)
+    {
+        static bool Trusted(SecurityIdentifier sid) =>
+            sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || sid.IsWellKnown(WellKnownSidType.LocalSystemSid)
+            || sid.Value.StartsWith("S-1-5-80-", StringComparison.Ordinal);
+        if (s.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !Trusted(owner)) return true;
+        foreach (FileSystemAccessRule r in s.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
+        {
+            if (r.AccessControlType != AccessControlType.Allow || (r.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+            if ((r.FileSystemRights & Changing) != 0 && r.IdentityReference is SecurityIdentifier sid && !Trusted(sid)) return true;
+        }
+        return false;
     }
 
     public static bool Exists(string name) => Run($"/Query /TN \"{name}\"", out _) == 0;
