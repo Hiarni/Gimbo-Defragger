@@ -408,7 +408,7 @@ public sealed class DefragEngine
                     {
                         // schon in wenige große Stücke gelegt und noch immer keine Lücke für das Ganze: so bleibt sie
                         if (_inPieces.Contains(f)) { ok = true; break; }
-                        if (MoveInFewPieces(f)) { ok = true; _inPieces.Add(f); }
+                        if (MoveInFewPieces(f)) { ok = true; _inPieces.Add(f); Unskip(f); }
                         else _noSpace.Add(f);
                         break;
                     }
@@ -1115,11 +1115,7 @@ public sealed class DefragEngine
         if (failed) return false;
         if (countAsMoved && _movedThisRun.Add(f)) _filesMoved++;
         // ein früherer Schritt fand keine Lücke, ein späterer hat sie zusammengefügt: nicht mehr „übersprungen“
-        if (f.Fragments <= 1 && _skippedThisRun.Remove(f))
-        {
-            _filesSkipped--;
-            _noSpace.Remove(f);
-        }
+        if (f.Fragments <= 1) Unskip(f);
         SetStatus(s => s with { FilesMoved = _filesMoved, BytesMoved = _bytesMoved });
         return true;
     }
@@ -1224,5 +1220,12 @@ public sealed class DefragEngine
     private void Skip(FileItem f)
     {
         if (_skippedThisRun.Add(f)) _filesSkipped++;
+    }
+
+    /// <summary>Ein früherer Schritt fand keine Lücke, ein späterer hat sie gelegt: nicht mehr „übersprungen“ (sonst zählte sie doppelt).</summary>
+    private void Unskip(FileItem f)
+    {
+        _noSpace.Remove(f);
+        if (_skippedThisRun.Remove(f)) _filesSkipped--;
     }
 }
