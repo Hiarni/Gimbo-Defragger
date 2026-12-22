@@ -111,6 +111,17 @@ jobs:
           Compress-Archive -Path 'publish\Gimbo Defragger.exe', 'publish\LICENSE.txt', 'publish\THIRD-PARTY-NOTICES.txt' -DestinationPath 'Gimbo-Defragger.zip' -CompressionLevel Optimal
           Get-Item 'publish\Gimbo Defragger.exe', 'Gimbo-Defragger.zip', 'Gimbo-Defragger-Update.zip' | Format-Table Name, Length
 
+      # vor Inno Setup (choco) hochladen: Code aus späteren Schritten kann die Pakete, deren Prüfsummen signiert werden, nicht mehr ändern
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: ${{ steps.version.outputs.version == '' }}
+        with:
+          name: Gimbo-Defragger-Pakete
+          path: |
+            Gimbo-Defragger.zip
+            Gimbo-Defragger-Update.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Setup bauen (Inno Setup, Installation unter Programme)
         shell: pwsh
         run: |
@@ -157,10 +168,7 @@ jobs:
         continue-on-error: ${{ steps.version.outputs.version == '' }}
         with:
           name: Gimbo-Defragger
-          path: |
-            Gimbo-Defragger.zip
-            Gimbo-Defragger-Update.zip
-            setup-out/Gimbo-Defragger-Setup.exe
+          path: setup-out/Gimbo-Defragger-Setup.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -186,6 +194,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Gimbo-Defragger
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Gimbo-Defragger-Pakete
 
       - name: Release als Entwurf anlegen
         shell: pwsh
