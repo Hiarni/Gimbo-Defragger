@@ -138,7 +138,7 @@ public static partial class AppUpdate
     }
 
     /// <summary>Immer die Liste: ein neueres unsigniertes Release (gekapertes Konto) darf ein späteres signiertes nicht verdecken.</summary>
-    public static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repo}/releases?per_page=15");
+    public static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repo}/releases?per_page=100");
 
     /// <summary>Nur die Suche; der Client wartet für Downloads bis zu 15 Minuten.</summary>
     public static TimeSpan CheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
