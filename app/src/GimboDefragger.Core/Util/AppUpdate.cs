@@ -74,10 +74,10 @@ public static partial class AppUpdate
 
     public const int Alpha = 0, Beta = 1, Rc = 2, Final = 3;
 
-    [GeneratedRegex(@"\d+\.\d+(?:\.\d+)?-(?<s>alpha|beta|rc|pre|preview)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\d+\.\d+(?:\.\d+)?-(?<s>[A-Za-z]+)", RegexOptions.IgnoreCase)]
     private static partial Regex StageRx();
 
-    /// <summary>"0.9.1-beta+abc" → Beta; ohne Zusatz die fertige Version.</summary>
+    /// <summary>"0.9.1-beta+abc" → Beta; ohne Zusatz die fertige Version; ein unbekannter Zusatz ("-test") gilt als Alpha, nie als fertig.</summary>
     public static int ParseStage(string? text)
     {
         var m = StageRx().Match(text ?? "");

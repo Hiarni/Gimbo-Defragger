@@ -142,4 +142,18 @@ public class Audit_round24Tests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Theory]
+    [InlineData("3.1.0", AppUpdate.Final)]
+    [InlineData("3.1.0-beta", AppUpdate.Beta)]
+    [InlineData("3.1.0-beta.2+abc", AppUpdate.Beta)]
+    [InlineData("3.1.0-rc1", AppUpdate.Rc)]
+    [InlineData("3.1.0-RC", AppUpdate.Rc)]
+    [InlineData("3.1.0-test", AppUpdate.Alpha)]
+    [InlineData("v3.1.0-hotfix1", AppUpdate.Alpha)]
+    public void An_unknown_tag_suffix_counts_as_a_prerelease_not_as_final(string text, int stage)
+    {
+        // sonst bekäme ein Beta-Nutzer „3.1.0-test“ als fertige 3.1.0 und die echte 3.1.0 gälte nicht als neuer
+        Assert.Equal(stage, AppUpdate.ParseStage(text));
+    }
 }
