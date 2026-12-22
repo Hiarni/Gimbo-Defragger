@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Windows;
-using System.Windows.Data;
 using GimboDefragger.App.Controls;
 using GimboDefragger.App.ViewModels;
 using GimboDefragger.Core.Health;

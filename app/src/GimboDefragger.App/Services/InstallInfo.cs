@@ -1,4 +1,3 @@
-using System.IO;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Settings;
 using Microsoft.Win32;

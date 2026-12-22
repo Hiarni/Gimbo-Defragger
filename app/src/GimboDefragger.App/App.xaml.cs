@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -9,7 +8,6 @@ using GimboDefragger.App.Controls;
 using GimboDefragger.App.Services;
 using GimboDefragger.App.ViewModels;
 using GimboDefragger.Core.Automation;
-using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 using Wpf.Ui.Appearance;

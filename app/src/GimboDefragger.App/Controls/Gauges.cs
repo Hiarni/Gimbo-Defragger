@@ -1,7 +1,5 @@
-using System.Collections;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace GimboDefragger.App.Controls;
 

@@ -6,7 +6,6 @@ using GimboDefragger.App.Controls;
 using GimboDefragger.App.Services;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Engine;
-using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 

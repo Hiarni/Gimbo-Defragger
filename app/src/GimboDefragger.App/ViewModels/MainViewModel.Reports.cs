@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.Input;
 using GimboDefragger.App.Controls;
 using GimboDefragger.App.Services;
 using GimboDefragger.Core.Automation;
-using GimboDefragger.Core.Engine;
 using GimboDefragger.Core.Util;
 
 namespace GimboDefragger.App.ViewModels;

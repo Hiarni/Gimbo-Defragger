@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using GimboDefragger.Core.Model;
-using Microsoft.Win32.SafeHandles;
 
 namespace GimboDefragger.Core.Volumes;
 
@@ -8,16 +7,14 @@ namespace GimboDefragger.Core.Volumes;
 internal sealed unsafe class MftScanner
 {
     private readonly WindowsVolume _vol;
-    private readonly SafeFileHandle _handle;
     private readonly Native.NTFS_VOLUME_DATA _d;
     private readonly VolumeInfo _info;
     private readonly int _recSize;
     private readonly long _clusterSize;
 
-    public MftScanner(WindowsVolume vol, SafeFileHandle handle, Native.NTFS_VOLUME_DATA d, VolumeInfo info)
+    public MftScanner(WindowsVolume vol, Native.NTFS_VOLUME_DATA d, VolumeInfo info)
     {
         _vol = vol;
-        _handle = handle;
         _d = d;
         _info = info;
         _recSize = d.BytesPerFileRecordSegment;

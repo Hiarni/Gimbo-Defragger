@@ -348,7 +348,7 @@ public sealed unsafe class WindowsVolume : IVolume
             BitmapBlocked = true;
             if (Info.IsNtfs && _hasNtfsData)
             {
-                try { bitmap = new MftScanner(this, _volume, _ntfs, Info).ReadVolumeBitmap(ct); }
+                try { bitmap = new MftScanner(this, _ntfs, Info).ReadVolumeBitmap(ct); }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception rx)
                 {
@@ -372,7 +372,7 @@ public sealed unsafe class WindowsVolume : IVolume
         {
             try
             {
-                var scanner = new MftScanner(this, _volume, _ntfs, Info);
+                var scanner = new MftScanner(this, _ntfs, Info);
                 var model = scanner.Scan(bitmap, MftZone, progress, ct);
                 if (BitmapBlocked)
                 {
