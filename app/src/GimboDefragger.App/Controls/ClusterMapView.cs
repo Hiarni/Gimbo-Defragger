@@ -36,7 +36,7 @@ public sealed class ClusterMapView : FrameworkElement
 
     public static readonly DependencyProperty MapStyleProperty = DependencyProperty.Register(
         nameof(MapStyle), typeof(MapStyle), typeof(ClusterMapView),
-        new FrameworkPropertyMetadata(MapStyle.Flat, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((ClusterMapView)d).Relayout(requestMap: false)));
+        new FrameworkPropertyMetadata(MapStyle.Flat, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((ClusterMapView)d).Relayout()));
 
     public MapStyle MapStyle
     {
@@ -154,8 +154,7 @@ public sealed class ClusterMapView : FrameworkElement
     }
 
     /// <summary>Neu aufteilen (Größe, Kästchengröße, Stil oder DPI geändert).</summary>
-    /// <param name="requestMap">Neue Karte anfordern; ohne nur bei geänderter Kästchenzahl (ein Stilwechsel ändert höchstens die Fuge).</param>
-    public void Relayout(bool requestMap = true)
+    public void Relayout()
     {
         var dpi = VisualTreeHelper.GetDpi(this);
         double w = ActualWidth, h = ActualHeight;
@@ -169,7 +168,7 @@ public sealed class ClusterMapView : FrameworkElement
         _rows = Math.Max(1, (ph + _gapPx) / (_cellPx + _gapPx));
         int bw = _cols * (_cellPx + _gapPx) - _gapPx, bh = _rows * (_cellPx + _gapPx) - _gapPx;
         _bmp = new WriteableBitmap(Math.Max(1, bw), Math.Max(1, bh), 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Bgra32, null);
-        if (requestMap || _cols * _rows != oldCells || _map == null)
+        if (_cols * _rows != oldCells || _map == null)
         {
             var m = MapRequested?.Invoke(_cols * _rows);
             if (m != null) _map = m;

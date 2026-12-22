@@ -763,7 +763,8 @@ public sealed partial class MainViewModel : ObservableObject
         _cells = Math.Max(1, cells);
         var m = Selected?.Model;
         if (m == null) return null;
-        var map = m.BuildMap(_cells);
+        // die Karte des Modells wird bei jedem Umzug nachgeführt: bei gleicher Kästchenzahl weiterverwenden (z. B. Seitenwechsel)
+        var map = m.Map is { } live && live.Cells == _cells ? live : m.BuildMap(_cells);
         UpdateMapInfo(map);
         return map;
     }
