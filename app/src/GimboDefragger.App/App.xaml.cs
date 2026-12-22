@@ -1047,7 +1047,9 @@ public partial class App
                     _settings.ResumeAfter = null;
                     _settings.Save();
                 }
-                // Kein Neustart (abgelehnt oder gescheitert): die laufende Version zurücklegen, sonst hinge jedes weitere Update an der .old
+                // Kein Neustart (abgelehnt oder gescheitert): die laufende Version zurücklegen, sonst hinge jedes weitere Update an der .old.
+                // Automatisch: erst nach der nächsten Suche wieder versuchen, sonst jede Stunde Download, Tausch und Dialog
+                if (auto) _autoFailed = release;
                 AppUpdate.Unswap(exe);
                 OfferUpdateAgain(vm, release);
             }
