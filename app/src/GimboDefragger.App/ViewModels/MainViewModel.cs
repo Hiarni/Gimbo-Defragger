@@ -2123,7 +2123,16 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void PauseSelected() => Selected?.PauseResume();
+    private void PauseSelected()
+    {
+        if (Selected is not { } d) return;
+        bool resume = d.IsPaused;
+        d.PauseResume();
+        // wie „Alle pausieren“, nur für dieses Laufwerk: von Hand pausiert setzt die Automatik nicht fort, von Hand fortgesetzt pausiert sie nicht wieder
+        _autoPausedDrives.Remove(d);
+        _batteryPausedDrives.Remove(d);
+        if (resume) _autoJobs.Remove(d);
+    }
 
     [RelayCommand]
     private void StopSelected()
