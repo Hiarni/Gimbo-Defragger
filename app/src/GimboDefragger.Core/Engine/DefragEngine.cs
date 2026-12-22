@@ -883,7 +883,7 @@ public sealed class DefragEngine
             // käme sonst nach vorn und, wieder alt, zurück ans Ende (je Änderung zweimal ganz geschrieben)
             var large = all.Where(f => f.Movable && (f.Flags & FileFlags.Large) != 0).ToList();
             long largeStart = _m.TotalClusters - Math.Max(_m.TotalClusters / 200, 1) - large.Sum(f => f.Clusters);
-            foreach (var f in large) if (!Back(f) && f.FirstLcn >= largeStart) atEnd.Add(f);
+            foreach (var f in large) if (!Back(f) && !IsHot(f) && f.FirstLcn >= largeStart) atEnd.Add(f);
         }
         foreach (var f in all) AddIdx(f);
 
