@@ -45,8 +45,6 @@ public class Audit_engineTests
 
         public VolumeInfo Info => sim.Info;
 
-        public ClusterBitmap ReadBitmap(CancellationToken ct) => sim.ReadBitmap(ct);
-
         public bool IsFreeNow(long lcn, long count) => !IsGone && sim.IsFreeNow(lcn, count);
 
         public VolumeModel Scan(IProgress<ScanProgress>? progress, CancellationToken ct) => sim.Scan(progress, ct);

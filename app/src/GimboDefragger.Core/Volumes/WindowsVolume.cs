@@ -478,7 +478,7 @@ public sealed unsafe class WindowsVolume : IVolume
                 if (f.Clusters > 0 && f.Extents.FirstOrDefault(x => !x.IsVirtual) is { Length: > 0 } first && !seenStart.Add(first.Lcn)) continue;
                 found += f.Clusters;
                 files.Add(f);
-                if (++seen % 500 == 0) progress?.Report(new ScanProgress("tree", Math.Min(found, usedClusters), usedClusters, seen));
+                if (++seen % 500 == 0) progress?.Report(new ScanProgress(Math.Min(found, usedClusters), usedClusters));
             }
         }
 

@@ -10,7 +10,6 @@ public sealed record VolumeStats
     /// <summary>Davon verschiebbar (nicht ausgeschlossen, gesperrt, komprimiert); null = unbekannt (Werte von Windows), dann gilt <see cref="FragmentedClusters"/>.</summary>
     public long? MovableFragmentedClusters { get; init; }
     public long FileClusters { get; init; }
-    public long UsedClusters { get; init; }
     public long FreeClusters { get; init; }
     /// <summary>Freier Platz ohne MFT-Reserve, also der Platz, auf den sich Lücken und größte Lücke beziehen (0 = unbekannt).</summary>
     public long FreeUsable { get; init; }
@@ -137,7 +136,6 @@ public sealed class VolumeModel
                 FragmentedClusters = fragClusters,
                 MovableFragmentedClusters = movableFrag,
                 FileClusters = fileClusters,
-                UsedClusters = TotalClusters - free,
                 FreeClusters = free,
                 FreeUsable = Free.TotalFree,
                 FreeGaps = Free.GapCount,

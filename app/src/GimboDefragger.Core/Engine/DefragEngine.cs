@@ -263,13 +263,9 @@ public sealed class DefragEngine
             FilesMoved = _filesMoved,
             FilesSkipped = _filesSkipped,
             BytesMoved = _bytesMoved,
-            FragmentedBefore = before.FragmentedFiles,
-            FragmentedAfter = after.FragmentedFiles,
             FragmentationBefore = before.Fragmentation,
             FragmentationAfter = after.Fragmentation,
             ActionableAfter = after.ActionableFragmentation,
-            GapsBefore = before.FreeGaps,
-            GapsAfter = after.FreeGaps,
             Duration = _clock.Elapsed,
             Notes = _notes.ToList(),
         };

@@ -73,16 +73,12 @@ public sealed record RunReport
     public long FilesMoved { get; init; }
     public long FilesSkipped { get; init; }
     public long BytesMoved { get; init; }
-    public long FragmentedBefore { get; init; }
-    public long FragmentedAfter { get; init; }
     public double FragmentationBefore { get; init; }
     public double FragmentationAfter { get; init; }
     /// <summary>Behebbarer Anteil (ohne ausgeschlossene und gesperrte Dateien), Maß für Automatik und Grenze; null bei älteren Einträgen.</summary>
     public double? ActionableAfter { get; init; }
     /// <summary>Vorher und nachher wirklich gemessen (false: Windows-Optimierung ohne Vorher- oder Nachher-Wert).</summary>
     public bool FragMeasured { get; init; } = true;
-    public long GapsBefore { get; init; }
-    public long GapsAfter { get; init; }
     public TimeSpan Duration { get; init; }
     public List<string> Notes { get; init; } = new();
 

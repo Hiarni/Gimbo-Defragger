@@ -255,42 +255,4 @@ internal static class MftParser
         }
         return list;
     }
-
-    /// <summary>Schreibt eine Laufliste (für Tests).</summary>
-    public static byte[] EncodeRuns(IEnumerable<Extent> extents)
-    {
-        var bytes = new List<byte>();
-        long prev = 0;
-        foreach (var e in extents)
-        {
-            var len = Le(e.Length, false);
-            if (e.IsVirtual)
-            {
-                bytes.Add((byte)len.Length);
-                bytes.AddRange(len);
-                continue;
-            }
-            var off = Le(e.Lcn - prev, true);
-            prev = e.Lcn;
-            bytes.Add((byte)(len.Length | (off.Length << 4)));
-            bytes.AddRange(len);
-            bytes.AddRange(off);
-        }
-        bytes.Add(0);
-        return bytes.ToArray();
-
-        static byte[] Le(long v, bool signed)
-        {
-            var b = new List<byte>();
-            do
-            {
-                b.Add((byte)(v & 0xFF));
-                v >>= 8;
-            }
-            while (signed
-                ? !((v == 0 && (b[^1] & 0x80) == 0) || (v == -1 && (b[^1] & 0x80) != 0))
-                : v != 0);
-            return b.ToArray();
-        }
-    }
 }

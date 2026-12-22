@@ -59,7 +59,7 @@ internal sealed unsafe class MftScanner
                     asm.Add(r);
                 }
                 vOfs += len;
-                progress?.Report(new ScanProgress("mft", vOfs / _recSize, records, asm.Count));
+                progress?.Report(new ScanProgress(vOfs / _recSize, records));
             }
         }
         finally { NativeMemory.AlignedFree(buf); }
@@ -300,9 +300,6 @@ internal sealed class MftAssembler(VolumeInfo info)
     private readonly Dictionary<long, Partial> _partials = new();
     private readonly List<FileItem> _files = new();
     private readonly Dictionary<long, (long Parent, string Name)> _dirParents = new();
-
-    /// <summary>Bisher gesammelte Einträge (für den Fortschritt).</summary>
-    public int Count => _files.Count + _partials.Count;
 
     public void Add(MftRecord r)
     {

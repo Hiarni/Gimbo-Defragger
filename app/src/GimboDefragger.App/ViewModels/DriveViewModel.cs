@@ -357,7 +357,6 @@ public sealed partial class DriveViewModel : ObservableObject
                 FileClusters = frag == null ? 0 : 1000,
                 FragmentedClusters = frag is { } f ? (long)Math.Round(f * 1000) : 0,
                 FreeClusters = Info.FreeBytes / Math.Max(1, Info.ClusterSize),
-                UsedClusters = Info.UsedBytes / Math.Max(1, Info.ClusterSize),
                 ClusterSize = Info.ClusterSize,
             };
             Finish(keepBusy);

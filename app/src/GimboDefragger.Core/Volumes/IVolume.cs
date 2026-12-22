@@ -19,7 +19,7 @@ public enum MoveResult
     Refused,
 }
 
-public sealed record ScanProgress(string Phase, long Done, long Total, long Files);
+public sealed record ScanProgress(long Done, long Total);
 
 /// <summary>Das Laufwerk ist nicht mehr erreichbar (abgezogen oder ausgehängt). Der Lauf bzw. die Analyse endet mit Fehler.</summary>
 public sealed class VolumeLostException() : IOException(Util.L.T(
@@ -30,9 +30,6 @@ public sealed class VolumeLostException() : IOException(Util.L.T(
 public interface IVolume : IDisposable
 {
     VolumeInfo Info { get; }
-
-    /// <summary>Belegung frisch vom Dateisystem.</summary>
-    ClusterBitmap ReadBitmap(CancellationToken ct);
 
     /// <summary>Sind die Cluster jetzt gerade frei (frisch gelesen)?</summary>
     bool IsFreeNow(long lcn, long count);

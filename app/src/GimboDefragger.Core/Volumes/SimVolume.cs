@@ -188,7 +188,7 @@ public sealed class SimVolume : IVolume
                 };
                 f.Update();
                 files.Add(f);
-                if (++i % 5000 == 0) progress?.Report(new ScanProgress("files", i, _files.Count, i));
+                if (++i % 5000 == 0) progress?.Report(new ScanProgress(i, _files.Count));
             }
             var model = new VolumeModel(Info, ReadBitmap(ct), files, MftZone) { ScanMethod = "Simulation" };
             return model;

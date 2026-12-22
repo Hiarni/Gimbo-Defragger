@@ -7,11 +7,49 @@ namespace GimboDefragger.Core.Tests;
 
 public class MftParserTests
 {
+    /// <summary>Schreibt eine Laufliste (Gegenstück zu MftParser.DecodeRuns).</summary>
+    private static byte[] EncodeRuns(IEnumerable<Extent> extents)
+    {
+        var bytes = new List<byte>();
+        long prev = 0;
+        foreach (var e in extents)
+        {
+            var len = Le(e.Length, false);
+            if (e.IsVirtual)
+            {
+                bytes.Add((byte)len.Length);
+                bytes.AddRange(len);
+                continue;
+            }
+            var off = Le(e.Lcn - prev, true);
+            prev = e.Lcn;
+            bytes.Add((byte)(len.Length | (off.Length << 4)));
+            bytes.AddRange(len);
+            bytes.AddRange(off);
+        }
+        bytes.Add(0);
+        return bytes.ToArray();
+
+        static byte[] Le(long v, bool signed)
+        {
+            var b = new List<byte>();
+            do
+            {
+                b.Add((byte)(v & 0xFF));
+                v >>= 8;
+            }
+            while (signed
+                ? !((v == 0 && (b[^1] & 0x80) == 0) || (v == -1 && (b[^1] & 0x80) != 0))
+                : v != 0);
+            return b.ToArray();
+        }
+    }
+
     [Fact]
     public void Runs_roundtrip_with_negative_offsets_and_sparse()
     {
         Extent[] e = [new(0, 5000, 16), new(16, 1200, 300), new(316, -1, 64), new(380, 900_000_000, 3), new(383, 7, 1)];
-        var bytes = MftParser.EncodeRuns(e);
+        var bytes = EncodeRuns(e);
         var back = MftParser.DecodeRuns(bytes, 0);
         Assert.Equal(e, back);
     }
@@ -113,7 +151,7 @@ public class MftParserTests
         Encoding.Unicode.GetBytes(name).CopyTo(fn, 66);
         pos = Resident(b, pos, MftParser.AttrFileName, fn);
         // $DATA nicht-resident
-        var rl = MftParser.EncodeRuns(runs);
+        var rl = EncodeRuns(runs);
         int len = (64 + rl.Length + 7) & ~7;
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos), MftParser.AttrData);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(pos + 4), (uint)len);

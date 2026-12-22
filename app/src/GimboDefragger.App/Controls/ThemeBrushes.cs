@@ -280,8 +280,4 @@ public static class ThemeBrushes
     /// <summary>Schrift in der Farbe von <paramref name="source"/>, auf deren Tönung (Deckkraft <paramref name="tint"/>) mindestens 4,5:1.</summary>
     public static SolidColorBrush ReadableText(Brush? source, double tint) =>
         Derive(source, c => Contrast.Readable(c, Contrast.Over(Contrast.WithAlpha(c, tint), Base), TextMin));
-
-    /// <summary>Symbol in der Farbe von <paramref name="source"/>, auf deren Tönung mindestens 3:1.</summary>
-    public static SolidColorBrush ReadableGraphic(Brush? source, double tint) =>
-        Derive(source, c => Contrast.Readable(c, Contrast.Over(Contrast.WithAlpha(c, tint), Card), GraphicMin));
 }
