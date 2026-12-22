@@ -364,7 +364,7 @@ public sealed class AppSettings
             // erst das Kennzeichen: die Frage nach dem Ziel kann auf FAT oder manchen NAS mit Fehler statt „keine Verknüpfung“ antworten
             if (!info.Exists || !info.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
             // oberhalb der beiden Ordner (nur ohne RedirectionGuard): vom System angelegte Verknüpfungen sind kein Angriff
-            if (p.Length <= stop.Length && OwnedBySystem(info)) continue;
+            if (p.Length <= stop.Length && OnlyAdminsCanChange(info)) continue;
             try
             {
                 if (info.LinkTarget != null) return p; // nur echte Verknüpfungen, keine OneDrive-Platzhalter
@@ -377,14 +377,16 @@ public sealed class AppSettings
         return null;
     }
 
-    /// <summary>Besitzer Administratoren, SYSTEM oder TrustedInstaller: ohne Adminrechte nicht anzulegen.</summary>
-    private static bool OwnedBySystem(FileSystemInfo info)
+    /// <summary>
+    /// Besitzer Administratoren, SYSTEM oder ein Dienst, und niemand sonst darf sie ändern: ohne Adminrechte weder anzulegen
+    /// noch umzubiegen (eine einmal mit Adminrechten angelegte Verknüpfung kann vom Profil Schreibrechte erben).
+    /// </summary>
+    private static bool OnlyAdminsCanChange(FileSystemInfo info)
     {
         try
         {
-            var owner = (info is DirectoryInfo d ? (System.Security.AccessControl.FileSystemSecurity)d.GetAccessControl() : ((FileInfo)info).GetAccessControl())
-                .GetOwner(typeof(System.Security.Principal.SecurityIdentifier))?.Value;
-            return owner is "S-1-5-32-544" or "S-1-5-18" or "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+            return !Automation.WindowsTasks.WritableByOthers(info is DirectoryInfo d
+                ? d.GetAccessControl() : ((FileInfo)info).GetAccessControl());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
