@@ -93,6 +93,8 @@ public partial class App
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // vor allem anderen: nichts aus der Umgebung des Benutzers soll den Prozess mit Adminrechten steuern
+        ProcessGuard.ClearWebView2Environment();
         base.OnStartup(e);
         var args = e.Args;
         if (Has(args, "--deinstallieren"))
