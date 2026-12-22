@@ -7,6 +7,8 @@
 #ifndef SourceDir
   #define SourceDir "..\publish"
 #endif
+; VersionInfoVersion nimmt nur Zahlen: "3.1.0-beta" wird zu "3.1.0"
+#define NumVersion Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)
 #define AppName "Gimbo Defragger"
 #define AppExe "Gimbo Defragger.exe"
 #define RepoUrl "https://github.com/Hiarni/Gimbo-Defragger"
@@ -21,7 +23,7 @@ AppPublisherURL=https://github.com/Hiarni
 AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
 AppCopyright=Copyright (c) 2026 Hiarni
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumVersion}
 VersionInfoDescription={#AppName} Setup
 PrivilegesRequired=admin
 DefaultDirName={autopf}\{#AppName}
