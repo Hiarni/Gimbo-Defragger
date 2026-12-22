@@ -200,7 +200,7 @@ public sealed class DefragEngine
                     {
                         long limit = Math.Min(_backStart, _m.TotalClusters);
                         long firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
-                        work = Math.Max(0, limit - firstGap - _m.Free.TotalFree);
+                        work = Math.Max(0, limit - firstGap - _m.Free.TotalFree - StayingIn(firstGap, limit));
                         long dataEnd = DataEnd(limit, firstGap);
                         span1 = Math.Max(0, dataEnd - firstGap);
                         // findet „nach hinten“ jetzt keinen Platz für alles, schließt ein zweites Mal ab der vordersten davon: die Arbeit nach Strecke aufteilen
@@ -616,6 +616,17 @@ public sealed class DefragEngine
         });
     }
 
+    /// <summary>Daten in [from, to), die „Lücken schließen“ nicht verschiebt (unbeweglich, große alte, die bleiben): für die Schätzung der Arbeit.</summary>
+    private long StayingIn(long from, long to)
+    {
+        long sum = 0;
+        foreach (var f in _m.Files)
+            if (!f.Movable || _staySet?.Contains(f) == true)
+                foreach (var e in f.Extents)
+                    if (!e.IsVirtual && e.Length > 0 && e.Lcn < to && e.End > from) sum += Math.Min(e.End, to) - Math.Max(e.Lcn, from);
+        return sum;
+    }
+
     /// <summary>Große, selten genutzte Dateien, die nach hinten kommen (null: nichts nach hinten).</summary>
     private HashSet<FileItem>? _coldSet;
 
@@ -971,8 +982,24 @@ public sealed class DefragEngine
         // übersprungene Lücken auch nicht (sonst stünde der Balken beim letzten Verschieben weit vor dem Ende und spränge auf 100 %), der
         // Bereich ab _evictEnd auch nicht (dorthin weicht nichts aus, er bliebe ohne Arbeit übrig)
         long countEnd = Math.Max(firstGap, Math.Min(spanEnd, _evictEnd));
+        // was hier nie verschoben wird (bleibt stehen, gehört nach hinten, unbeweglich) ist auch keine Arbeit
+        var stay = new List<(long Lcn, long End)>();
+        foreach (var f in all)
+            if (!Candidate(f) || Back(f))
+                foreach (var e in f.Extents)
+                    if (!e.IsVirtual && e.Length > 0 && e.Lcn < countEnd && e.End > firstGap)
+                        stay.Add((Math.Max(e.Lcn, firstGap), Math.Min(e.End, countEnd)));
+        stay.Sort();
+        var staySum = new long[stay.Count + 1];
+        for (int i = 0; i < stay.Count; i++) staySum[i + 1] = staySum[i] + stay[i].End - stay[i].Lcn;
+        long StayBefore(long x)
+        {
+            int lo = 0, hi = stay.Count;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (stay[mid].Lcn < x) lo = mid + 1; else hi = mid; }
+            return lo == 0 ? 0 : staySum[lo] - Math.Max(0, stay[lo - 1].End - x);
+        }
         long total;
-        lock (_m.Sync) total = Math.Max(1, countEnd - firstGap - FreeIn(firstGap, countEnd - firstGap).Sum(r => r.Length));
+        lock (_m.Sync) total = Math.Max(1, countEnd - firstGap - FreeIn(firstGap, countEnd - firstGap).Sum(r => r.Length) - staySum[^1]);
         BeginPhase(total);
         long skipped = 0, reported = 0;
         LcnRange current = default;
@@ -1002,7 +1029,8 @@ public sealed class DefragEngine
             lock (_m.Sync) g = _m.Free.GapAtOrAfter(cursor);
             if (g is not { } gap || gap.Lcn >= limit) break;
             current = gap;
-            long done = Math.Min(gap.Lcn, countEnd) - firstGap - skipped;
+            long at = Math.Min(gap.Lcn, countEnd);
+            long done = at - firstGap - skipped - StayBefore(at);
             if (done > reported) { Advance(done - reported); reported = done; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
             // hinter dem Ende der vorigen: eine andere Lücke, nicht der Rest der vorigen

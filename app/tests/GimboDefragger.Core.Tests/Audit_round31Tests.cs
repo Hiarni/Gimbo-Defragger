@@ -125,4 +125,23 @@ public class Audit_round31Tests
         string old = xml.Replace("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", "<DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>");
         Assert.False(ScheduleCheck.Matches(old, s, exe));
     }
+    [Theory]
+    [InlineData(7, 0.85)]
+    [InlineData(7, 0.6)]
+    [InlineData(2, 0.85)]
+    public void Closing_gaps_progress_ignores_files_that_stay(int seed, double fill)
+    {
+        // große alte Dateien, die stehen bleiben, sind keine Arbeit: sonst stand der Balken beim letzten Verschieben bei 50 %
+        var sim = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 2500, Seed = seed, Fill = fill, LargeShare = 0.05, Locked = 3 });
+        var s = new AppSettings { LargeFileMb = 8 };
+        var m = Analyzer.Analyze(sim, s, null, CancellationToken.None);
+        m.BuildMap(500);
+        var e = new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero, ChunkClusters = 1000 };
+        double last = 0;
+        int moves = 0;
+        e.AfterEachMove = _ => { last = e.Status.Overall; moves++; };
+        e.Run(JobKind.Consolidate, CancellationToken.None);
+        Assert.True(moves > 0);
+        Assert.True(last > 0.85, $"Balken beim letzten Verschieben {last:P1}");
+    }
 }
