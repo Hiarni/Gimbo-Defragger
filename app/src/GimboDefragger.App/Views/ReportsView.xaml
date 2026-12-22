@@ -74,7 +74,7 @@
             </DockPanel>
             <Border Grid.Row="1" Padding="8" Style="{StaticResource Card}">
                 <Grid>
-                    <StackPanel Margin="0,32" HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="{Binding Reports.Count, Converter={x:Static c:UiConverters.ZeroVisible}}">
+                    <StackPanel Margin="0,32" HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="{Binding ReportsEmpty, Converter={StaticResource Vis}}">
                         <c:UiIconBadge HorizontalAlignment="Center" Size="56" Symbol="DocumentBulletList24" Tone="Neutral" />
                         <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" Style="{StaticResource H2}" Text="{l:T 'Noch keine Berichte', 'No reports yet'}" />
                         <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Erstelle oben einen Bericht oder lass nach jedem Lauf einen speichern.', 'Create a report above or have one saved after every run.'}" />

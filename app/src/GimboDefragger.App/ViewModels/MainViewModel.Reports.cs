@@ -145,7 +145,11 @@ public sealed partial class MainViewModel
             foreach (var f in ReportFiles.List(ReportFolder)) Reports.Add(new ReportRow(f));
         OnPropertyChanged(nameof(ReportSummary));
         OnPropertyChanged(nameof(ReportOverallHint));
+        OnPropertyChanged(nameof(ReportsEmpty));
     }
+
+    /// <summary>„Noch keine Berichte“ nur, wenn der Ordner geantwortet hat; sonst sagt die Zeile darüber, dass er schläft.</summary>
+    public bool ReportsEmpty => Reports.Count == 0 && !_reportFolderAsleep;
 
     private List<HistoryEntry> AllHistory() => RunHistory.Load();
 
