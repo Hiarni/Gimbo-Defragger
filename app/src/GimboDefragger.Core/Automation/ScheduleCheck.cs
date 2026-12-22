@@ -121,13 +121,14 @@ public static class ScheduleCheck
         error = null;
         if (!s.ScheduleEnabled)
         {
-            if (!WindowsTasks.Exists(WindowsTasks.ScheduleName)) return false;
+            // die Aufgabe eines anderen Kontos bleibt (SetSchedule ließe sie stehen, das wäre keine Änderung)
+            if (!WindowsTasks.Exists(WindowsTasks.ScheduleName) || WindowsTasks.ForeignOwner(ReadTask()) != null) return false;
             error = WindowsTasks.SetSchedule(s, exePath);
             return error == null;
         }
         var xml = ReadTask();
         // gegen die EXE prüfen, die SetSchedule eintragen würde (portable: die installierte; keine: neu eintragen, SetSchedule entfernt sie)
-        if (xml != null && WindowsTasks.SafeExe(exePath) is { } exe && Starter.Current(exe) && Matches(xml, s, Starter.CommandFor(exe))) return false;
+        if (xml != null && WindowsTasks.ForeignOwner(xml) == null && WindowsTasks.SafeExe(exePath) is { } exe && Starter.Current(exe) && Matches(xml, s, Starter.CommandFor(exe))) return false;
         error = WindowsTasks.SetSchedule(s, exePath);
         return error == null;
     }

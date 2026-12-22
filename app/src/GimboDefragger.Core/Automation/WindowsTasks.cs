@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Xml.Linq;
 using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Automation;
@@ -52,6 +53,7 @@ public static class WindowsTasks
     /// <summary>Über den <see cref="Starter"/> neben der EXE; lässt er sich nicht anlegen, der Fehler statt der EXE direkt.</summary>
     private static string? CreateVia(string name, string exe, Func<string, string> xml)
     {
+        if (ForeignOwner(ScheduleCheck.ReadTask(name)) is { } other) return TakenBy(other);
         string command;
         try { command = Starter.Provide(exe); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
@@ -87,9 +89,52 @@ public static class WindowsTasks
     /// Nie den Befehl einer vorhandenen Aufgabe: den Aufgabenordner dürfen alle Benutzer beschreiben.</summary>
     internal static string? SafeExe(string exePath) => UnsafeLocation(exePath) == null ? exePath : InstalledExe();
 
-    /// <summary>Nur bei diesem Grund den Schalter ausschalten; ein Aussetzer der Aufgabenplanung soll nichts dauerhaft abschalten.</summary>
+    /// <summary>Nur bei diesen Gründen (unsicherer Ort, Aufgabe eines anderen Kontos) den Schalter ausschalten; ein Aussetzer der
+    /// Aufgabenplanung soll nichts dauerhaft abschalten.</summary>
     public static bool RefusedAsUnsafe([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? error, string exePath) =>
-        error != null && UnsafeLocation(exePath) is { } why && error.StartsWith(why, StringComparison.Ordinal) && !NeedsRepair(exePath);
+        error != null && (error.StartsWith(TakenStart, StringComparison.Ordinal)
+            || UnsafeLocation(exePath) is { } why && error.StartsWith(why, StringComparison.Ordinal) && !NeedsRepair(exePath));
+
+    private static string TakenStart => Util.L.T("Diese Aufgabe gehört dem Konto ", "This task belongs to the account ");
+
+    private static string TakenBy(string other) => TakenStart + other + Util.L.T(
+        ": Zeitplan, Autostart und Fortsetzen gibt es nur einmal je PC. Dort ausschalten, dann hier einschalten.",
+        ": schedule, autostart and resume exist only once per PC. Turn it off there, then turn it on here.");
+
+    /// <summary>Aufgabennamen gelten für den ganzen PC, Einstellungen je Konto: das Konto, dem die Aufgabe gehört, wenn es nicht das eigene ist.
+    /// Ein nicht mehr auflösbares Konto (gelöscht) zählt nicht, sonst ließe sich die Aufgabe nie mehr übernehmen.</summary>
+    public static string? ForeignOwner(string? taskXml)
+    {
+        using var me = WindowsIdentity.GetCurrent();
+        return ForeignOwner(taskXml, me.User);
+    }
+
+    internal static string? ForeignOwner(string? taskXml, SecurityIdentifier? me)
+    {
+        if (taskXml == null || me == null) return null;
+        string? id;
+        try
+        {
+            var doc = XDocument.Parse(taskXml);
+            var ns = doc.Root?.Name.Namespace ?? XNamespace.None;
+            id = doc.Descendants(ns + "Principal").Elements(ns + "UserId").FirstOrDefault()?.Value.Trim();
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
+        if (string.IsNullOrEmpty(id)) return null;
+        try
+        {
+            var sid = id.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase) ? new SecurityIdentifier(id) : (SecurityIdentifier)new NTAccount(id).Translate(typeof(SecurityIdentifier));
+            if (sid == me) return null;
+            return ((NTAccount)sid.Translate(typeof(NTAccount))).Value;
+        }
+        catch (SystemException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Die installierte EXE ohne ihre DLLs daneben: das Update-Paket bringt sie nach (Reparatur), bis dahin entpackt sie nach %TEMP%.</summary>
     public static bool NeedsRepair(string exePath) => NeedsRepair(exePath, InstallDir());
@@ -173,7 +218,7 @@ public static class WindowsTasks
     public static void RemoveAll()
     {
         foreach (var name in new[] { ScheduleName, AutostartName, ResumeName })
-            try { Delete(name); } catch { }
+            try { Delete(name, anyOwner: true); } catch { }
         try
         {
             // schtasks kann keine Ordner löschen
@@ -187,12 +232,14 @@ public static class WindowsTasks
         }
     }
 
-    private static string? Delete(string name)
+    private static string? Delete(string name, bool anyOwner = false)
     {
         // nur „nicht gefunden“ (1) heißt erledigt; hängt die Aufgabenplanung (-1), bliebe die Aufgabe sonst still stehen
         int found = Run($"/Query /TN \"{name}\"", out var why);
         if (found == 1) return null;
         if (found != 0) return why.Trim();
+        // die eines anderen Kontos bleibt: dessen Einstellungen wollen sie (nur das Deinstallieren entfernt alle)
+        if (!anyOwner && ForeignOwner(ScheduleCheck.ReadTask(name)) != null) return null;
         return Run($"/Delete /TN \"{name}\" /F", out var o) == 0 ? null : o.Trim();
     }
 

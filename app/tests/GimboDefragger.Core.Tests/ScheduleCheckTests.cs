@@ -103,4 +103,28 @@ public class ScheduleCheckTests
         var d = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily, ScheduleTime = "03:00" };
         Assert.Equal(new DateTime(2026, 12, 7, 3, 0, 0), ScheduleCheck.NextOccurrence(d, new DateTime(2026, 12, 6, 3, 0, 1)));
     }
+
+    [Fact]
+    public void Tasks_of_another_account_are_recognised()
+    {
+        // Aufgabennamen gelten für den ganzen PC: ein zweites Admin-Konto darf Zeitplan und Autostart des ersten nicht löschen oder übernehmen
+        using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var me = id.User!;
+        static string Task(string principal, string trigger = "") => $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <Triggers><LogonTrigger>{trigger}</LogonTrigger></Triggers>
+              <Principals><Principal id="Author"><UserId>{principal}</UserId></Principal></Principals>
+            </Task>
+            """;
+        Assert.Null(WindowsTasks.ForeignOwner(Task(me.Value), me));
+        Assert.Null(WindowsTasks.ForeignOwner(Task(id.Name), me));
+        // das Konto im Auslöser zählt nicht, nur das, unter dem die Aufgabe läuft
+        Assert.NotNull(WindowsTasks.ForeignOwner(Task("S-1-5-18", $"<UserId>{id.Name}</UserId>"), me));
+        Assert.NotNull(WindowsTasks.ForeignOwner(Task(@"NT AUTHORITY\SYSTEM"), me));
+        // gelöschtes Konto: übernehmen, sonst bliebe die Aufgabe für immer gesperrt
+        Assert.Null(WindowsTasks.ForeignOwner(Task("S-1-5-21-1-2-3-9999"), me));
+        Assert.Null(WindowsTasks.ForeignOwner(null, me));
+        Assert.Null(WindowsTasks.ForeignOwner("kaputt", me));
+    }
 }
