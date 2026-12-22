@@ -70,7 +70,7 @@ public class UpdatePackageTests
         // ältere Installation: die DLLs der obersten Ebene da, die unter runtimes\ fehlt (kommt neu dazu)
         foreach (var n in Natives.Where(n => !n.Contains('\\'))) File.WriteAllText(Path.Combine(dir, n), "ALTDLL");
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, Natives));
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: Package(src, Natives));
 
         var newExe = await AppUpdate.PrepareAsync(null, release, exe);
         AppUpdate.Swap(exe, newExe);
@@ -92,7 +92,7 @@ public class UpdatePackageTests
     {
         File.WriteAllText(Path.Combine(dir, "wpfgfx_cor3.dll"), "ALTDLL");
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, []));
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: Package(src, []));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
         Assert.Empty(Directory.GetFiles(dir, "*.new", SearchOption.AllDirectories));
@@ -103,7 +103,7 @@ public class UpdatePackageTests
     public Task Package_without_wpf_graphics_dll_is_refused() => InDir(async (dir, exe) =>
     {
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, Natives.Where(n => n != "wpfgfx_cor3.dll")));
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: Package(src, Natives.Where(n => n != "wpfgfx_cor3.dll")));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
         Assert.Empty(Directory.GetFiles(dir, "*.new", SearchOption.AllDirectories));
@@ -114,13 +114,16 @@ public class UpdatePackageTests
     {
         // ein künftiges .NET bringt eine DLL mehr und eine weniger: der ältere Updater nimmt, was im Paket steht
         string[] later = [.. Natives.Where(n => n != "PenImc_cor3.dll"), "Neu_cor3.dll"];
+        foreach (var n in Natives.Where(n => !n.Contains('\\'))) File.WriteAllText(Path.Combine(dir, n), "ALTDLL");
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, later));
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: Package(src, later));
 
         AppUpdate.Swap(exe, await AppUpdate.PrepareAsync(null, release, exe));
 
         Assert.True(File.Exists(Path.Combine(dir, "Neu_cor3.dll")));
-        Assert.False(File.Exists(Path.Combine(dir, "PenImc_cor3.dll")));
+        // was das Paket nicht mehr hat, bleibt liegen (schadet nicht; Löschen könnte eine noch geladene DLL treffen)
+        Assert.Equal("ALTDLL", File.ReadAllText(Path.Combine(dir, "PenImc_cor3.dll")));
+        Assert.NotEqual("ALTDLL", File.ReadAllText(Path.Combine(dir, "wpfgfx_cor3.dll")));
     });
 
     [Theory]
@@ -130,7 +133,7 @@ public class UpdatePackageTests
     public Task Package_dll_outside_its_places_is_refused(string bad) => InDir(async (dir, exe) =>
     {
         var src = Directory.CreateDirectory(Path.Combine(dir, "quelle")).FullName;
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: Package(src, [.. Natives, bad]));
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: Package(src, [.. Natives, bad]));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
         Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(dir)!, "evil.dll.new")));

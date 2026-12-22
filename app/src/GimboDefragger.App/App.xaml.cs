@@ -1278,7 +1278,7 @@ public partial class App
             Save(win, Path.Combine(folder, "ueber-changelog.png"));
             // Kontrollbild (nicht für die README): verfügbares Update mit Neuerungen (Version nur zum Zeigen)
             var points = string.Join("\n", (vm.CurrentChangelog?.Points ?? []).Select(p => "* " + p));
-            vm.SetUpdateNotes(new AppRelease(new Version(9, 9, 9), "GitHub", Notes: $"### Deutsch\n{points}\n### English\n{points}"));
+            vm.SetUpdateNotes(new AppRelease(new Version(9, 9, 9), Notes: $"### Deutsch\n{points}\n### English\n{points}"));
             vm.UpdateAvailable = true;
             win.SettingsPage.ShowTab(0);
             win.SettingsPage.ShowTab(4);

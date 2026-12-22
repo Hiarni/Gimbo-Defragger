@@ -24,7 +24,7 @@ public class UpdateStageTests
         Assert.True(AppUpdate.IsNewer(new Version(0, 9, 2), AppUpdate.Alpha, v, AppUpdate.Final));
 
         var best = AppUpdate.NewerThan(v, AppUpdate.Alpha,
-            new AppRelease(v, "a", Stage: AppUpdate.Alpha), new AppRelease(v, "b", Stage: AppUpdate.Beta));
+            new AppRelease(v, Stage: AppUpdate.Alpha), new AppRelease(v, Stage: AppUpdate.Beta));
         Assert.Equal("0.9.1-beta", best!.VersionText);
     }
 }

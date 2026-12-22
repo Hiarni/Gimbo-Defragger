@@ -61,8 +61,6 @@ public sealed record VolumeInfo
 
     public long UsedBytes => Math.Max(0, TotalBytes - FreeBytes);
 
-    public string DisplayName => string.IsNullOrWhiteSpace(Label) ? Letter : $"{Letter} {Label}";
-
     public string MediaText => Media switch
     {
         MediaKind.Hdd => "HDD",

@@ -19,7 +19,6 @@ public enum FileFlags : ushort
     /// <summary>In diesem Lauf verschoben.</summary>
     Moved = 512,
     Mft = 1024,
-    Reparse = 2048,
     /// <summary>Darf vom Dateisystem her nicht verschoben werden (z. B. Ordner auf FAT/exFAT), behält aber seine Farbe.</summary>
     Unmovable = 4096,
     /// <summary>Liegt in einem „schnellen Ordner“ des Nutzers: kommt bei HDDs nach vorn, nie nach hinten.</summary>

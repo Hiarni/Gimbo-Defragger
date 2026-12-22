@@ -386,7 +386,7 @@ public class Audit_review4Tests
     [Fact]
     public async Task Unsigned_update_is_refused_before_download()
     {
-        var r = new AppRelease(new Version(3, 0, 1), "GitHub", ZipUrl: new Uri("https://github.com/x/y/p.zip"), Sha256: new string('a', 64));
+        var r = new AppRelease(new Version(3, 0, 1), ZipUrl: new Uri("https://github.com/x/y/p.zip"), Sha256: new string('a', 64));
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, r, Path.Combine(Path.GetTempPath(), "nie.exe")));
         Assert.True(ex.Message.Contains("Signatur") || ex.Message.Contains("signature"), ex.Message);
     }

@@ -446,44 +446,19 @@ public class Audit_settings_utilTests
     public Task Prepare_with_wrong_checksum_throws_and_leaves_nothing() => WithUpdateDir(async (_, src, exe) =>
     {
         var zip = Zip(src, "Gimbo-Defragger-1.0.0.zip", AppUpdate.ExeName);
-        File.WriteAllText(zip + ".sha256", new string('0', 64) + "  Gimbo-Defragger-1.0.0.zip");
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: zip);
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: zip, Sha256: new string('0', 64));
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
         Assert.False(File.Exists(exe + ".new"));
         Assert.Equal("ALT", File.ReadAllText(exe));
-    });
-
-    [Fact]
-    public Task Prepare_with_empty_checksum_file_throws() => WithUpdateDir(async (_, src, exe) =>
-    {
-        var zip = Zip(src, "Gimbo-Defragger-1.0.0.zip", AppUpdate.ExeName);
-        File.WriteAllText(zip + ".sha256", "");
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: zip);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
-        Assert.False(File.Exists(exe + ".new"));
     });
 
     [Fact]
     public Task Prepare_without_program_in_zip_throws() => WithUpdateDir(async (_, src, exe) =>
     {
         var zip = Zip(src, "Gimbo-Defragger-1.0.0.zip", null);
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: zip);
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: zip);
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
         Assert.False(File.Exists(exe + ".new"));
-    });
-
-    [Fact]
-    public Task Prepare_from_read_only_source_gives_writable_new_exe() => WithUpdateDir(async (_, src, exe) =>
-    {
-        var source = Path.Combine(src, AppUpdate.ExeName);
-        File.Copy(ValidExe, source);
-        File.SetAttributes(source, FileAttributes.ReadOnly);
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: source);
-        var newExe = await AppUpdate.PrepareAsync(null, release, exe);
-        Assert.Equal(exe + ".new", newExe);
-        Assert.True(File.Exists(newExe));
-        Assert.Equal(0, (int)(File.GetAttributes(newExe) & FileAttributes.ReadOnly));
-        Assert.Equal("ALT", File.ReadAllText(exe));
     });
 
     [Fact]
@@ -492,8 +467,7 @@ public class Audit_settings_utilTests
         var zip = Zip(src, "Gimbo-Defragger-1.0.0.zip", AppUpdate.ExeName);
         string hash;
         using (var fs = File.OpenRead(zip)) hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs)).ToLowerInvariant();
-        File.WriteAllText(zip + ".sha256", hash + " *Gimbo-Defragger-1.0.0.zip\n");
-        var release = new AppRelease(new Version(1, 0, 0), src, LocalFile: zip);
+        var release = new AppRelease(new Version(1, 0, 0), LocalFile: zip, Sha256: hash);
         var newExe = await AppUpdate.PrepareAsync(null, release, exe);
         Assert.Equal(new FileInfo(ValidExe).Length, new FileInfo(newExe).Length);
     });
@@ -502,7 +476,7 @@ public class Audit_settings_utilTests
     public Task Prepare_with_too_low_version_deletes_new_exe() => WithUpdateDir(async (_, src, exe) =>
     {
         var zip = Zip(src, "Gimbo-Defragger-999.0.0.zip", AppUpdate.ExeName);
-        var release = new AppRelease(new Version(999, 0, 0), src, LocalFile: zip);
+        var release = new AppRelease(new Version(999, 0, 0), LocalFile: zip);
         await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, release, exe));
         Assert.False(File.Exists(exe + ".new"));
     });

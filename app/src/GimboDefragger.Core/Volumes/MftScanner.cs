@@ -435,7 +435,6 @@ internal sealed class MftAssembler(VolumeInfo info)
         if (b.IsDirectory) flags |= FileFlags.Directory;
         if ((sflags & 0x0001) != 0 || (b.Attributes & 0x800) != 0) flags |= FileFlags.Compressed;
         if ((sflags & 0x4000) != 0 || (b.Attributes & 0x4000) != 0) flags |= FileFlags.Encrypted;
-        if ((b.Attributes & 0x400) != 0) flags |= FileFlags.Reparse;
         // Unterhalb von $Extend und System Volume Information setzt Build das Kennzeichen, sobald alle Ordner bekannt sind
         if (idx == 0) flags |= FileFlags.Mft;
         else if (idx < 24 || (parentIdx == VolumeModel.RootIndex && IsRootSystemFile(name)))

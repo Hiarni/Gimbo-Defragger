@@ -511,7 +511,6 @@ public sealed unsafe class WindowsVolume : IVolume
         return (isDir ? FileFlags.Directory : 0)
             | ((attr & FileAttributes.Compressed) != 0 ? FileFlags.Compressed : 0)
             | ((attr & FileAttributes.Encrypted) != 0 ? FileFlags.Encrypted : 0)
-            | ((attr & FileAttributes.ReparsePoint) != 0 ? FileFlags.Reparse : 0)
             | (rootSystem || underSystem ? FileFlags.Metafile : 0)
             // FAT/exFAT: Ordner lassen sich mit FSCTL_MOVE_FILE nicht zuverlässig verschieben; Dateien mit System-Attribut
             // (Bootlader wie ldlinux.sys, deren Lage im Bootsektor steht) bleiben ebenfalls liegen

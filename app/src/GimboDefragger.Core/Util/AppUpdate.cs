@@ -9,7 +9,7 @@ namespace GimboDefragger.Core.Util;
 
 /// <summary>Stage: alpha &lt; beta &lt; rc &lt; fertig, wichtig bei gleicher Nummer. LocalFile: statt Download (Tests von <see cref="AppUpdate.PrepareAsync"/>).
 /// Signed: Prüfsumme trägt die Gimbo-Signatur, ohne sie wird ein Download nicht installiert.</summary>
-public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final,
+public sealed record AppRelease(Version Version, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, int Stage = AppUpdate.Final,
     bool Signed = false, string? Notes = null)
 {
     public string VersionText => Version.ToString(3) + AppUpdate.StageSuffix(Stage);
@@ -235,7 +235,7 @@ public static partial class AppUpdate
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
             var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
             bool signed = sha is { Length: 64 } && name.Equals(wanted, StringComparison.OrdinalIgnoreCase) && IsSigned(notes, name, sha, publicKey);
-            if (uri != null) return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed, Notes: notes);
+            if (uri != null) return new AppRelease(version, ZipUrl: uri, Sha256: sha, Stage: ParseStage(tagName), Signed: signed, Notes: notes);
         }
         return null;
     }
@@ -264,8 +264,7 @@ public static partial class AppUpdate
                                                     $"Update {release.VersionText} has no valid Gimbo signature and is therefore not installed. Nothing was changed. Please try again later or download the setup from the GitHub page."));
         var dir = Path.GetDirectoryName(exePath)!;
         var newExe = exePath + ".new";
-        var ext = release.ZipUrl is { } z && !z.AbsolutePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? ".exe" : ".zip";
-        var download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}{ext}");
+        var download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}.zip");
         try
         {
             Discard(exePath);
@@ -288,8 +287,8 @@ public static partial class AppUpdate
                 throw new InvalidOperationException(L.T("Keine Quelle für das Update.", "No source for the update."));
             }
 
-            // lokale Datei: eine .sha256 daneben muss passen; fehlt sie, entscheidet die Versionsprüfung unten
-            if ((release.Sha256 ?? (release.LocalFile is { } lf ? SidecarSha256(lf) : null)) is { Length: 64 } expected)
+            // ohne Prüfsumme (nur lokale Testdateien) entscheidet die Versionsprüfung unten
+            if (release.Sha256 is { Length: 64 } expected)
             {
                 string actual;
                 await using (var fs = File.OpenRead(source)) actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false)).ToLowerInvariant();
@@ -299,20 +298,14 @@ public static partial class AppUpdate
             }
 
             DeleteFile(newExe);
-            if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            using (var zip = ZipFile.OpenRead(source))
             {
-                using var zip = ZipFile.OpenRead(source);
                 // nur das Programm selbst, keine beliebige andere .exe im Paket
                 var entry = zip.Entries.FirstOrDefault(e => e.Name.Equals(ExeName, StringComparison.OrdinalIgnoreCase))
                             ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(OldExeName, StringComparison.OrdinalIgnoreCase))
                             ?? throw new InvalidOperationException(L.T("Im Update fehlt das Programm.", "The update does not contain the program."));
                 entry.ExtractToFile(newExe);
                 ExtractNativeFiles(zip, exePath);
-            }
-            else
-            {
-                File.Copy(source, newExe);
-                ExtractNativeFiles(null, exePath);
             }
             // eine schreibgeschützte Quelle vererbt das Attribut; die EXE ließe sich beim nächsten Update nicht löschen
             ClearReadOnly(newExe);
@@ -334,21 +327,6 @@ public static partial class AppUpdate
         {
             try { DeleteFile(download); } catch { }
         }
-    }
-
-    /// <summary>„&lt;Datei&gt;.sha256“ oder „&lt;Name&gt;.sha256“, erstes Wort aus 64 Hex-Zeichen; null ohne solche Datei, ohne Prüfsumme darin gilt das Update als beschädigt.</summary>
-    public static string? SidecarSha256(string file)
-    {
-        foreach (var side in new[] { file + ".sha256", Path.ChangeExtension(file, ".sha256") })
-        {
-            if (!File.Exists(side)) continue;
-            var hash = File.ReadAllText(side).Split([' ', '\t', '\r', '\n', '*'], StringSplitOptions.RemoveEmptyEntries)
-                           .FirstOrDefault(w => w.Length == 64 && w.All(char.IsAsciiHexDigit));
-            return hash?.ToLowerInvariant()
-                   ?? throw new InvalidOperationException(L.T($"Die Prüfsummendatei {Path.GetFileName(side)} enthält keine Prüfsumme. Es wurde nichts geändert.",
-                                                             $"The checksum file {Path.GetFileName(side)} contains no checksum. Nothing was changed."));
-        }
-        return null;
     }
 
     private static void ClearReadOnly(string file)
