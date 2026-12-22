@@ -596,9 +596,17 @@ public partial class App
         // kein eigenes ThemeBrushes.Refresh: Apply meldet Changed, darüber frischt ThemeBrushes auf und hängt die Legende neu ein
     }
 
+    /// <summary>Wie der Watcher von Wpf.Ui: Glow und Captured Motion sind dunkel, Kontrastdesigns Hochkontrast. GetSystemTheme liest nur einen
+    /// Zwischenspeicher, den ohne beobachtetes Fenster (Start im Infobereich) niemand auffrischt.</summary>
     private static void ApplySystemTheme(bool onlyIfChanged)
     {
-        var want = ApplicationThemeManager.GetSystemTheme() == SystemTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
+        SystemThemeManager.UpdateSystemThemeCache();
+        var want = ApplicationThemeManager.GetSystemTheme() switch
+        {
+            SystemTheme.Dark or SystemTheme.Glow or SystemTheme.CapturedMotion => ApplicationTheme.Dark,
+            SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack or SystemTheme.HCWhite => ApplicationTheme.HighContrast,
+            _ => ApplicationTheme.Light,
+        };
         if (!onlyIfChanged || ApplicationThemeManager.GetAppTheme() != want) ApplicationThemeManager.Apply(want);
     }
 
