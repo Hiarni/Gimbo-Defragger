@@ -35,8 +35,10 @@ public class Audit_round30Tests
         var s = new AppSettings();
         var m = Analyzer.Analyze(sim, s, null, CancellationToken.None);
         sim.IsDirty = true;
-        Assert.Throws<IOException>(() => new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.Optimize, CancellationToken.None));
+        var ex = Assert.Throws<IOException>(() => new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.Optimize, CancellationToken.None));
         Assert.Equal(0, sim.ClustersMoved);
+        // „Laufwerk prüfen“ liest nur und löscht das Kennzeichen nicht: auf die Reparatur verweisen
+        Assert.Contains("chkdsk D: /spotfix", ex.Message);
     }
 
     private const long Total = 4_000_000;
