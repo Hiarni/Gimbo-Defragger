@@ -2023,6 +2023,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Laufwerke des laufenden Durchgangs: nur deren Stopp unterdrückt die Danach-Aktion.</summary>
     private readonly HashSet<DriveViewModel> _batchDrives = [];
 
+    /// <summary>Gehört dieses Laufwerk zum laufenden oder vorbereiteten Durchgang (nicht eine Analyse von Hand daneben)?</summary>
+    public bool PartOfRun(DriveViewModel d) => _batchDrives.Contains(d) || _preps.Any(p => p.Drive == null || p.Drive == d);
+
     private void FinishBatch()
     {
         bool automatic = _batchAutomatic;

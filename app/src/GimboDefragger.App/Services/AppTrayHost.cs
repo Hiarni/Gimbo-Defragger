@@ -12,7 +12,7 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     {
         // das Einlesen vor einer Pflege gehört dazu: sonst stünde dort „Bereit“ ohne Stopp
         bool busy = vm.AnyRunning;
-        var running = vm.Drives.Where(d => d.IsRunning || d.State == DriveState.Queued || busy && d.State == DriveState.Analyzing).ToList();
+        var running = vm.Drives.Where(d => d.IsRunning || d.State == DriveState.Queued || busy && d.State == DriveState.Analyzing && vm.PartOfRun(d)).ToList();
         bool paused = running.Count > 0 && running.All(d => d.State is DriveState.Paused or DriveState.Queued) && running.Any(d => d.State == DriveState.Paused);
         var phase = running.Count == 0 && !busy ? TrayPhase.Ready : paused ? TrayPhase.Paused : TrayPhase.Running;
         // Zählung des laufenden Durchgangs (nicht fertige Laufwerke früherer Durchgänge)
