@@ -240,7 +240,8 @@ public partial class ReportWindow : FluentWindow
             {
                 if (IsOwn(e.Uri)) return;
                 e.Cancel = true;
-                OpenExternal(e.Uri);
+                // nur nach einem Klick: ein untergeschobener Bericht (meta refresh) öffnete sonst ohne Zutun den Browser
+                if (e.IsUserInitiated) OpenExternal(e.Uri);
             };
             // eingebettete Seiten (iframe) und nachgeladene fremde Inhalte (Bilder, Formatvorlagen): eigene Berichte haben nur
             // eingebettete Bilder, ein untergeschobener soll im Fenster mit Adminrechten nichts von außen holen
