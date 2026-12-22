@@ -93,14 +93,16 @@ public static unsafe class SmartReader
         return new ReadOnlySpan<byte>(outBuf + 16, 512).ToArray();
     }
 
-    /// <summary>Laut smartmontools harmlos: 183 bei Intel/Crucial/Micron = SATA-Herabschaltungen, 181 bei Crucial C300/m4 = nicht 4K-ausgerichtete Zugriffe.</summary>
+    /// <summary>Laut smartmontools harmlos: 183 bei Intel/Crucial/Micron = SATA-Herabschaltungen, 181 bei Crucial C300/m4 = nicht 4K-ausgerichtete Zugriffe, 175 bei Intel = Test des Stromausfallschutzes.</summary>
     internal static string? VendorName(int id, string model)
     {
         string m = model.Trim();
         bool Starts(string p) => m.StartsWith(p, StringComparison.OrdinalIgnoreCase);
         if (id == 183 && (Starts("INTEL SSD") || Starts("Crucial") || Starts("Micron") || Starts("MTFD")
-                          || (Starts("CT") && m.Contains("MX", StringComparison.OrdinalIgnoreCase))))
+                          || (Starts("CT") && (m.Contains("MX", StringComparison.OrdinalIgnoreCase) || m.Contains("SSD", StringComparison.OrdinalIgnoreCase)))))
             return L.T("SATA-Herabschaltungen", "SATA downshifts");
+        if (id == 175 && Starts("INTEL"))
+            return L.T("Test des Stromausfallschutzes", "Power loss protection test");
         if (id == 181 && (Starts("C300") || Starts("M4-CT")))
             return L.T("Nicht 4K-ausgerichtete Zugriffe", "Non-4K-aligned accesses");
         return null;
@@ -170,7 +172,7 @@ public static unsafe class SmartReader
         172 => (L.T("Löschfehler", "Erase fail count"), true),
         173 => (L.T("Verschleißausgleich", "Wear leveling count"), false),
         174 => (L.T("Unerwartete Stromausfälle", "Unexpected power loss"), false),
-        175 => (L.T("Programmierfehler (Chip)", "Program fail count (chip)"), true),
+        175 => (L.T("Programmierfehler (Chip)", "Program fail count (chip)"), false), // bei vielen Herstellern kein Fehlerzähler; Samsung meldet ihn auch unter 181
         177 => (L.T("Verschleißausgleich", "Wear leveling count"), false),
         179 => (L.T("Benutzte Reserveblöcke", "Used reserved blocks"), true),
         180 => (L.T("Unbenutzte Reserveblöcke", "Unused reserved blocks"), false),
@@ -237,8 +239,12 @@ public static unsafe class SmartReader
         // Antwort: STORAGE_PROTOCOL_DATA_DESCRIPTOR (Version, Size, dann STORAGE_PROTOCOL_SPECIFIC_DATA)
         int dataOfs = *(int*)(buf + 8 + 16);
         if (dataOfs <= 0 || 8 + dataOfs + dataLen > size) dataOfs = 40;
-        return new ReadOnlySpan<byte>(buf + 8 + dataOfs, dataLen).ToArray();
+        var log = new ReadOnlySpan<byte>(buf + 8 + dataOfs, dataLen).ToArray();
+        return Blank(log) ? null : log;
     }
+
+    /// <summary>Nur Nullen: eine USB-Brücke hat die Anfrage nicht durchgereicht, das sind keine Messwerte.</summary>
+    internal static bool Blank(byte[] log) => !log.AsSpan().ContainsAnyExcept((byte)0);
 
     /// <summary>Für den Verlauf (Offsets 160, 192, 196).</summary>
     public static (long Media, long WarnMinutes, long CritMinutes) NvmeCounters(byte[] log) =>

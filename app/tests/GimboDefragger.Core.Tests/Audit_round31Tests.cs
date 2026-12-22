@@ -1,4 +1,5 @@
 using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Health;
 using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Volumes;
@@ -61,5 +62,25 @@ public class Audit_round31Tests
             foreach (var r in sim.Bitmap.FreeRuns()) { var (b, _, a) = r.SplitAround(sim.MftZone); realFree += b.Length + a.Length; }
             Assert.Equal(realFree, modelFree);
         }
+    }
+    [Fact]
+    public void Vendor_specific_smart_values_do_not_mark_healthy_ssds()
+    {
+        // 183 = SATA-Herabschaltungen bei allen Crucial-SSDs, 175 = Test des Stromausfallschutzes bei Intel
+        Assert.Equal(SmartStatus.Info, SmartReader.Describe(183, 100, 100, 0, 3, "CT480BX500SSD1").Status);
+        Assert.Equal(SmartStatus.Info, SmartReader.Describe(183, 100, 100, 0, 3, "CT240M500SSD1").Status);
+        Assert.Equal(SmartStatus.Warn, SmartReader.Describe(183, 100, 100, 0, 3, "ST2000DM008-2FR102").Status);
+        Assert.NotEqual(SmartStatus.Warn, SmartReader.Describe(175, 100, 100, 10, 624L | (4L << 16) | (4875L << 32), "INTEL SSDSC2BB480G4").Status);
+        Assert.NotEqual(SmartStatus.Warn, SmartReader.Describe(175, 100, 100, 10, 2, "Samsung SSD 840 PRO").Status);
+        Assert.Equal(SmartStatus.Warn, SmartReader.Describe(181, 100, 100, 10, 2, "Samsung SSD 840 PRO").Status);
+    }
+
+    [Fact]
+    public void An_nvme_answer_of_only_zeros_is_no_reading()
+    {
+        Assert.True(SmartReader.Blank(new byte[512]));
+        var real = new byte[512];
+        real[3] = 100;
+        Assert.False(SmartReader.Blank(real));
     }
 }
