@@ -127,14 +127,16 @@ jobs:
         run: |
           $find = { @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
           # fest 6.7.1, auch wenn das Image eine andere mitbringt (sonst wechselte der Setup-Compiler unbemerkt)
-          $pinned = { param($p) $v = (Get-Item $p).VersionInfo; $v.FileMajorPart -eq 6 -and $v.FileMinorPart -eq 7 -and $v.FileBuildPart -eq 1 }
+          # ISCC.exe hat keine Versionsnummer in der Datei: die Version steht im Deinstallations-Eintrag von Inno Setup
+          $innoVer = { @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1') | Where-Object { Test-Path $_ } | ForEach-Object { (Get-ItemProperty $_).DisplayVersion } | Select-Object -First 1 }
+          $pinned = { param($p) (& $innoVer) -eq '6.7.1' -or "$((Get-Item $p).VersionInfo.ProductVersion)".Trim() -like '6.7.1*' }
           $iscc = & $find
           if (-not $iscc -or -not (& $pinned $iscc)) {
             choco install innosetup --version 6.7.1 --allow-downgrade --force --no-progress -y | Out-Null
             $iscc = & $find
           }
           if (-not $iscc) { throw 'Inno Setup (ISCC.exe) nicht gefunden' }
-          if (-not (& $pinned $iscc)) { throw "Inno Setup $((Get-Item $iscc).VersionInfo.FileVersion) statt 6.7.1" }
+          if (-not (& $pinned $iscc)) { throw "Inno Setup $(& $innoVer) (Datei $((Get-Item $iscc).VersionInfo.ProductVersion)) statt 6.7.1" }
           [xml]$proj = Get-Content 'app/src/GimboDefragger.App/GimboDefragger.App.csproj' -Raw -Encoding utf8
           $ver = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
           & $iscc "/DAppVersion=$ver" "/DSourceDir=..\publish-setup" 'installer\GimboDefragger.iss'
