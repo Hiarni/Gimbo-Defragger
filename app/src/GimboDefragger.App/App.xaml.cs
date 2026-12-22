@@ -604,7 +604,8 @@ public partial class App
         var want = ApplicationThemeManager.GetSystemTheme() switch
         {
             SystemTheme.Dark or SystemTheme.Glow or SystemTheme.CapturedMotion => ApplicationTheme.Dark,
-            SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack or SystemTheme.HCWhite => ApplicationTheme.HighContrast,
+            // „Kontrast Weiß“ hell: die eigenen Farben (ThemeBrushes) kennen nur hell und dunkel, auf Weiß wären die dunklen unlesbar
+            SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack => ApplicationTheme.HighContrast,
             _ => ApplicationTheme.Light,
         };
         if (!onlyIfChanged || ApplicationThemeManager.GetAppTheme() != want) ApplicationThemeManager.Apply(want);
