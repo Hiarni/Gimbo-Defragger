@@ -126,6 +126,26 @@ public class AutomationTests
     }
 
     [Fact]
+    public void Run_history_keeps_at_most_500_runs()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"gimbo-hist-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, "[" + string.Join(",", Enumerable.Range(0, 500).Select(i => $"{{\"Time\":\"{DateTime.Now.AddMinutes(-i - 1):s}\",\"Drive\":\"D:\",\"Job\":\"Optimize\"}}")) + "]");
+        RunHistory.OverridePath = file;
+        try
+        {
+            RunHistory.Add(new HistoryEntry { Drive = "C:", Job = JobKind.Retrim, Time = DateTime.Now });
+            var list = RunHistory.Load();
+            Assert.Equal(500, list.Count);
+            Assert.Equal("C:", list[0].Drive);
+        }
+        finally
+        {
+            RunHistory.OverridePath = null;
+            SafeFile.Delete(file);
+        }
+    }
+
+    [Fact]
     public void History_roundtrip()
     {
         var file = Path.Combine(Path.GetTempPath(), $"gimbo-hist-{Guid.NewGuid():N}.json");

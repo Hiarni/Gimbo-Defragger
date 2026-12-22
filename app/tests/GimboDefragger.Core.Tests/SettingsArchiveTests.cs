@@ -50,11 +50,23 @@ public class SettingsArchiveTests
         {
             string zip = Path.Combine(dir, "x.zip");
             using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
-            {
-                using (var w = new StreamWriter(z.CreateEntry("..\\evil.json").Open())) w.Write("{}");
                 using (var w = new StreamWriter(z.CreateEntry("history.json").Open())) w.Write("[]");
-            }
             Assert.Throws<InvalidDataException>(() => SettingsArchive.Stage(zip, dir)); // ohne settings.json
+
+            // bekannter Name mit Pfad davor: nie auspacken, auch nicht ein Stück darüber
+            string outside = Path.Combine(Path.GetDirectoryName(dir)!, "history.json");
+            Assert.False(File.Exists(outside));
+            File.Delete(zip);
+            using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(z.CreateEntry("settings.json").Open())) w.Write("{}");
+                using (var w = new StreamWriter(z.CreateEntry("..\\history.json").Open())) w.Write("[1]");
+                using (var w = new StreamWriter(z.CreateEntry("sub/history.json").Open())) w.Write("[2]");
+            }
+            SettingsArchive.Stage(zip, dir);
+            Assert.True(SettingsArchive.ApplyPending(dir, out _));
+            Assert.False(File.Exists(Path.Combine(dir, "history.json")));
+            Assert.False(File.Exists(outside));
 
             File.Delete(zip);
             using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
@@ -75,6 +87,57 @@ public class SettingsArchiveTests
         using var z = ZipFile.Open(zip, ZipArchiveMode.Create);
         foreach (var (name, text) in entries)
             using (var w = new StreamWriter(z.CreateEntry(name).Open())) w.Write(text);
+    }
+
+    [Fact]
+    public void Stage_never_unpacks_oversized_entries()
+    {
+        string dir = NewDir();
+        try
+        {
+            string zip = Path.Combine(dir, "x.zip");
+            Zip(zip, ("settings.json", "{}"), ("history.json", new string(' ', 65 * 1024 * 1024)));
+            Assert.Equal("history.json", Assert.Throws<InvalidDataException>(() => SettingsArchive.Stage(zip, dir)).Message);
+
+            // dieselbe Datei, im ZIP aber als 100 Byte ausgegeben: es kommen nie mehr als die angegebenen Bytes heraus (.NET begrenzt
+            // selbst, Stage zusätzlich), der abgeschnittene Verlauf ist unlesbar und wird übersprungen
+            var bytes = File.ReadAllBytes(zip);
+            var name = System.Text.Encoding.ASCII.GetBytes("history.json");
+            int patched = 0;
+            for (int i = 0; i + 46 < bytes.Length; i++)
+            {
+                uint sig = BitConverter.ToUInt32(bytes, i);
+                int nameAt = sig == 0x04034b50 ? i + 30 : sig == 0x02014b50 ? i + 46 : -1;
+                if (nameAt < 0 || nameAt + name.Length > bytes.Length || !bytes.AsSpan(nameAt, name.Length).SequenceEqual(name)) continue;
+                BitConverter.GetBytes(100u).CopyTo(bytes, sig == 0x04034b50 ? i + 22 : i + 24);
+                patched++;
+            }
+            Assert.Equal(2, patched);
+            File.WriteAllBytes(zip, bytes);
+            SettingsArchive.Stage(zip, dir);
+            Assert.True(SettingsArchive.ApplyPending(dir, out _));
+            Assert.False(File.Exists(Path.Combine(dir, "history.json")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Stage_clears_an_earlier_restore_first()
+    {
+        string dir = NewDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "health-history.json"), "{}");
+            // ein früher bereitgelegter Stand mit Gesundheitsverlauf, der nie eingespielt wurde
+            var pending = Directory.CreateDirectory(Path.Combine(dir, "restore-pending")).FullName;
+            File.WriteAllText(Path.Combine(pending, "health-history.json"), "{\"alt\":1}");
+            string zip = Path.Combine(dir, "x.zip");
+            Zip(zip, ("settings.json", "{}"));
+            SettingsArchive.Stage(zip, dir);
+            Assert.True(SettingsArchive.ApplyPending(dir, out _));
+            Assert.Equal("{}", File.ReadAllText(Path.Combine(dir, "health-history.json")));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]

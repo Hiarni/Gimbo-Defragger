@@ -237,7 +237,8 @@ public class Audit_settings_utilTests
             var s = AppSettings.Load();
             Assert.True(s.LoadFailed);
             Assert.NotNull(s.BrokenCopy);
-            // nochmal laden legt keine zweite Kopie mit gleichem Inhalt an
+            // nochmal laden legt keine zweite Kopie mit gleichem Inhalt an (eine Sekunde später: der Name trägt die Uhrzeit)
+            Thread.Sleep(1100);
             AppSettings.Load();
             var dir = Path.GetDirectoryName(file)!;
             Assert.Single(Directory.GetFiles(dir, "settings.json.defekt-*"));
@@ -251,6 +252,36 @@ public class Audit_settings_utilTests
             Assert.Equal("{ kaputt", File.ReadAllText(Directory.GetFiles(dir, "settings.json.defekt-*")[0]));
             Assert.Equal("{ auch kaputt", File.ReadAllText(Directory.GetFiles(dir, "settings.json.bak.defekt-*")[0]));
             Assert.False(AppSettings.Load().LoadFailed);
+        });
+    }
+
+    [Fact]
+    public void A_failed_replace_still_keeps_the_last_good_settings_as_backup()
+    {
+        WithSettings("""{ "ReportRunDays": 9 }""", """{ "ReportRunDays": 7 }""", file =>
+        {
+            var s = AppSettings.Load();
+            // schreibgeschützt: Ersetzen samt Sicherung scheitert, die Sicherung entsteht dann durch Kopieren
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+            try { s.Save(); }
+            finally { File.SetAttributes(file, FileAttributes.Normal); }
+            Assert.Contains("9", File.ReadAllText(file + ".bak"));
+        });
+    }
+
+    [Fact]
+    public void A_backup_that_could_not_be_copied_aside_is_not_replaced()
+    {
+        WithSettings(null, "{ kaputt", file =>
+        {
+            AppSettings s;
+            // Sicherung unlesbar und beim Laden gesperrt: ließ sich nicht wegsichern
+            using (new FileStream(file + ".bak", FileMode.Open, FileAccess.Read, FileShare.None))
+                s = AppSettings.Load();
+            // inzwischen legt ein zweiter Prozess die Einstellungen an
+            File.WriteAllText(file, "{}");
+            s.Save();
+            Assert.Equal("{ kaputt", File.ReadAllText(file + ".bak"));
         });
     }
 
