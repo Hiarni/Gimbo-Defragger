@@ -179,6 +179,9 @@ public partial class MainWindow
     /// <summary>Letzter Zustand vor dem Minimieren: ein maximiertes Fenster in der Taskleiste soll maximiert wiederkommen.</summary>
     private WindowState _lastState = WindowState.Normal;
 
+    /// <summary>So kommt das Fenster aus der Taskleiste oder dem Infobereich zurück.</summary>
+    public WindowState RestoreState => _lastState;
+
     public void SavePlacement()
     {
         if (App.ScreenshotFolder != null || !IsLoaded || Vm == null) return;

@@ -414,7 +414,8 @@ public partial class App
         if (_win == null || _exiting) return;
         _windowShown = true;
         if (!_win.IsVisible) _win.Show();
-        if (_win.WindowState == WindowState.Minimized) _win.WindowState = WindowState.Normal;
+        // ein maximiertes Fenster kommt maximiert zurück (sonst speicherte Gimbo es beim Schließen auch so)
+        if (_win.WindowState == WindowState.Minimized) _win.WindowState = _win.RestoreState;
         _win.Activate();
     }
 
