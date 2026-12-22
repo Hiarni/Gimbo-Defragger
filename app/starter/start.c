@@ -1,11 +1,11 @@
-// Startet Gimbo Defragger für die Aufgabenplanung ohne die .NET-Variablen des Benutzers. DOTNET_*, COMPlus_* und CORECLR_*
-// (EventPipe-Ausgabe, Absturzabbild, Profiler, Startup-Hooks) wirken sonst mit Adminrechten, bevor Gimbo selbst etwas tun kann,
+// Startet Gimbo Defragger für die Aufgabenplanung ohne die .NET-Variablen des Benutzers. DOTNET_*, COMPlus_*, CORECLR_* und COREHOST_*
+// (EventPipe-Ausgabe, Host-Protokoll, Absturzabbild, Profiler, Startup-Hooks) wirken sonst mit Adminrechten, bevor Gimbo selbst etwas tun kann,
 // und jedes Programm ohne Adminrechte kann sie in HKCU\Environment setzen.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
 
-static const wchar_t* const Prefixes[] = { L"DOTNET_", L"COMPlus_", L"CORECLR_", L"COR_" };
+static const wchar_t* const Prefixes[] = { L"DOTNET_", L"COMPlus_", L"CORECLR_", L"COR_", L"COREHOST_" };
 
 static void ClearRuntimeVariables(void)
 {

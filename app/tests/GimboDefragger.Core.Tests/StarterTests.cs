@@ -60,6 +60,7 @@ public class StarterTests
             psi.Environment["COMPlus_EnableEventPipe"] = "1";
             psi.Environment["CORECLR_ENABLE_PROFILING"] = "1";
             psi.Environment["dotnet_DbgEnableMiniDump"] = "1";
+            psi.Environment["COREHOST_TRACEFILE"] = @"C:\x.txt";
             psi.Environment["GIMBO_KEEP"] = "1";
             using (var p = Process.Start(psi)!)
             {
@@ -74,7 +75,7 @@ public class StarterTests
                 try { text = File.ReadAllText(output); } catch (IOException) { }
             }
             Assert.Contains("GIMBO_KEEP=1", text);
-            foreach (var name in new[] { "DOTNET_EnableEventPipe", "COMPlus_EnableEventPipe", "CORECLR_ENABLE_PROFILING", "dotnet_DbgEnableMiniDump" })
+            foreach (var name in new[] { "DOTNET_EnableEventPipe", "COMPlus_EnableEventPipe", "CORECLR_ENABLE_PROFILING", "dotnet_DbgEnableMiniDump", "COREHOST_TRACEFILE" })
                 Assert.DoesNotContain(name + "=", text, StringComparison.OrdinalIgnoreCase);
         }
         finally
