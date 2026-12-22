@@ -260,4 +260,22 @@ public class Audit_automation_healthTests
         Assert.StartsWith("schtasks:", t);
         Assert.Contains("15 s", t);
     }
+
+    [Theory]
+    // nur warm: Hitze allein, die Automatik darf später
+    [InlineData(HealthState.Good, 61, false, HealthState.Warning, true)]
+    // warm und neu zugewiesene Sektoren: kein „nur Hitze“, sonst schriebe die Automatik auf eine kranke Platte
+    [InlineData(HealthState.Warning, 61, false, HealthState.Warning, false)]
+    [InlineData(HealthState.Bad, 70, false, HealthState.Bad, false)]
+    // nur das Temperatur-Attribut über der Herstellergrenze, ohne Gradzahl
+    [InlineData(HealthState.Unknown, null, true, HealthState.Warning, true)]
+    [InlineData(HealthState.Good, 45, false, HealthState.Good, false)]
+    public void Heat_counts_as_heat_only_when_nothing_else_is_wrong(HealthState defects, int? temp, bool ataHeat, HealthState state, bool heatOnly)
+    {
+        var notes = new List<string>();
+        var r = HealthProbe.AddHeat(defects, temp, 60, nvmeTempWarn: false, ataHeat, hasValues: true, notes);
+        Assert.Equal(state, r.State);
+        Assert.Equal(heatOnly, r.HeatOnly);
+        Assert.Equal(heatOnly || (defects >= HealthState.Warning && (temp >= 60 || ataHeat)), r.Hot);
+    }
 }

@@ -234,28 +234,8 @@ public static class HealthProbe
             state = Worse(state, HealthState.Warning);
             notes.Add(L.T($"Verschleiß {wear} %.", $"Wear {wear} %."));
         }
-        // Hitze ist kein Defekt: getrennt merken (HeatOnly); NVMe verträgt mehr, Grenze wie in ihrer Werteliste
-        var defects = state;
-        int hotLimit = nvme.Count > 0 ? 70 : 60;
-        bool hot = temp is { } tc && tc >= hotLimit;
-        if (hot)
-        {
-            state = Worse(state, HealthState.Warning);
-            notes.Add(L.T($"Sehr warm: {temp} °C.", $"Very warm: {temp} °C."));
-        }
-        else if (nvmeTempWarn)
-        {
-            state = Worse(state, HealthState.Warning);
-            notes.Add(L.T("Die SSD meldet eine Temperatur außerhalb ihrer Grenze.", "The SSD reports a temperature outside its threshold."));
-        }
-        else if (ataHeat)
-        {
-            state = Worse(state, HealthState.Warning);
-            notes.Add(L.T($"Wärmer als vom Hersteller vorgesehen{(temp is { } tw ? $": {tw} °C" : "")}.", $"Warmer than the manufacturer allows{(temp is { } te ? $": {te} °C" : "")}."));
-        }
-        hot |= nvmeTempWarn || ataHeat;
-        if (state == HealthState.Unknown && (temp != null || hours != null)) state = HealthState.Good;
-        bool heatOnly = hot && state == HealthState.Warning && defects is not (HealthState.Warning or HealthState.Bad);
+        // NVMe verträgt mehr, Grenze wie in ihrer Werteliste
+        (state, bool hot, bool heatOnly) = AddHeat(state, temp, nvme.Count > 0 ? 70 : 60, nvmeTempWarn, ataHeat, temp != null || hours != null, notes);
 
         return new DriveHealth
         {
@@ -324,6 +304,32 @@ public static class HealthProbe
     }
 
     private static HealthState Worse(HealthState a, HealthState b) => (HealthState)Math.Max((int)a, (int)b);
+
+    /// <summary>Hitze ist kein Defekt: getrennt merken (HeatOnly). Nur dann darf die Automatik später schreiben; eine Platte mit
+    /// Defekten bleibt gesperrt, auch wenn sie zugleich warm ist.</summary>
+    internal static (HealthState State, bool Hot, bool HeatOnly) AddHeat(HealthState defects, int? temp, int hotLimit, bool nvmeTempWarn, bool ataHeat, bool hasValues, List<string> notes)
+    {
+        var state = defects;
+        bool hot = temp is { } tc && tc >= hotLimit;
+        if (hot)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T($"Sehr warm: {temp} °C.", $"Very warm: {temp} °C."));
+        }
+        else if (nvmeTempWarn)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T("Die SSD meldet eine Temperatur außerhalb ihrer Grenze.", "The SSD reports a temperature outside its threshold."));
+        }
+        else if (ataHeat)
+        {
+            state = Worse(state, HealthState.Warning);
+            notes.Add(L.T($"Wärmer als vom Hersteller vorgesehen{(temp is { } tw ? $": {tw} °C" : "")}.", $"Warmer than the manufacturer allows{(temp is { } te ? $": {te} °C" : "")}."));
+        }
+        hot |= nvmeTempWarn || ataHeat;
+        if (state == HealthState.Unknown && hasValues) state = HealthState.Good;
+        return (state, hot, hot && state == HealthState.Warning && defects is not (HealthState.Warning or HealthState.Bad));
+    }
 
     private static int? Int(object? o) => o == null ? null : Convert.ToInt32(o);
 
