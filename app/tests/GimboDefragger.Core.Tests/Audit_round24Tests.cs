@@ -52,7 +52,8 @@ public class Audit_round24Tests
         Assert.True(WindowsTasks.WritableByOthers(Acl(users, (WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl, PropagationFlags.None))));
         // .NET unter „Programme“ ist so ein normaler Ordner
         string dotnet = typeof(object).Assembly.Location;
-        if (WindowsTasks.UnsafeLocation(dotnet) == null) Assert.False(WindowsTasks.WritableByOthers(new DirectoryInfo(Path.GetDirectoryName(dotnet)!).GetAccessControl()));
+        if (dotnet.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\", StringComparison.OrdinalIgnoreCase))
+            Assert.Null(WindowsTasks.UnsafeLocation(dotnet));
     }
 
     [Fact]
@@ -90,9 +91,33 @@ public class Audit_round24Tests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void Updating_the_portable_exe_leaves_other_programs_dlls_alone()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-port-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        try
+        {
+            File.WriteAllText(exe, "alt");
+            File.WriteAllText(exe + ".new", "neu");
+            File.WriteAllText(Path.Combine(dir, "foo.dll"), "fremd");
+            File.WriteAllText(Path.Combine(dir, "foo.dll.new"), "fremd-neu");
+            AppUpdate.Swap(exe, exe + ".new");
+            Assert.Equal("neu", File.ReadAllText(exe));
+            Assert.Equal("fremd", File.ReadAllText(Path.Combine(dir, "foo.dll")));
+            Assert.True(File.Exists(Path.Combine(dir, "foo.dll.new")));
+            AppUpdate.Unswap(exe);
+            Assert.Equal("alt", File.ReadAllText(exe));
+            Assert.Equal("fremd", File.ReadAllText(Path.Combine(dir, "foo.dll")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Theory]
     [InlineData(0.7, 0.7, "Wait")]   // TRIM von 40 s, seither niemand am PC: warten statt auslassen
     [InlineData(0.7, 0.5, "Wait")]   // nach dem Klick noch kurz die Maus bewegt
+    [InlineData(3.2, 3.03, "Go")]    // derselbe Lauf 2,5 Minuten später: nicht bis 10 Minuten warten
     [InlineData(1.5, 2.5, "Go")]     // vor 1,5 Minuten gewählt, seit 2,5 Minuten Ruhe
     [InlineData(7.5, 7.6, "Go")]     // „Danach“ 30 s nach dem Start eines 8-Minuten-Laufs gewählt: zählt ab der Wahl
     [InlineData(8, 1, "InUse")]      // jemand hat vor einer Minute etwas eingegeben

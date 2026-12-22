@@ -37,11 +37,11 @@ public static partial class AppUpdate
     // immer dabei: WPF zeichnet damit
     private const string NativeMarker = "wpfgfx_cor3.dll";
 
-    /// <summary>DLLs mit dieser Endung neben der EXE und unter runtimes\, sonst nirgends (portabel liegt die EXE vielleicht in „Downloads“).</summary>
+    /// <summary>DLLs mit dieser Endung neben der EXE und unter runtimes\, sonst nirgends; nur wo Gimbos DLLs liegen (<see cref="OwnsNativeFiles"/>).</summary>
     private static List<string> NativeWith(string exePath, string suffix)
     {
         var found = new List<string>();
-        if (Path.GetDirectoryName(exePath) is not { Length: > 0 } dir || !Directory.Exists(dir)) return found;
+        if (Path.GetDirectoryName(exePath) is not { Length: > 0 } dir || !Directory.Exists(dir) || !OwnsNativeFiles(exePath)) return found;
         found.AddRange(Directory.GetFiles(dir, "*.dll" + suffix));
         var rt = Path.Combine(dir, "runtimes");
         if (Directory.Exists(rt)) found.AddRange(Directory.GetFiles(rt, "*.dll" + suffix, SearchOption.AllDirectories));
@@ -405,8 +405,9 @@ public static partial class AppUpdate
                                                         "The update contains a file in the wrong place. Nothing was changed."));
             var path = Path.Combine(dir, rel) + ".new";
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            e.ExtractToFile(path);
+            // vorher merken und überschreiben: ein abgebrochenes Entpacken räumt sonst ohne Marker-DLL niemand mehr weg
             written.Add(path);
+            e.ExtractToFile(path, overwrite: true);
             ClearReadOnly(path);
             using (var fs = File.OpenRead(path))
                 if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
@@ -425,7 +426,6 @@ public static partial class AppUpdate
     public static void Discard(string exePath)
     {
         DeleteFile(exePath + ".new");
-        if (!OwnsNativeFiles(exePath)) return;
         foreach (var p in NativeWith(exePath, ".new")) DeleteFile(p);
     }
 
@@ -562,9 +562,8 @@ public static partial class AppUpdate
         }
         try
         {
-            if (OwnsNativeFiles(exePath))
-                foreach (var f in NativeWith(exePath, ".old").Concat(NativeWith(exePath, ".new")).Concat(NativeWith(exePath, ".old.*")))
-                    try { DeleteFile(f); } catch { }
+            foreach (var f in NativeWith(exePath, ".old").Concat(NativeWith(exePath, ".new")).Concat(NativeWith(exePath, ".old.*")))
+                try { DeleteFile(f); } catch { }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
