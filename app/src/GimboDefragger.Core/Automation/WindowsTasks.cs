@@ -141,7 +141,10 @@ public static class WindowsTasks
 
     private static string? Delete(string name)
     {
-        if (!Exists(name)) return null;
+        // nur „nicht gefunden“ (1) heißt erledigt; hängt die Aufgabenplanung (-1), bliebe die Aufgabe sonst still stehen
+        int found = Run($"/Query /TN \"{name}\"", out var why);
+        if (found == 1) return null;
+        if (found != 0) return why.Trim();
         return Run($"/Delete /TN \"{name}\" /F", out var o) == 0 ? null : o.Trim();
     }
 
