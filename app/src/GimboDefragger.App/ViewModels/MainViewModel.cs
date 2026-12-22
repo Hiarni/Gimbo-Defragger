@@ -2394,8 +2394,12 @@ public sealed partial class MainViewModel : ObservableObject
     private DateTime _idleRetryAfter;
 
     /// <summary>Im Leerlauf höchstens so oft wie eingestellt (täglich, wöchentlich, monatlich) automatisch pflegen.</summary>
+    /// <summary>Nach einem kurzen Lauf wartet Energiesparen/Herunterfahren auf Ruhe (App.WaitForQuietAsync).</summary>
+    public bool PowerWaitPending { get; set; }
+
     private void CheckIdleAutomation()
     {
+        if (PowerWaitPending) return;
         // auch nicht, solange eine Platte noch eingelesen wird (sie fiele sonst bis zum nächsten Termin aus der Pflege) oder beim Beenden
         if (!Settings.IdleAutomation || Demo || !CanWork || AnyRunning || ShuttingDown || Drives.Any(d => d.State == DriveState.Analyzing)) return;
         if (DateTime.Now < _idleRetryAfter) return;

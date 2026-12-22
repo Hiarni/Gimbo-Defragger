@@ -28,7 +28,9 @@ public static class AfterRunLogic
     {
         var need = TimeSpan.FromMinutes(Math.Clamp(sinceStart.TotalMinutes, 2, 10));
         if (idle >= need) return PowerCheck.Go;
-        // die Maus nach dem Klick auf Start noch wegbewegen zählt nicht als Benutzen
-        return idle + TimeSpan.FromSeconds(15) >= sinceStart ? PowerCheck.Wait : PowerCheck.InUse;
+        // seither niemand am PC (die Maus nach dem Klick noch wegbewegen zählt nicht): 2 Minuten Ruhe reichen
+        if (idle + TimeSpan.FromSeconds(15) >= sinceStart)
+            return idle >= TimeSpan.FromMinutes(2) ? PowerCheck.Go : PowerCheck.Wait;
+        return PowerCheck.InUse;
     }
 }

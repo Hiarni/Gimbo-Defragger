@@ -668,6 +668,8 @@ public partial class App
 
     private Task _resumeStart = Task.CompletedTask;
     private bool _quitAfterResume;
+    /// <summary>Ein kurzlebiger Start wollte schon enden (Fenster damals offen oder nicht): nach dem Fortsetzen trotzdem beenden.</summary>
+    private bool? _exitShown;
 
     /// <summary>
     /// Kurzlebiger Start (Zeitplan, --exit) am Ende. Hält er nach einem Neustart beim Anmelden die Sperre, beendet sich der Start
@@ -675,9 +677,12 @@ public partial class App
     /// </summary>
     private void QuitTransient()
     {
-        if (!_resumeStart.IsCompleted && _settings.Pending.Count > 0 && _vm is { Demo: false })
+        if (_vm is { Demo: false } && (_vm.HasLeftovers || _settings.Pending.Count > 0))
         {
+            _exitShown ??= _windowShown;
             _quitAfterResume = true;
+            // läuft das Fortsetzen noch, beendet es danach selbst
+            if (_resumeStart.IsCompleted) _resumeStart = ResumeThenQuitAsync();
             return;
         }
         ExitApp();
@@ -702,8 +707,16 @@ public partial class App
         while (!_exiting && (_autoPending || _vm.Drives.Any(d => d.State == DriveState.Analyzing))) await Task.Delay(500); // ohne Grenze, wie die Automatik
         if (_exiting) return;
         await _vm.ResumePendingAsync(after);
-        // lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
-        // sonst beendete sich Gimbo in der Lücke), erst dann leise beenden
+        await ResumeThenQuitAsync();
+    }
+
+    /// <summary>
+    /// Lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
+    /// sonst beendete sich Gimbo in der Lücke), erst dann leise beenden.
+    /// </summary>
+    private async Task ResumeThenQuitAsync()
+    {
+        if (_vm == null) return;
         while (_quitAfterResume && !_exiting)
         {
             while (!_exiting && _vm.AnyRunning) await Task.Delay(2000);
@@ -712,8 +725,9 @@ public partial class App
             await Task.Delay(2000);
             if (!_vm.AnyRunning) break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
         }
-        // nur für das Fortsetzen gestartet und nie geöffnet: nach getaner Arbeit leise beenden
-        if (_quitAfterResume && !_windowShown && !_settings.StartWithWindows && !_vm.AnyRunning && !_exiting) ExitApp();
+        // nur für das Fortsetzen gestartet und nie geöffnet, oder ein kurzlebiger Start, dessen Fenster seither niemand geöffnet hat
+        bool quit = _exitShown is { } shown ? _windowShown == shown : !_windowShown && !_settings.StartWithWindows;
+        if (_quitAfterResume && quit && !_vm.AnyRunning && !_exiting) ExitApp();
     }
 
 
@@ -818,9 +832,16 @@ public partial class App
     /// <summary>Kurzer Lauf ohne Eingabe seither: bis 2 Minuten Ruhe warten, dann wie sonst entscheiden; startet inzwischen ein Lauf, gilt dessen Ende.</summary>
     private async Task WaitForQuietAsync(BatchOutcome outcome)
     {
-        while (!_exiting && _vm is { AnyRunning: false } && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait)
-            await Task.Delay(TimeSpan.FromSeconds(5));
-        if (_exiting || _vm == null) return;
+        if (_vm == null) return;
+        // die Leerlauf-Pflege nicht dazwischen: sie selbst schaltet nie aus, die gewählte Aktion fiele weg
+        _vm.PowerWaitPending = true;
+        try
+        {
+            while (!_exiting && !_vm.AnyRunning && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait)
+                await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+        finally { _vm.PowerWaitPending = false; }
+        if (_exiting) return;
         if (_vm.AnyRunning)
         {
             _vm.ReleaseHeldReports(show: !outcome.Automatic);
@@ -1004,7 +1025,8 @@ public partial class App
 
     /// <summary>Dieselbe Version noch einmal: eine ältere Installation ohne DLLs neben der EXE bekommt sie nachinstalliert.</summary>
     private static bool IsRepair(AppRelease release) =>
-        AppUpdate.Norm(release.Version) == AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0)) && release.Stage == AppUpdate.Final;
+        AppUpdate.Norm(release.Version) == AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0)) && release.Stage == AppUpdate.Final
+        && AppUpdate.ParseStage(MainViewModel.AppVersion) == AppUpdate.Final; // von einer Beta aus ist es das fertige Update
 
     private static string OfferText(AppRelease release) => IsRepair(release)
         ? L.T($"Programmteile von {release.VersionText} nachinstallieren.", $"Install missing program parts of {release.VersionText}.")
