@@ -571,6 +571,17 @@ public static partial class AppUpdate
 
     public static void CleanupOld(string exePath)
     {
+        // Tausch abgebrochen, nachdem die EXE schon neu war (Absturz, Strom weg): die restlichen DLLs nachziehen statt sie zu löschen,
+        // sonst bliebe die neue EXE bis zum nächsten Release bei alten DLLs (diese Sitzung hat die alten schon geladen, ab dem nächsten Start passt es)
+        if (File.Exists(exePath + ".old"))
+            try
+            {
+                foreach (var n in NativeWith(exePath, ".new"))
+                    try { SwapOne(n[..^4], n); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         foreach (var f in new[] { exePath + ".old", exePath + ".new" })
         {
             try { DeleteFile(f); } catch { }

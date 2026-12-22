@@ -82,4 +82,32 @@ public partial class AppUpdateSwapTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void An_interrupted_swap_is_finished_at_the_next_start_not_thrown_away()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-swap-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string exe = Path.Combine(dir, AppUpdate.ExeName), dll = Path.Combine(dir, "wpfgfx_cor3.dll");
+        try
+        {
+            // EXE schon getauscht, die DLL noch nicht (Strom weg mittendrin)
+            File.WriteAllText(exe, "NEU");
+            File.WriteAllText(exe + ".old", "ALT");
+            File.WriteAllText(dll, "ALT");
+            File.WriteAllText(dll + ".new", "NEU");
+            AppUpdate.CleanupOld(exe);
+            Assert.Equal("NEU", File.ReadAllText(dll));
+            Assert.False(File.Exists(dll + ".new"));
+            // ohne getauschte EXE (Download fertig, Tausch nie begonnen) bleibt es beim Aufräumen
+            File.WriteAllText(dll + ".new", "VERWORFEN");
+            AppUpdate.CleanupOld(exe);
+            Assert.Equal("NEU", File.ReadAllText(dll));
+            Assert.False(File.Exists(dll + ".new"));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }
