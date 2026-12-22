@@ -25,6 +25,16 @@ public class Audit_round33Tests
         Assert.Equal(TimeSpan.FromSeconds(5), clock.Quiet(TimeSpan.FromSeconds(5), now + 1000));
     }
 
+    [Fact]
+    public void Active_windows_sessions_are_read_with_user_name()
+    {
+        // auf einem Server ohne angemeldete Sitzung (Workflow) ist die Liste leer; hier zählt, dass die Struktur richtig gelesen wird
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        foreach (var s in OtherSessions.Active().Where(s => s.Id == self.SessionId))
+            Assert.Equal(Environment.UserName, s.User, ignoreCase: true);
+        OtherSessions.InUse();
+    }
+
     [Theory]
     [InlineData(AfterRunAction.Shutdown, AfterRunAction.Nothing, true, false, AfterRunAction.Shutdown)] // Zeitplan-Pflege, dahinter wartet das Herunterfahren
     [InlineData(AfterRunAction.Shutdown, AfterRunAction.Shutdown, true, true, AfterRunAction.Shutdown)]

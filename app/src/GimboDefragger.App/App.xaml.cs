@@ -1181,6 +1181,8 @@ public partial class App
     {
         if (UserPresence.FullscreenApp() != null)
             return L.T("Ein Programm läuft im Vollbild.", "A program is running full screen.");
+        if (OtherSessions.InUse())
+            return L.T("Ein anderes Windows-Konto wird gerade benutzt.", "Another Windows account is in use.");
         if (QuietCheck(started) != AfterRunLogic.PowerCheck.Go)
             return L.T("Der PC wurde während des Laufs benutzt oder ist gerade erst aufgewacht.", "The PC was in use during the run or has only just woken up.");
         return null;
