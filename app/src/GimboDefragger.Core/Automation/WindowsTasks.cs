@@ -40,8 +40,9 @@ public static class WindowsTasks
     private static string? Register(string name, string exePath, Func<string, string> xml)
     {
         if (UnsafeLocation(exePath) is not { } why) return CreateVia(name, exePath, xml);
-        // Setup ohne seine DLLs (alter Updater tauschte nur die EXE): die Aufgabe bleibt bis zur Reparatur, nichts wird ausgeschaltet
-        if (NeedsRepair(exePath)) return why;
+        // Setup ohne seine DLLs (alter Updater tauschte nur die EXE): bis zur Reparatur keine Aufgabe (die EXE entpackt nach %TEMP%),
+        // der Schalter bleibt aber an (RefusedAsUnsafe), der nächste Start danach trägt sie wieder ein
+        if (NeedsRepair(exePath)) return Delete(name) is { } failed ? why + "\n" + failed : why;
         // ist eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan für beide auszuschalten
         if (InstalledExe() is { } exe) return CreateVia(name, exe, xml);
         // Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
