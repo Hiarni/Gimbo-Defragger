@@ -1971,6 +1971,8 @@ public sealed partial class MainViewModel : ObservableObject
                 AfterRunIndex = (int)v;
                 return;
             }
+            // eigener Stempel für „nach einem Stopp gewählt“: auch dieselbe Wahl noch einmal zählt, die Einstellungsseite nicht
+            if (value != null) _afterPicked = DateTime.Now;
             if (_afterThisRun == value) return;
             _afterThisRun = value;
             // nur eine Wahl stempelt: das Vergessen am Ende des Durchgangs setzte sonst „seit wann Ruhe“ auf jetzt
@@ -1986,7 +1988,7 @@ public sealed partial class MainViewModel : ObservableObject
     private DateTime _afterChosen;
 
     /// <summary>Letzter Stopp durch den Nutzer: eine spätere Danach-Wahl gilt trotzdem.</summary>
-    private DateTime _lastStop;
+    private DateTime _lastStop, _afterPicked;
 
     private DateTime QuietSince => _afterChosen > _batchStarted ? _afterChosen : _batchStarted;
 
@@ -2055,7 +2057,7 @@ public sealed partial class MainViewModel : ObservableObject
         LoadHistory();
         var after = AfterThisRun;
         var quietSince = QuietSince;
-        bool stopped = AfterRunLogic.Stopped(_userStopped, cancelled, after, _afterChosen, _lastStop, _batchStarted);
+        bool stopped = AfterRunLogic.Stopped(_userStopped, cancelled, after, _afterPicked, _lastStop, _batchStarted);
         bool filesOnly = results.Count > 0 && results.All(r => r.Job == JobKind.Files);
         bool noAfter = AfterRunLogic.Blocked(after, stopped, filesOnly, _batchIdleOnly || _batchResumedOnly || _batchLightOnly);
         // Berichte nur nach selbst gestartetem Durchgang öffnen, nicht nach einzelnen Dateien, beim Beenden oder mit --exit
