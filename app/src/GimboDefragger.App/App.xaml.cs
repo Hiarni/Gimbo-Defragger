@@ -70,6 +70,8 @@ public partial class App
     /// <summary>Dateien der Sicherung, die sich beim Einspielen nicht überschreiben ließen.</summary>
     private List<string> _restoreFailed = [];
     private bool _startedAuto;
+    /// <summary>Von der Aufgabenplanung gestartet (Zeitplan oder Fortsetzen), nicht von Hand oder aus einem Skript.</summary>
+    private bool _taskStart;
     /// <summary>Vom Zeitplan gestartet, die Laufwerke werden noch eingelesen (kein Auto-Update dazwischen).</summary>
     private bool _autoPending;
     private Task _autoTask = Task.CompletedTask;
@@ -314,6 +316,7 @@ public partial class App
             }));
         // nach einem Neustart sind --auto und Aufträge nur weitergereicht: Gimbo lief schon und beendet sich danach nicht
         _startedAuto = auto && !restart;
+        _taskStart = _startedAuto || resume;
         bool cli = cmd.Action != CliAction.None;
         // beim Neustart entscheidet nur --tray: ein weitergereichtes --auto oder --exit soll das offene Fenster nicht verstecken
         bool hidden = ((auto || (cli && cmd.Exit)) && !restart) || tray || resume;
@@ -801,22 +804,26 @@ public partial class App
     private async Task<bool> UpdateThenExitAsync()
     {
         if (await UpdateBeforeQuitAsync() || _exiting || _vm == null) return false;
-        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0 || !_heldForHeat.IsCompleted) return true;
+        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0 || !_heldForHeat.IsCompleted || _shutdownUpdate is { IsCompleted: false }) return true;
         if (MayQuit(_exitShown)) ExitApp();
         return false;
     }
 
     /// <summary>Neustart nach einem Update aus einem kurzlebigen Start: der neue Prozess beendet sich ebenfalls gleich (--resume).</summary>
     private bool _quietRestart;
+    /// <summary>Update nur tauschen, nicht neu starten: gilt ab dem nächsten Start (vor dem Herunterfahren).</summary>
+    private bool _swapOnly;
 
     /// <summary>
-    /// Kurzlebiger Start (Zeitplan, Fortsetzen, --exit) vor dem Beenden: ein Update jetzt installieren, sonst käme es bei reinen
-    /// Zeitplan-Nutzern nie an (während der Pflege wird nicht installiert, danach endet der Prozess). true: der Neustart läuft.
+    /// Start der Aufgabenplanung (Zeitplan, Fortsetzen) vor dem Beenden: ein Update jetzt installieren, sonst käme es bei reinen
+    /// Zeitplan-Nutzern nie an (während der Pflege wird nicht installiert, danach endet der Prozess). Nicht bei Skripten (--exit):
+    /// die warteten sonst auf den Download. swapOnly: nur tauschen, ohne Neustart (vor dem Herunterfahren). true: der Neustart läuft.
     /// </summary>
-    private async Task<bool> UpdateBeforeQuitAsync()
+    private async Task<bool> UpdateBeforeQuitAsync(bool swapOnly = false)
     {
-        if (_vm == null || _vm.Demo || _exiting || !_settings.AutoUpdate || !_settings.UpdateCheck) return false;
+        if (_vm == null || _vm.Demo || _exiting || !_taskStart || !_settings.AutoUpdate || !_settings.UpdateCheck) return false;
         _quietRestart = true;
+        _swapOnly = swapOnly;
         try
         {
             // installiert gerade die stündliche Prüfung: abwarten, sie startet dann ebenfalls leise neu
@@ -827,7 +834,7 @@ public partial class App
             else if (_release != null && _vm.UpdateAvailable && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
                 await InstallUpdateAsync(auto: true);
         }
-        finally { _quietRestart = false; }
+        finally { _quietRestart = _swapOnly = false; }
         return _exiting;
     }
 
@@ -872,6 +879,7 @@ public partial class App
                 // eine inzwischen gemeldete Zeitplan-Pflege erst erledigen lassen (wie beim Befehl mit --exit), sonst fiele sie still aus
                 if (!_autoTask.IsCompleted) { await _autoTask; continue; }
                 if (!_heldForHeat.IsCompleted) { await _heldForHeat; continue; }
+                if (_shutdownUpdate is { IsCompleted: false } su) { await su; continue; }
                 if (_exiting || !(_vm.HasLeftovers || _vm.HeatWaiting)) break;
                 _vm.ResumeLeftovers();
                 await Task.Delay(2000);
@@ -947,7 +955,28 @@ public partial class App
         if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
             ShowNotice(new Notice(NoticeKind.Info, L.T("Gimbo bleibt offen", "Gimbo stays open"),
                 L.T("Ein Dialog ist noch offen; „Danach: Programm beenden“ wurde ausgelassen.", "A dialog is still open; “Afterwards: Exit program” was skipped.")));
+        // nie geöffneter Start der Aufgabenplanung: wie nach getaner Arbeit (Update, wartende Läufe), sonst käme kein Update an
+        else if (_taskStart && MayQuit(null)) QuitTransient();
         else ExitApp();
+    }
+
+    /// <summary>Update vor dem Herunterfahren, null: noch keins versucht.</summary>
+    private Task? _shutdownUpdate;
+
+    private async Task UpdateThenShutdownAsync(BatchOutcome outcome)
+    {
+        if (_vm == null) return;
+        // die Pflege meldet ihr Ende, bevor sie abgeschlossen ist; solange installiert das Update nicht
+        while (!_exiting && (_vm.AutomaticRun || _autoPending)) await Task.Delay(500);
+        await UpdateBeforeQuitAsync(swapOnly: true);
+        if (_exiting) return;
+        // inzwischen läuft wieder etwas (Leerlauf, Wunsch): nicht mitten hinein herunterfahren
+        if (_vm.AnyRunning)
+        {
+            _vm.ReleaseHeldReports(show: !outcome.Automatic);
+            return;
+        }
+        FinishAfterRun(outcome);
     }
 
     private void OnBatchFinished(BatchOutcome outcome)
@@ -1050,6 +1079,12 @@ public partial class App
                 if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
                 // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
                 // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start.
+                // Start der Aufgabenplanung: ein Update vorher laden und tauschen (danach käme es nie an; neu gestartet wird nicht)
+                if (_taskStart && _shutdownUpdate == null && _settings.AutoUpdate && _settings.UpdateCheck && !_vm.Demo)
+                {
+                    _shutdownUpdate = UpdateThenShutdownAsync(outcome);
+                    return;
+                }
                 // Vorher setzen: während Power.Shutdown auf shutdown.exe wartet, kann die Frage schon kommen
                 _shutdownAt = DateTime.UtcNow;
                 if (!Power.Shutdown())
@@ -1243,13 +1278,18 @@ public partial class App
             var progress = new Progress<double>(p => vm.UpdateStatus = L.T($"Lade Version {release.VersionText} … {p:P0}", $"Downloading version {release.VersionText} … {p:P0}"));
             var newExe = await AppUpdate.PrepareAsync(http, release, exe, progress);
             // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen. Auto-Update fragt nie, sondern bietet nur wieder an, sonst ginge der Lauf mit dem Neustart verloren.
-            if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending || UserAtWindow || AutoUpdateWouldInterrupt(vm)) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
+            if (_exiting || (auto && !MayAutoInstall() && !_stopConfirmed) || !ConfirmStopForUpdate(release))
             {
                 try { AppUpdate.Discard(exe); } catch { }
                 OfferUpdateAgain(vm, release);
                 return;
             }
             AppUpdate.Swap(exe, newExe);
+            if (_swapOnly)
+            {
+                vm.UpdateStatus = L.T($"Version {release.VersionText} gilt ab dem nächsten Start", $"Version {release.VersionText} applies from the next start");
+                return;
+            }
             // laufende Optimierungen gehen nach dem Update weiter: die Danach-Aktion dorthin mitnehmen (fortgesetzte Läufe hätten sonst keine)
             // nur ein echter Durchgang: während der Analyse davor zeigt die Leiste nur die Einstellung
             if (!vm.Demo && vm.BatchTotal > 0 && (AfterRunAction)vm.AfterThisRunIndex is var keep and not AfterRunAction.Nothing)
