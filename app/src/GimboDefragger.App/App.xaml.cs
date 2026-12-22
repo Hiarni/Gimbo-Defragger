@@ -319,8 +319,9 @@ public partial class App
         bool hidden = ((auto || (cli && cmd.Exit)) && !restart) || tray || resume;
         if (!hidden) ShowMainWindow();
         // ohne Infobereich (Explorer noch nicht bereit oder abgestürzt) in die Taskleiste, ohne als geöffnet zu zählen: sonst endete
-        // ein Zeitplan-Start nach der Pflege nicht mehr
-        else if (!_tray.Available) ShowMinimizedQuietly();
+        // ein Zeitplan-Start nach der Pflege nicht mehr. Erst nach der Schonfrist: kommt das Symbol bei der Anmeldung etwas später,
+        // bliebe sonst ein Taskleistenknopf daneben stehen
+        else if (!_tray.Available) OnTrayAvailableChanged(false);
         // vor der Pflege: endet die sofort (nichts zu tun), sähe QuitTransient sonst kein laufendes Fortsetzen und beendete Gimbo
         _resumeStart = ResumeAfterStartAsync(resume);
         if (auto && _autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
