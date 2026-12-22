@@ -746,7 +746,8 @@ public sealed class DefragEngine
         // je Datei der Schlüssel, unter dem sie im Index steht (Größe und Lage zum Zeitpunkt der Aufnahme)
         var keyOf = new Dictionary<FileItem, SizeKey>(ReferenceEqualityComparer.Instance);
 
-        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && f.FirstLcn < limit;
+        // gewöhnliche Dateien auch aus dem Bereich am Ende nach vorn holen: sonst fände dort nie eine große alte Platz
+        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f));
         // höchstens das Achtfache der Lücke (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
         // was ohnehin nach hinten gehört, darf ganz
         long minEvict = Math.Max(1, (16L << 20) / _m.Info.ClusterSize);

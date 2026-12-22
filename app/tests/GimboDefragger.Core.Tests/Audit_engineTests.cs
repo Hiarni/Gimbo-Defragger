@@ -804,4 +804,23 @@ public class Audit_engineTests
         Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 9000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
         Assert.Equal(0, vol.TruthOf(n.Id)[0].Lcn);
     }
+
+    [Fact]
+    public void Optimize_clears_ordinary_files_out_of_the_end_so_old_large_files_get_there()
+    {
+        var vol = Small();
+        var ids = new Ids();
+        // ältere HDD: vorn ein alter Film, dahinter bis ans Ende gewöhnliche Dateien mit kleinen Lücken
+        var film = ids.Item("film.mkv", 1000, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(film, [new Extent(0, 0, 1000)]);
+        for (long lcn = 1000; lcn + 60 <= 10_000; lcn += 100) vol.AddFile(ids.Item($"n{lcn}.dat", lcn % 200 == 0 ? 60 : 30), [new Extent(0, lcn, lcn % 200 == 0 ? 60 : 30)]);
+        vol.FinishSetup();
+        var (model, engine) = EngineTests.Prepare(vol, ColdToEnd());
+        for (int run = 0; run < 2; run++)
+        {
+            engine.Run(JobKind.Optimize, CancellationToken.None);
+            EngineTests.AssertConsistent(vol, model);
+        }
+        Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 8000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
+    }
 }
