@@ -118,7 +118,7 @@ dotnet test app/GimboDefragger.sln -c Release
 dotnet publish app/src/GimboDefragger.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
 ```
 
-This gives the portable version (a single EXE). Run `app/starter/build.ps1` first (Visual Studio Build Tools with C++): the installed version needs the starter for schedule and autostart, without it these tasks start the EXE directly.
+This gives the portable version (a single EXE). Run `app/starter/build.ps1` first (Visual Studio Build Tools with C++): the installed version needs the starter for every start, and the setup cannot be built without it.
 
 For the setup (DLLs next to the EXE):
 
