@@ -1,5 +1,6 @@
 using GimboDefragger.App.Services;
 using GimboDefragger.Core.Health;
+using GimboDefragger.Core.Settings;
 
 namespace GimboDefragger.Core.Tests;
 
@@ -23,4 +24,14 @@ public class Audit_round33Tests
         // eine Eingabe nach dem Aufwachen zählt wie immer
         Assert.Equal(TimeSpan.FromSeconds(5), clock.Quiet(TimeSpan.FromSeconds(5), now + 1000));
     }
+
+    [Theory]
+    [InlineData(AfterRunAction.Shutdown, AfterRunAction.Nothing, true, false, AfterRunAction.Shutdown)] // Zeitplan-Pflege, dahinter wartet das Herunterfahren
+    [InlineData(AfterRunAction.Shutdown, AfterRunAction.Shutdown, true, true, AfterRunAction.Shutdown)]
+    [InlineData(AfterRunAction.Shutdown, AfterRunAction.Sleep, true, false, AfterRunAction.Sleep)] // die eigene Aktion ersetzt sie
+    [InlineData(AfterRunAction.Shutdown, AfterRunAction.CloseApp, false, false, AfterRunAction.Shutdown)] // wartet auf Abkühlung
+    [InlineData(null, AfterRunAction.Sleep, false, false, AfterRunAction.Sleep)]
+    [InlineData(null, AfterRunAction.Sleep, true, true, AfterRunAction.Nothing)]
+    public void A_waiting_after_run_action_is_shown(AfterRunAction? held, AfterRunAction saved, bool running, bool quietKind, AfterRunAction expected) =>
+        Assert.Equal(expected, AfterRunLogic.Shown(held, saved, running, quietKind));
 }

@@ -22,6 +22,17 @@ public static class AfterRunLogic
     public static AfterRunAction Decide(AfterRunAction? chosen, AfterRunAction saved, bool blocked, int completed) =>
         blocked || completed == 0 ? AfterRunAction.Nothing : chosen ?? saved;
 
+    /// <summary>
+    /// Was Leiste und Infobereich ohne eigene Wahl unter „Danach“ zeigen: eine noch wartende Aktion (sonst ließe sie sich nicht sehen und
+    /// abwählen), außer der laufende Durchgang bringt seine eigene mit. quietKind (Prüfen/TRIM, Leerlauf, Fortsetzen) hat keine.
+    /// </summary>
+    public static AfterRunAction Shown(AfterRunAction? held, AfterRunAction saved, bool running, bool quietKind)
+    {
+        if (!running) return held ?? saved;
+        var own = quietKind ? AfterRunAction.Nothing : saved;
+        return own == AfterRunAction.Nothing ? held ?? own : own;
+    }
+
     public enum PowerCheck { Go, Wait, InUse }
 
     /// <summary>

@@ -2105,9 +2105,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private DateTime QuietSince => _afterChosen > _batchStarted ? _afterChosen : _batchStarted;
 
-    /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (Prüfen/TRIM, Leerlauf, Fortsetzen: nichts).</summary>
+    /// <summary>Danach-Aktion eines früheren Durchgangs, die noch wartet (App), sonst null.</summary>
+    public Func<AfterRunAction?>? HeldAfter { get; set; }
+
+    /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (<see cref="AfterRunLogic.Shown"/>).</summary>
     private AfterRunAction AfterDefault =>
-        _outstanding > 0 && (_batchLightOnly || _batchIdleOnly || _batchResumedOnly) ? AfterRunAction.Nothing : Settings.After;
+        AfterRunLogic.Shown(HeldAfter?.Invoke(), Settings.After, _outstanding > 0, _batchLightOnly || _batchIdleOnly || _batchResumedOnly);
 
     /// <summary>Ein Durchgang endet, ohne dass etwas startete: Ergebnis melden und eine Wahl für ihn vergessen.</summary>
     private void FinishEmpty(BatchOutcome outcome)

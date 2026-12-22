@@ -271,6 +271,8 @@ public partial class App
         _vm.RestartApp = () => Restart([]);
         _vm.Notify += ShowNotice;
         _vm.BatchFinished += OnBatchFinished;
+        _vm.AfterRunChosen += OnAfterRunChosen;
+        _vm.HeldAfter = () => _powerAfterAuto ?? (_closeAfterAuto ? AfterRunAction.CloseApp : null);
         _vm.ShowWindowRequested += ShowMainWindow;
 
         if (ScreenshotFolder != null)
@@ -1024,17 +1026,33 @@ public partial class App
         FinishAfterRun(outcome);
     }
 
+    /// <summary>„Danach“ neu gewählt, während eine zurückgehaltene Aktion wartet: die letzte Wahl gilt, „Nichts“ hebt sie auf.</summary>
+    private void OnAfterRunChosen(AfterRunAction action)
+    {
+        if (_vm == null || (!_closeAfterAuto && _powerAfterAuto == null)) return;
+        _closeAfterAuto = action == AfterRunAction.CloseApp;
+        _powerAfterAuto = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown ? action : null;
+        if (_powerAfterAuto == null) _vm.ReleaseHeldReports(show: true);
+    }
+
     private void HoldForHeat(bool heatHold, DateTime started, bool automatic)
     {
-        if (!heatHold) return;
+        if (!heatHold)
+        {
+            if (!automatic)
+                ShowNotice(new Notice(NoticeKind.Info, L.T("Danach-Aktion wartet", "Afterwards action is waiting"),
+                    L.T("Die geplante Pflege kommt noch, danach folgt die gewählte Aktion. „Danach: Nichts“ (Laufwerke oder Infobereich) hebt sie auf.",
+                        "Scheduled maintenance comes first; the chosen action follows afterwards. “Afterwards: Nothing” (Drives or tray menu) cancels it.")));
+            return;
+        }
         // Lauf von Hand (auch ein zweiter, solange schon gewartet wird): wer davor sitzt, sieht seine Berichte gleich und erfährt,
         // worauf die Danach-Aktion wartet
         if (!automatic && _vm != null)
         {
             _vm.ReleaseHeldReports(show: true);
             ShowNotice(new Notice(NoticeKind.Info, L.T("Danach-Aktion wartet", "Afterwards action is waiting"),
-                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion.",
-                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards.")));
+                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion. „Danach: Nichts“ im Infobereich hebt sie auf.",
+                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards. “Afterwards: Nothing” in the tray menu cancels it.")));
         }
         if (!_heldForHeat.IsCompleted) return;
         _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
@@ -1058,6 +1076,13 @@ public partial class App
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped)
         {
+            _closeAfterAuto = false;
+            _powerAfterAuto = null;
+        }
+        // für diesen Durchgang ausdrücklich gewählt: ersetzt, was von einem früheren noch aussteht
+        if (outcome.AfterThisRun is AfterRunAction.Nothing or AfterRunAction.CloseApp)
+        {
+            if (outcome.AfterThisRun == AfterRunAction.Nothing && (_closeAfterAuto || _powerAfterAuto != null)) _vm.ReleaseHeldReports(show: true);
             _closeAfterAuto = false;
             _powerAfterAuto = null;
         }

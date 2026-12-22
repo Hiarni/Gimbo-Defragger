@@ -296,6 +296,9 @@ public sealed partial class MainViewModel
         set { Settings.TrayIcon = value; Settings.Save(); ApplyStartOptions?.Invoke(); OnPropertyChanged(); }
     }
 
+    /// <summary>Die Grundeinstellung „Danach“ wurde gewählt; eine noch wartende Aktion richtet sich danach.</summary>
+    public event Action<AfterRunAction>? AfterRunChosen;
+
     /// <summary>Gespeicherte Danach-Aktion (Einstellungen; gilt für Zeitplan-Läufe und wenn für den Durchgang nichts gewählt ist).</summary>
     public int AfterRunIndex
     {
@@ -305,6 +308,7 @@ public sealed partial class MainViewModel
             Settings.After = (AfterRunAction)Math.Clamp(value, 0, 4);
             Settings.Save();
             if (AnyRunning) _afterChosen = DateTime.Now;
+            AfterRunChosen?.Invoke(Settings.After);
             OnPropertyChanged();
             OnPropertyChanged(nameof(AfterThisRunIndex));
         }
