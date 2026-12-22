@@ -895,6 +895,9 @@ public partial class App
         {
             if (_settings.UpdateCheck && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20))
                 await CheckUpdateAsync(false);
+            // schon gefunden, aber beim Suchen passte es nicht (Fenster benutzt, Lauf aktiv): nicht erst nach 20 h wieder versuchen
+            else if (_release != null && _vm?.UpdateAvailable == true && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
+                await InstallUpdateAsync(auto: true);
             await Task.Delay(TimeSpan.FromHours(1));
         }
     }
@@ -932,8 +935,7 @@ public partial class App
             _vm.UpdateAvailable = true;
             _vm.UpdateStatus = OfferText(_release);
             bool canWrite = AppUpdate.CanWrite(ExePath);
-            if (_settings.AutoUpdate && canWrite && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
-                && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(_vm))
+            if (!manual && MayAutoInstall())
             {
                 await InstallUpdateAsync(auto: true);
                 return;
@@ -954,6 +956,14 @@ public partial class App
             if (manual) _vm.UpdateStatus = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + AppUpdate.Describe(ex);
         }
     }
+
+    /// <summary>Automatisch installieren dürfen: niemand arbeitet, nichts läuft oder wartet.</summary>
+    private bool MayAutoInstall() =>
+        _vm != null && _settings.AutoUpdate && AppUpdate.CanWrite(ExePath) && !_vm.AnyRunning && !_vm.AutomaticRun
+        && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(_vm);
+
+    /// <summary>Automatisch versucht und fehlgeschlagen: die Schleife versucht es erst nach der nächsten Suche wieder (sonst stündlich ein Fehler).</summary>
+    private AppRelease? _autoFailed;
 
     /// <summary>Ein Update wird gerade installiert (Toast, Einstellungen und Auto-Update dürfen es nicht doppelt starten).</summary>
     private bool _installingUpdate;
@@ -1022,6 +1032,7 @@ public partial class App
         }
         catch (Exception ex)
         {
+            if (auto) _autoFailed = release;
             _stopConfirmed = false;
             vm.UpdateAvailable = true; // erneuter Versuch bleibt möglich
             vm.UpdateStatus = L.T("Update fehlgeschlagen: ", "Update failed: ") + AppUpdate.Describe(ex);
