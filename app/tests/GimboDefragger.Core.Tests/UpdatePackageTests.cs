@@ -183,4 +183,26 @@ public class UpdatePackageTests
             Directory.Delete(root, true);
         }
     }
+
+    [Fact]
+    public void The_installed_exe_without_its_dlls_needs_repair_and_keeps_its_tasks()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"gimbo-repair-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string exe = Path.Combine(dir, "Gimbo Defragger.exe");
+        try
+        {
+            File.WriteAllText(exe, "MZ");
+            // ein alter Updater hat nur die EXE getauscht: Reparatur statt Zeitplan und Autostart auszuschalten
+            Assert.True(GimboDefragger.Core.Automation.WindowsTasks.NeedsRepair(exe, dir));
+            Assert.False(GimboDefragger.Core.Automation.WindowsTasks.NeedsRepair(exe, null));
+            Assert.False(GimboDefragger.Core.Automation.WindowsTasks.NeedsRepair(exe, Path.GetTempPath()));
+            File.WriteAllText(Path.Combine(dir, "wpfgfx_cor3.dll"), "MZ");
+            Assert.False(GimboDefragger.Core.Automation.WindowsTasks.NeedsRepair(exe, dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }

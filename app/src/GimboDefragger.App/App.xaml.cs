@@ -898,10 +898,15 @@ public partial class App
     private async Task UpdateLoopAsync()
     {
         await Task.Delay(TimeSpan.FromSeconds(20));
+        // fehlen die DLLs der Installation, die Reparatur gleich anbieten statt erst nach 20 h
+        bool repairDue = InstallInfo.IsInstalled(ExePath) && !AppUpdate.HasNativeFiles(ExePath);
         while (!_exiting)
         {
-            if (_settings.UpdateCheck && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20))
+            if (_settings.UpdateCheck && (repairDue || DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20)))
+            {
+                repairDue = false;
                 await CheckUpdateAsync(false);
+            }
             // schon gefunden, aber beim Suchen passte es nicht (Fenster benutzt, Lauf aktiv): nicht erst nach 20 h wieder versuchen
             else if (_release != null && _vm?.UpdateAvailable == true && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
                 await InstallUpdateAsync(auto: true);

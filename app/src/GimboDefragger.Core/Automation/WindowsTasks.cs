@@ -40,6 +40,8 @@ public static class WindowsTasks
     private static string? Register(string name, string exePath, Func<string, string> xml)
     {
         if (UnsafeLocation(exePath) is not { } why) return Create(name, xml(exePath));
+        // Setup ohne seine DLLs (alter Updater tauschte nur die EXE): die Aufgabe bleibt bis zur Reparatur, nichts wird ausgeschaltet
+        if (NeedsRepair(exePath)) return why;
         // ist eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan für beide auszuschalten
         if (InstalledExe() is { } exe) return Create(name, xml(exe));
         // Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
@@ -76,7 +78,17 @@ public static class WindowsTasks
     internal static string? SafeExe(string exePath) => UnsafeLocation(exePath) == null ? exePath : InstalledExe();
 
     /// <summary>Nur bei diesem Grund den Schalter ausschalten; ein Aussetzer der Aufgabenplanung soll nichts dauerhaft abschalten.</summary>
-    public static bool RefusedAsUnsafe([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? error, string exePath) => error != null && UnsafeLocation(exePath) is { } why && error.StartsWith(why, StringComparison.Ordinal);
+    public static bool RefusedAsUnsafe([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? error, string exePath) =>
+        error != null && UnsafeLocation(exePath) is { } why && error.StartsWith(why, StringComparison.Ordinal) && !NeedsRepair(exePath);
+
+    /// <summary>Die installierte EXE ohne ihre DLLs daneben: das Update-Paket bringt sie nach (Reparatur), bis dahin entpackt sie nach %TEMP%.</summary>
+    public static bool NeedsRepair(string exePath) => NeedsRepair(exePath, InstallDir());
+
+    internal static bool NeedsRepair(string exePath, string? installDir)
+    {
+        string full = Path.GetFullPath(exePath);
+        return installDir != null && SelfExtracts(full) && Util.AppUpdate.SameFile(full, Path.Combine(installDir, Util.AppUpdate.ExeName));
+    }
 
     /// <summary>Aufgaben starten Gimbo ohne Rückfrage mit Adminrechten: nur unter „Programme“ kann kein Programm ohne Adminrechte die EXE austauschen.</summary>
     public static string? UnsafeLocation(string exePath)
@@ -85,8 +97,11 @@ public static class WindowsTasks
         foreach (var root in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath))
             if (root.Length > 0 && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !ChangeableByOthers(full))
                 return SelfExtracts(full)
-                    ? Util.L.T("Geht nur mit dem Setup: Diese portable Version entpackt beim Start Programmteile in den Temp-Ordner, wo andere Programme sie austauschen könnten.",
-                               "Only available with the setup: this portable version unpacks program parts into the temp folder at start, where other programs could replace them.")
+                    ? NeedsRepair(full)
+                        ? Util.L.T("Programmteile fehlen neben der EXE: unter Einstellungen → Update nachinstallieren, bis dahin bleiben Aufgaben unverändert.",
+                                   "Program parts are missing next to the EXE: install them under Settings → Update; until then tasks stay unchanged.")
+                        : Util.L.T("Geht nur mit dem Setup: Diese portable Version entpackt beim Start Programmteile in den Temp-Ordner, wo andere Programme sie austauschen könnten.",
+                                   "Only available with the setup: this portable version unpacks program parts into the temp folder at start, where other programs could replace them.")
                     : null;
         return Util.L.T("Geht nur, wenn Gimbo unter „Programme“ liegt (mit dem Setup neu installieren): Dieser Ordner (portable Version oder eigener Installationsordner) lässt sich von anderen Programmen ändern, die Gimbo dann ohne Rückfrage mit Administratorrechten starten würde.",
                         "Only available when Gimbo is in “Program Files” (reinstall with the setup): this folder (portable version or a custom install folder) can be changed by other programs, which Gimbo would then start with administrator rights without asking.");
