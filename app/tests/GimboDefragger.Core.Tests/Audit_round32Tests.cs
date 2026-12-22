@@ -1,4 +1,5 @@
 using GimboDefragger.Core.Engine;
+using GimboDefragger.Core.Health;
 using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Volumes;
@@ -104,5 +105,22 @@ public class Audit_round32Tests
         var sw = System.Diagnostics.Stopwatch.StartNew();
         new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.Defragment, CancellationToken.None);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6), sw.Elapsed.ToString());
+    }
+
+    [Fact]
+    public void A_failed_health_reading_keeps_a_known_warning()
+    {
+        var warn = new DriveHealth { State = HealthState.Warning, Pending = 8, Attributes = [new SmartAttribute(197, "Pending", 100, 100, 0, 8, "8", SmartStatus.Warn, "")] };
+        // Platte antwortet nicht: ohne Werte, „unbekannt“ oder nur WMI „gesund“
+        Assert.Same(warn, DriveHealth.Newer(warn, new DriveHealth { State = HealthState.Unknown }));
+        Assert.Same(warn, DriveHealth.Newer(warn, new DriveHealth { State = HealthState.Good }));
+        // echte neue Werte gelten, auch wenn sie besser sind
+        var good = new DriveHealth { State = HealthState.Good, Attributes = [new SmartAttribute(197, "Pending", 100, 100, 0, 0, "0", SmartStatus.Ok, "")] };
+        Assert.Same(good, DriveHealth.Newer(warn, good));
+        // eine neue Warnung ohne Details (Vorhersage) gilt ebenfalls, und ohne alte Warnung bleibt alles wie gelesen
+        var predicted = new DriveHealth { State = HealthState.Bad, PredictFailure = true };
+        Assert.Same(predicted, DriveHealth.Newer(warn, predicted));
+        var none = new DriveHealth { State = HealthState.Unknown };
+        Assert.Same(none, DriveHealth.Newer(good, none));
     }
 }

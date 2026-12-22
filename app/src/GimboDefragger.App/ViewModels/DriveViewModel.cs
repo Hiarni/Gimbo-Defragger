@@ -446,7 +446,8 @@ public sealed partial class DriveViewModel : ObservableObject
             return;
         }
         int disk = Info.DiskNumber;
-        Health = await Task.Run(() => HealthProbe.Query(disk));
+        var fresh = await Task.Run(() => HealthProbe.Query(disk));
+        Health = DriveHealth.Newer(Health, fresh);
     }
 
     private DriveHealth DemoHealth()

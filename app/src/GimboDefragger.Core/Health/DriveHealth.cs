@@ -72,6 +72,13 @@ public sealed record DriveHealth
 
     /// <summary>Nur wegen Temperatur auffällig, ohne Defekt: die Automatik verschiebt dann, statt das Laufwerk als angeschlagen zu behandeln.</summary>
     public bool HeatOnly { get; init; }
+
+    /// <summary>
+    /// Neu gelesener Stand, außer das Lesen brachte keine Werte (Platte antwortet nicht, Zeitüberschreitung): dann bleibt eine
+    /// bekannte Warnung stehen, sonst schriebe die Automatik gerade auf eine angeschlagene Platte.
+    /// </summary>
+    public static DriveHealth Newer(DriveHealth? old, DriveHealth fresh) =>
+        old is { WarnBeforeWriting: true } && !fresh.HasDetails && !fresh.WarnBeforeWriting ? old : fresh;
 }
 
 /// <summary>MSFT_PhysicalDisk, Zuverlässigkeitszähler und SMART-Vorhersage, ergänzt um Werte direkt von der Platte.</summary>

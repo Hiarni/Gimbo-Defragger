@@ -1562,7 +1562,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // SMART kann sich seit dem Start geändert haben (die Automatik läuft evtl. Tage später): vor dem Schreiben neu lesen
             try { await Task.WhenAll(jobs.Where(j => j.Job is not (JobKind.Retrim or JobKind.Check)).Select(j => j.Drive).Distinct().Select(d => d.LoadHealthAsync())); }
-            catch (Exception ex) { Debug.WriteLine(ex); } // dann gilt der zuletzt gelesene Stand
+            catch (Exception ex) { Debug.WriteLine(ex); } // dann gilt der zuletzt gelesene Stand (ebenso, wenn das Lesen keine Werte brachte)
             // Wiederherstellungspunkte kennen, sonst fehlen die Rückfragen bei noch nicht analysierten Laufwerken
             if (!automatic && !resumed && !Demo)
                 foreach (var d in jobs.Where(j => j.Job is not (JobKind.Retrim or JobKind.Check or JobKind.Analyze)).Select(j => j.Drive).Distinct()
