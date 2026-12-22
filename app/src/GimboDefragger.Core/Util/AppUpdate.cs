@@ -83,7 +83,6 @@ public static partial class AppUpdate
         if (Directory.Exists(rt)) found.AddRange(Directory.GetFiles(rt, "*.dll" + suffix, SearchOption.AllDirectories));
         return found;
     }
-    public static readonly Uri LatestUrl = new($"https://api.github.com/repos/{Repo}/releases/latest");
 
     [GeneratedRegex(@"v?(?<v>\d+\.\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
     private static partial Regex VersionRx();
@@ -138,21 +137,25 @@ public static partial class AppUpdate
         return http;
     }
 
-    /// <summary>Auch Vorabversionen: solange das Programm selbst eine ist, sollen Updates ankommen.</summary>
+    /// <summary>Immer die Liste: ein neueres unsigniertes Release (gekapertes Konto) darf ein späteres signiertes nicht verdecken.</summary>
     public static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repo}/releases?per_page=15");
 
     /// <summary>Nur die Suche; der Client wartet für Downloads bis zu 15 Minuten.</summary>
     public static TimeSpan CheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <param name="package">Update-Paket mit den DLLs (Setup-Fassung) statt der portablen ZIP</param>
-    public static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default, bool includePrerelease = true, bool package = false)
+    /// <param name="includePrerelease">auch Vorabversionen: solange das Programm selbst eine ist, sollen Updates ankommen</param>
+    public static Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default, bool includePrerelease = true, bool package = false) =>
+        CheckGitHubAsync(http, ReleasePublicKey, ct, includePrerelease, package);
+
+    internal static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, string publicKey, CancellationToken ct, bool includePrerelease, bool package)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(CheckTimeout);
         string json;
         try
         {
-            using var resp = await http.GetAsync(includePrerelease ? ReleasesUrl : LatestUrl, limit.Token).ConfigureAwait(false);
+            using var resp = await http.GetAsync(ReleasesUrl, limit.Token).ConfigureAwait(false);
             if (resp.StatusCode == HttpStatusCode.NotFound)
                 throw new InvalidOperationException(L.T("Auf GitHub ist keine Version abrufbar (Seite nicht öffentlich oder noch kein Release).",
                                                         "No version can be fetched from GitHub (page not public or no release yet)."));
@@ -165,12 +168,11 @@ public static partial class AppUpdate
         {
             throw new TimeoutException(TimeoutText);
         }
-        if (!includePrerelease) return ParseGitHub(json, package: package);
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
         return doc.RootElement.EnumerateArray()
-            .Select(e => ParseGitHub(e.GetRawText(), allowPrerelease: true, package: package))
-            .Where(r => r != null)
+            .Select(e => ParseGitHub(e.GetRawText(), allowPrerelease: includePrerelease, publicKey, package))
+            .Where(r => r is { Signed: true })
             .OrderByDescending(r => r!.Version)
             .ThenByDescending(r => r!.Stage)
             .FirstOrDefault();
@@ -296,8 +298,8 @@ public static partial class AppUpdate
     public static async Task<string> PrepareAsync(HttpClient? http, AppRelease release, string exePath, IProgress<double>? progress = null, CancellationToken ct = default, IProgress<string>? detail = null)
     {
         if (release.LocalFile is null && !release.Signed)
-            throw new InvalidOperationException(L.T($"Das Update {release.VersionText} hat keine gültige Gimbo-Signatur und wird darum nicht installiert. Es wurde nichts geändert. Bitte später erneut versuchen oder das Setup von der GitHub-Seite laden.",
-                                                    $"Update {release.VersionText} has no valid Gimbo signature and is therefore not installed. Nothing was changed. Please try again later or download the setup from the GitHub page."));
+            throw new InvalidOperationException(L.T($"Das Update {release.VersionText} hat keine gültige Gimbo-Signatur und wird darum nicht installiert. Es wurde nichts geändert. Bitte später erneut versuchen.",
+                                                    $"Update {release.VersionText} has no valid Gimbo signature and is therefore not installed. Nothing was changed. Please try again later."));
         var dir = Path.GetDirectoryName(exePath)!;
         var newExe = exePath + ".new";
         var download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}.zip");
