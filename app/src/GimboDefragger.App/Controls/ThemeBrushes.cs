@@ -71,7 +71,7 @@ public static class ThemeBrushes
     internal static readonly (string Light, string Dark) OkHex = ("#116329", "#56D364");
     internal static readonly (string Light, string Dark) WarnHex = ("#7D4E00", "#E3B341");
     internal static readonly (string Light, string Dark) ErrHex = ("#B42318", "#FF7B72");
-    private static readonly (string Light, string Dark) InfoHex = ("#0550AE", "#79B8FF");
+    internal static readonly (string Light, string Dark) InfoHex = ("#0550AE", "#79B8FF");
     private static readonly (string Light, string Dark) PurpleHex = ("#6639BA", "#C297FF");
     private static readonly (string Light, string Dark) NeutralHex = ("#4B535D", "#AEB7C1");
     private static readonly (string Light, string Dark) OrangeHex = ("#953800", "#FFA657");

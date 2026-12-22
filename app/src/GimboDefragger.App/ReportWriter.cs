@@ -332,8 +332,8 @@ public static class ReportWriter
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>Gimbo Defragger – {{E(kindText)}}: {{E(title)}}</title>
             <style>
-            :root { color-scheme: light dark; --bg:#f3f3f3; --card:#fff; --text:#1b1b1b; --muted:#5f6368; --line:#e3e3e3; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --accent:#0b7a75; }
-            @media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#f3f3f3; --muted:#b4b4b4; --line:#3a3a3a; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --accent:#4fd1c5; } }
+            :root { color-scheme: light dark; --bg:#f3f3f3; --card:#fff; --text:#1b1b1b; --muted:#5f6368; --line:#e3e3e3; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --info:{{ThemeBrushes.InfoHex.Light}}; --accent:#0b7a75; }
+            @media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#f3f3f3; --muted:#b4b4b4; --line:#3a3a3a; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --info:{{ThemeBrushes.InfoHex.Dark}}; --accent:#4fd1c5; } }
             body { font-family: "Segoe UI Variable", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 32px; }
             .wrap { max-width: 1100px; margin: 0 auto; }
             header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
@@ -349,7 +349,7 @@ public static class ReportWriter
             th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 8px; }
             td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; } td.r, th.r { text-align: right; white-space: nowrap; }
             td.path { word-break: break-all; }
-            .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; } .err { color: var(--err); font-weight: 600; }
+            .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; } .err { color: var(--err); font-weight: 600; } .info { color: var(--info); }
             .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; margin-top: 10px; }
             .legend span i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
             .map { width: 100%; image-rendering: pixelated; border-radius: 6px; }
@@ -419,7 +419,7 @@ public static class ReportWriter
         sb.Append("</table></div>");
     }
 
-    private static string Cls(SmartStatus s) => s switch { SmartStatus.Bad => "err", SmartStatus.Warn => "warn", _ => "ok" };
+    private static string Cls(SmartStatus s) => s switch { SmartStatus.Bad => "err", SmartStatus.Warn => "warn", SmartStatus.Info => "info", _ => "ok" };
 
     private static string IconBase64()
     {
