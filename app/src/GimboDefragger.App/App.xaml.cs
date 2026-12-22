@@ -297,9 +297,10 @@ public partial class App
         // beim Neustart entscheidet nur --tray: ein weitergereichtes --auto oder --exit soll das offene Fenster nicht verstecken
         bool hidden = (((auto || (cli && cmd.Exit)) && !restart) || tray || resume) && _tray.Available;
         if (!hidden) ShowMainWindow();
+        // vor der Pflege: endet die sofort (nichts zu tun), sähe QuitTransient sonst kein laufendes Fortsetzen und beendete Gimbo
+        _resumeStart = ResumeAfterStartAsync(resume);
         if (auto && _autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
         if (cli) _ = RunCommandAsync(cmd, startedByIt: !restart);
-        _resumeStart = ResumeAfterStartAsync(resume);
 
         AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
