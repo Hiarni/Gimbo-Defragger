@@ -990,6 +990,16 @@ public sealed class DefragEngine
                     if (!e.IsVirtual && e.Length > 0 && e.Lcn < countEnd && e.End > firstGap)
                         stay.Add((Math.Max(e.Lcn, firstGap), Math.Min(e.End, countEnd)));
         stay.Sort();
+        // aneinandergrenzende zusammenlegen: bei Millionen Stücken sonst viel Speicher
+        int merged = 0;
+        for (int i = 0; i < stay.Count; i++)
+        {
+            var r = stay[i]; // nicht foreach: das Schreiben über den Indexer bräche die Aufzählung ab
+            if (merged > 0 && r.Lcn <= stay[merged - 1].End) stay[merged - 1] = (stay[merged - 1].Lcn, Math.Max(stay[merged - 1].End, r.End));
+            else stay[merged++] = r;
+        }
+        stay.RemoveRange(merged, stay.Count - merged);
+        stay.TrimExcess();
         var staySum = new long[stay.Count + 1];
         for (int i = 0; i < stay.Count; i++) staySum[i + 1] = staySum[i] + stay[i].End - stay[i].Lcn;
         long StayBefore(long x)
