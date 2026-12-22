@@ -293,7 +293,7 @@ public partial class App
         if (!hidden) ShowMainWindow();
         if (auto && _autoTask.IsCompleted) _autoTask = AutoAfterAnalysisAsync();
         if (cli) _ = RunCommandAsync(cmd, startedByIt: !restart);
-        _ = ResumeAfterStartAsync(resume);
+        _resumeStart = ResumeAfterStartAsync(resume);
 
         AppUpdate.CleanupOld(ExePath);
         if (!demo) ApplyStartOptions();
@@ -663,7 +663,24 @@ public partial class App
         ConsoleOut.Write(result);
         // eine wartende Zeitplan-Pflege erst erledigen lassen (dann beendet OnBatchFinished)
         await _autoTask;
-        if (startedByIt && cmd.Exit && !_vm.AnyRunning && _windowShown == shownAtStart) ExitApp();
+        if (startedByIt && cmd.Exit && !_vm.AnyRunning && _windowShown == shownAtStart) QuitTransient();
+    }
+
+    private Task _resumeStart = Task.CompletedTask;
+    private bool _quitAfterResume;
+
+    /// <summary>
+    /// Kurzlebiger Start (Zeitplan, --exit) am Ende. Hält er nach einem Neustart beim Anmelden die Sperre, beendet sich der Start
+    /// zum Fortsetzen sofort wieder: wartende Läufe darum erst selbst fortsetzen (wie dieser), dann beenden.
+    /// </summary>
+    private void QuitTransient()
+    {
+        if (!_resumeStart.IsCompleted && _settings.Pending.Count > 0 && _vm is { Demo: false })
+        {
+            _quitAfterResume = true;
+            return;
+        }
+        ExitApp();
     }
 
     /// <summary>Beim Start: unterbrochene Läufe fortsetzen. Mit --resume (Aufgabe „Fortsetzen“) danach leise beenden.</summary>
@@ -671,6 +688,7 @@ public partial class App
     {
         if (_vm == null) return;
         if (_vm.Demo) return;
+        _quitAfterResume |= resumeStart;
         // vor einem Update gewählt (z. B. „Herunterfahren“): gilt nur für gleich weitergehende Läufe; sofort lesen und löschen, sonst griffe es Tage später bei einem anderen Start
         var after = _settings.ResumeAfter;
         if (after != null)
@@ -686,7 +704,7 @@ public partial class App
         await _vm.ResumePendingAsync(after);
         // lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
         // sonst beendete sich Gimbo in der Lücke), erst dann leise beenden
-        while (resumeStart && !_exiting)
+        while (_quitAfterResume && !_exiting)
         {
             while (!_exiting && _vm.AnyRunning) await Task.Delay(2000);
             if (_exiting || !_vm.HasLeftovers) break;
@@ -695,7 +713,7 @@ public partial class App
             if (!_vm.AnyRunning) break; // nichts startbar (Laufwerk fehlt, Pflege aus): nicht endlos warten
         }
         // nur für das Fortsetzen gestartet und nie geöffnet: nach getaner Arbeit leise beenden
-        if (resumeStart && !_windowShown && !_settings.StartWithWindows && !_vm.AnyRunning && !_exiting) ExitApp();
+        if (_quitAfterResume && !_windowShown && !_settings.StartWithWindows && !_vm.AnyRunning && !_exiting) ExitApp();
     }
 
 
@@ -782,7 +800,7 @@ public partial class App
         }
         if (power) _vm.ReleaseHeldReports(show: false);
         // Vom Zeitplan gestartet und nie geöffnet: nach getaner Arbeit leise beenden (außer Symbol im Infobereich soll bleiben)
-        if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) ExitApp();
+        if (automatic && !_autoPending && _startedAuto && !_windowShown && !_settings.StartWithWindows) QuitTransient();
     }
 
     private static AfterRunLogic.PowerCheck QuietCheck(DateTime started) => AfterRunLogic.Power(DateTime.Now - started, UserPresence.IdleTime());
