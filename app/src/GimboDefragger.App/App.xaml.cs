@@ -280,17 +280,6 @@ public partial class App
                 if (_exiting) _lateCommands.Add(CommandLine.ForwardArgs(cmd));
                 else _ = RunCommandAsync(cmd, startedByIt: false);
             }));
-        // die Dateiablage nimmt das Fenster auch von Programmen ohne Adminrechte an (Ziehen aus dem Explorer), und die kann jedes fälschen
-        _win.FilesDropped = paths =>
-        {
-            if (paths.Length == 0) return;
-            string one = Path.GetFileName(paths[0].TrimEnd('\\')) is { Length: > 0 } n ? n : paths[0];
-            if (!Dialog.Ask(paths.Length == 1 ? L.T($"„{one}“ zusammenfügen?", $"Join “{one}”?")
-                                              : L.T($"{paths.Length} Dateien und Ordner zusammenfügen?", $"Join {paths.Length} files and folders?")))
-                return;
-            _ = _vm.DefragFilesAsync(paths);
-        };
-
         // nach einem Neustart sind --auto und Aufträge nur weitergereicht: Gimbo lief schon und beendet sich danach nicht
         _startedAuto = auto && !restart;
         bool cli = cmd.Action != CliAction.None;

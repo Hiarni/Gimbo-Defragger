@@ -48,7 +48,7 @@ public static class ExplorerMenu
         k.SetValue("", text);
         k.SetValue("MUIVerb", text);
         k.SetValue("Icon", $"\"{exe}\",0");
-        // nur Einzelauswahl: jeder Aufruf fragt per UAC nach; mehrere Dateien besser ins Fenster ziehen
+        // nur Einzelauswahl: jeder Aufruf fragt per UAC nach
         k.SetValue("MultiSelectModel", "Single");
         using var c = k.CreateSubKey("command");
         c.SetValue("", command);

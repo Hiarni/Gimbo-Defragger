@@ -47,7 +47,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Health (SMART)** | All SATA and NVMe values with explanations and history; warns when something gets worse |
 | **Automation** | Schedule via Windows Task Scheduler, maintenance when idle, resume after a restart or update |
 | **Reports** | Overall, drive and runs as HTML in a window of its own, with search, zoom and PDF |
-| **Single files** | Drag into the window or defragment from the Explorer context menu |
+| **Single files** | Defragment from the Explorer context menu |
 | **Command line** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` without questions; `/?` lists all |
 | **Updates** | Daily on GitHub, optionally automatic; what's new and the changelog in the app |
 

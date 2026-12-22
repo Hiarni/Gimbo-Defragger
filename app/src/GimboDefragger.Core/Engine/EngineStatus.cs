@@ -16,7 +16,7 @@ public enum JobKind
     /// <summary>Nur Lücken schließen: freien Platz am Stück.</summary>
     Consolidate,
     MftOptimize,
-    /// <summary>Nur bestimmte Dateien und Ordner zusammenfügen (Kontextmenü, Drag-and-drop, Karte, Befehlszeile).</summary>
+    /// <summary>Nur bestimmte Dateien und Ordner zusammenfügen (Kontextmenü, Karte, Befehlszeile).</summary>
     Files,
     /// <summary>Dateisystem online prüfen (chkdsk /scan), nichts wird verschoben.</summary>
     Check,

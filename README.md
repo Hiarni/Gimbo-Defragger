@@ -47,7 +47,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Gesundheit (SMART)** | Alle Werte von SATA und NVMe mit Erklärung und Verlauf; warnt, wenn sich etwas verschlechtert |
 | **Automatik** | Zeitplan über die Windows-Aufgabenplanung, Pflege im Leerlauf, Fortsetzen nach Neustart oder Update |
 | **Berichte** | Gesamt, Laufwerk und Läufe als HTML im eigenen Fenster, mit Suche, Zoom und PDF |
-| **Einzelne Dateien** | Ins Fenster ziehen oder im Explorer per Rechtsklick zusammenfügen |
+| **Einzelne Dateien** | Im Explorer per Rechtsklick zusammenfügen |
 | **Befehlszeile** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` ohne Rückfragen; `/?` zeigt alle |
 | **Updates** | Täglich auf GitHub, auf Wunsch automatisch; Neuerungen und Changelog in der App |
 

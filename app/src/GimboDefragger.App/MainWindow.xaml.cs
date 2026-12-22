@@ -28,12 +28,9 @@ public partial class MainWindow
         // erst jetzt steht der Bildschirm fest, auf dem das Fenster erscheint
         SourceInitialized += (_, _) => FitToWorkArea(place: true);
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => FitToWorkArea(place: false), DispatcherPriority.Background);
-        Services.FileDrop.Enable(this, paths => FilesDropped?.Invoke(paths));
     }
 
     public MainViewModel Vm { get; }
-
-    public Action<string[]>? FilesDropped { get; set; }
 
     /// <summary>Schließen versteckt das Fenster im Infobereich (falls gewünscht und möglich), sonst beendet es.</summary>
     public Func<bool>? CanHideToTray { get; set; }
