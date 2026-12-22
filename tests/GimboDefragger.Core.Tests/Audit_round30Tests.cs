@@ -67,4 +67,39 @@ public class Audit_round30Tests
         // das große Stück bleibt, wo es ist (höchstens der Rest kommt dazu)
         Assert.Equal(big.Lcn, vm.Extents[0].Lcn);
     }
+
+    /// <summary>Schreibfehler an einer Stelle des freien Platzes (z. B. defekte Sektoren): Verschieben dorthin scheitert dauerhaft.</summary>
+    private sealed class BadSpotVolume(SimVolume inner, LcnRange bad) : IVolume
+    {
+        public int BadHits;
+        public VolumeInfo Info => inner.Info;
+        public bool IsFreeNow(long lcn, long count) => inner.IsFreeNow(lcn, count);
+        public List<LcnRange>? UsedIn(long lcn, long count) => inner.UsedIn(lcn, count);
+        public VolumeModel Scan(IProgress<ScanProgress>? progress, CancellationToken ct) => inner.Scan(progress, ct);
+        public Extent[]? QueryExtents(FileItem file) => inner.QueryExtents(file);
+        public MoveResult Move(FileItem file, long vcn, long lcn, long count)
+        {
+            if (bad.Overlaps(lcn, count) && inner.IsFreeNow(lcn, count)) { BadHits++; return MoveResult.Failed; }
+            return inner.Move(file, vcn, lcn, count);
+        }
+        public void Dispose() { }
+    }
+
+    [Theory]
+    [InlineData(JobKind.Defragment)]
+    [InlineData(JobKind.Consolidate)]
+    [InlineData(JobKind.Optimize)]
+    public void A_bad_spot_in_free_space_does_not_lock_healthy_files(JobKind job)
+    {
+        var sim = SimDemo.Create(new SimDemo.Options { TotalClusters = 300_000, Files = 2500, Seed = 2, Fill = 0.6, Locked = 0 });
+        var s = new AppSettings();
+        var m0 = Analyzer.Analyze(sim, s, null, CancellationToken.None);
+        var g = job == JobKind.Consolidate ? m0.Free.ToList().First(r => r.Length > 20) : m0.Free.ToList().First(r => r.Length > 2000);
+        var vol = new BadSpotVolume(sim, new LcnRange(g.Lcn, 8));
+        var m = Analyzer.Analyze(vol, s, null, CancellationToken.None);
+        m.BuildMap(300);
+        new DefragEngine(vol, m, s) { BusyWait = TimeSpan.Zero }.Run(job, CancellationToken.None);
+        Assert.True(vol.BadHits > 0);
+        Assert.True(m.Files.Count(f => (f.Flags & FileFlags.Locked) != 0) <= 1, $"{m.Files.Count(f => (f.Flags & FileFlags.Locked) != 0)} Dateien als gesperrt");
+    }
 }

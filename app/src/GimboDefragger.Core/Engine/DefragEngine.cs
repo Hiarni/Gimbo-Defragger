@@ -1181,9 +1181,14 @@ public sealed class DefragEngine
                                 locked = true;
                                 break;
                             case MoveResult.Failed:
-                                // dauerhafter Fehler (z. B. schreibgeschützt): diesen Lauf übergehen; hat sich nur die Datei geändert, hebt der Abgleich das auf
-                                locked = hardFail = true;
+                            {
+                                // dauerhafter Fehler: diesen Lauf übergehen; hat sich nur die Datei geändert, hebt der Abgleich das auf. Erst ein Fehler
+                                // an einem zweiten Ziel, sonst scheiterte an einer defekten Stelle im freien Platz jede Datei, die dorthin soll
+                                int times = _refusals[f] = _refusals.GetValueOrDefault(f) + 1;
+                                if (times >= 2) locked = hardFail = true;
+                                else { refused = step; refusedBlind = true; }
                                 break;
+                            }
                             case MoveResult.Gone:
                                 deleted = true; // gelöscht: im Abgleich freigeben statt als gesperrt zu führen
                                 break;
