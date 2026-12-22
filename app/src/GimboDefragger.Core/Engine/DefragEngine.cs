@@ -199,7 +199,7 @@ public sealed class DefragEngine
                         // findet „nach hinten“ jetzt keinen Platz für alles, schließt ein zweites Mal ab der vordersten davon: die Arbeit nach Strecke aufteilen
                         if (_coldList != null && firstLeft < limit) span2 = limit - firstLeft;
                     }
-                    long work2 = span1 + span2 > 0 ? work * span2 / (span1 + span2) : 0;
+                    long work2 = span1 + span2 > 0 ? (long)((double)work * span2 / (span1 + span2)) : 0; // double: work·span2 überliefe bei 20-TB-Platten long
                     est.Add(work - work2);
                     // erst „Lücken schließen“ räumt gewöhnliche Dateien aus dem Bereich am Ende: was davor dort keinen Platz fand, im selben Lauf nachziehen
                     if (_coldList != null)
