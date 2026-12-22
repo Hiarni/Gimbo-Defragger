@@ -653,6 +653,8 @@ public partial class App
             ShowNotice(new Notice(NoticeKind.Warning, L.T("Befehl nicht verstanden", "Command not understood"), cmd.Error));
             return;
         }
+        // öffnet der Nutzer das Fenster, während der Befehl läuft, arbeitet er darin: dann nicht mit --exit unter ihm schließen
+        bool shownAtStart = _windowShown;
         // erst die automatische Analyse beim Start abwarten, sonst wäre das Laufwerk „beschäftigt“
         while (_vm.Drives.Any(d => d.State == DriveState.Analyzing)) await Task.Delay(250); // ohne Grenze, wie die Automatik
         if (!cmd.Exit || !startedByIt) ShowMainWindow();
@@ -661,7 +663,7 @@ public partial class App
         ConsoleOut.Write(result);
         // eine wartende Zeitplan-Pflege erst erledigen lassen (dann beendet OnBatchFinished)
         await _autoTask;
-        if (startedByIt && cmd.Exit && !_vm.AnyRunning) ExitApp();
+        if (startedByIt && cmd.Exit && !_vm.AnyRunning && _windowShown == shownAtStart) ExitApp();
     }
 
     /// <summary>Beim Start: unterbrochene Läufe fortsetzen. Mit --resume (Aufgabe „Fortsetzen“) danach leise beenden.</summary>
