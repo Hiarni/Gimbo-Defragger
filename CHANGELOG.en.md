@@ -12,6 +12,172 @@
 
 </div>
 
+## 3.25.0
+
+- **Protected start:** Schedule, autostart, Start menu and uninstalling go through a small starter that removes injected .NET variables
+- **Large files like Windows:** Pieces of 64 MB and more stay put, a grown VM file is no longer rewritten in full
+- **Too warm? Later:** If a hard drive is too warm at the scheduled time, Gimbo makes up the maintenance after 45 minutes
+- **Shutdown without force:** Other programs no longer lose unsaved data, and updates also arrive for schedule-only starts
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-149.svg" alt="149 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | User environment variables can no longer redirect the report window's browser, which runs with admin rights |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A program without admin rights can no longer redirect Gimbo's file access in the user profile to system files through a junction |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Uninstalling no longer deletes a data folder that another program created beforehand (the deletion with admin rights could be redirected there) |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Schedule and autostart no longer accept a folder in “Program Files” that all users may change |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | The portable version only registers the installed Gimbo EXE for autostart, schedule and resume, never a program that another program wrote into a task |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | The update package can no longer be swapped between verification and extraction |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A planted report can no longer open the browser on its own |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A portable version copied to “Program Files” no longer gets tasks with administrator rights (it loads program parts from the temp folder) |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A portable version unpacked over the installation no longer gets tasks with administrator rights (it loads its program parts from the temp folder) |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Windows 10 lacks a Windows protection; scheduled, autostart and resume tasks with administrator rights are no longer created there, Gimbo says why |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Schedule, autostart and resume start Gimbo through a small starter, so other programs can no longer abuse .NET environment variables to act with administrator rights |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | A custom report folder in a location only administrators can write to is no longer used |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Dropping files onto the window removed (programs without admin rights could crash Gimbo through it); single files still work from the Explorer context menu |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Starts from the Start menu, desktop, Win+R, Explorer menu and Gimbo's own restart now also go through the starter that removes the user's .NET variables |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | After an in-app update, Start menu, desktop and Win+R also start through the protected starter |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | If Windows wants to repair the drive (after a crash), Gimbo moves nothing and says how to repair it; clusters used by files never count as free |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | After an in-app update, uninstalling also goes through the starter (without the user's .NET variables) |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | Uninstalling also removes the Explorer entry for other signed-in accounts |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | If Windows notices file system errors during a run, Gimbo stops moving files right away |
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | On Windows 10, the protection against planted links can no longer be bypassed through a redirected user folder |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | After a small file is deleted, “Close gaps” no longer rewrites big files just to fill a few KB of gap |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Defragment with Gimbo” with very many selected files starts without a long wait |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Boot files to the front” moves all boot files forward, even when one of them was split further back |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Large files to the end” also works on older HDDs where ordinary files already sit up to the end |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Defragmenting puts split large old files straight at the end instead of joining them at the front; a later optimize no longer writes them again |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A single optimize run moves all large old files to the end, including those that only find room after closing gaps |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | After deleting a small file, Optimize no longer rewrites dozens of MB by moving the files behind it back and forth |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | If old large files make up just over 60 % of a drive, Optimize no longer pulls them to the front (and later back again) |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A large file at the end of the drive (e.g. a VM) that was changed once no longer moves to the front and back again weeks later |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A large file with a small remainder elsewhere (e.g. a grown VM disk) is no longer rewritten whole and no longer triggers maintenance |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | The optimize progress bar no longer sits at 96–98 % for a long time and no longer goes backwards |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Large files in large pieces are no longer rewritten whole, and nightly maintenance no longer runs every night without effect because of them |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | If another program took space since the analysis, the following files no longer fail one after another because of it |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | On very large hard disks (from about 20 TB) the optimize progress bar is right again |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Boot optimization no longer moves the same boot files again on a second run without changes |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Close gaps” gives the restore point growth as an approximate value instead of an upper limit that did not always hold |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Progress for “close gaps” no longer jumps from about 60 % to 100 % at the end |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Large files from fast folders come to the front in the same Optimize run, the next run no longer rewrites them |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Boot files to the front” no longer moves anything on a second run |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Optimize no longer writes large old files twice in one run (less writing on full drives) |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A bad spot in free space no longer leaves every file headed there marked as locked |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Syslinux boot loader (ldlinux.sys) stays put in subfolders too, so the stick still boots |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | The number of files and folders is now right, small and empty files count too |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | If a USB stick is pulled during analysis, Gimbo says so instead of showing an incomplete result |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Gimbo never moves anything onto space used by an extra data stream of a file, even if the allocation map is wrong after a crash |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Files” now really counts the small files stored entirely in the MFT |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | If Gimbo stops mid-file because of file system errors, the map and free space are still correct |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | After a crash with a damaged allocation table, Gimbo no longer writes into the piece list of heavily fragmented files or into named streams |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A heavily fragmented huge file on a nearly full drive no longer spends minutes recalculating without progress |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | Healthy Crucial and Intel SSDs are no longer marked “Looks bad” because of vendor-specific SMART values |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | NVMe SSDs in USB enclosures without health data no longer show a false spare warning |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | If a failing drive does not answer before a run, its known warning still applies and maintenance does not write to it unasked |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | The notice about worse SMART values no longer promises a prompt when “Check health” is off |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | A kept drive warning takes the new temperature and no longer sticks on drives without SMART values |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Shut down afterwards” (or sleep) no longer gets skipped after short runs or when chosen during the run; Gimbo waits for two quiet minutes |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Interrupted runs now continue after a restart even when a scheduled maintenance or your own task starts first at logon |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | An after-run action chosen during a run (e.g. shut down) waits for quiet as long as intended again instead of only 2 minutes |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Close the program afterwards” no longer closes Gimbo while a dialog is open (e.g. rules); the input stays and a notice says so |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Turning off “Start with Windows” during a run no longer loses continuing after a restart |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Turning off autostart or the schedule reports an error when Task Scheduler does not respond instead of silently leaving the task in place |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Opening a page while maintenance is still analyzing no longer leaves a needless “Resume” task behind |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If the schedule fires while Gimbo only runs to resume, the maintenance no longer gets dropped silently |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | 'Afterwards' in the tray, picked only after the run ended, no longer becomes the permanent setting |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | An interrupted run is no longer lost when another disk gets the same drive letter or single files are defragmented on that drive |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A TRIM run no longer drops an interrupted optimize of the same drive |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A pending shutdown or sleep no longer gets dropped because an interrupted run resumes |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If “Afterwards” is chosen after stopping a drive, the choice now applies to the remaining drives |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Idle after” is now at least 2 minutes, idle maintenance no longer pauses itself right away at 1 minute |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Updating from an old version keeps schedule and autostart; missing program parts are offered for installation right away |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If scheduled maintenance had nothing to do, “last maintenance” now stays correct (idle maintenance no longer rereads everything the same day) |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A drive paused or resumed on its own is no longer overruled by the pause on PC use or battery |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | After stopping a drive only a new Afterwards choice for this run counts, not a change on the settings page |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A shutdown chosen for a run is no longer dropped because scheduled maintenance starts shortly after |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Interrupted runs now also resume when Gimbo started only for that while an Afterwards action was still waiting |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Stop all” also cancels a deferred “afterwards” action (Gimbo no longer closes anyway) |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Closing after the pending scheduled maintenance no longer skips its shutdown |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A deferred shutdown waits for quiet as usual and shows the manual run's reports if it is skipped |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A scheduled start with nothing to do no longer exits before interrupted runs continue |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A resumed run whose drive was briefly busy is retried in the same session |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | On battery, the battery check no longer pauses runs you resumed by hand right away |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | The “resume” task is created at start when it is missing (otherwise nothing continued after a restart) |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Afterwards: Shut down” no longer closes other programs without saving; if Windows refuses, Gimbo says so |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A second admin account no longer deletes or takes over the first account's schedule and autostart; Gimbo says who owns the task |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If a new run starts while Gimbo waits for a late report, it no longer shuts down in the middle of it |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | The open-dialog notice names “Afterwards: Exit program” like the menu |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If a program holds up the shutdown, Gimbo says so at its next start and shows the reports |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Sleep and hibernate after a run now wait for a due scheduled maintenance instead of skipping it |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If scheduled maintenance starts before the notification area is ready, Gimbo no longer stays open afterwards |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | The automatic threshold no longer accepts invalid input |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Maintenance no longer runs twice in a row (a catch-up shortly before the next date, idle runs around midnight) |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A notebook on battery no longer misses the scheduled date; Gimbo waits for mains power itself with its battery pause |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If a drive is too warm at the scheduled time, Gimbo retries the maintenance after 45 minutes (for up to 6 hours) instead of skipping it until the next date |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Afterwards: Shut down” (or hibernate, exit) after scheduled maintenance waits until a maintenance run postponed for heat is done |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Afterwards: Shut down” after a manual run also waits until maintenance postponed for heat has been done |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Afterwards: Exit program” no longer closes the window hours later while it is in use |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | When “Afterwards” waits for maintenance postponed for heat after a manual run, Gimbo says so and shows the reports right away |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | A final version is no longer offered a beta as an update |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Automatic updates no longer restart Gimbo while someone is working in the window; only the notice appears then |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | An older install without program parts next to the EXE sees “Install missing program parts” instead of “New version available” for the version already running |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Gimbo no longer deletes other programs' backup files (“*.dll.old”) next to the portable EXE |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | A future beta no longer hides an update from final versions |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Auto-update no longer restarts Gimbo while an after-run action waits for quiet or a dialog is open |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | The portable version no longer touches other programs' DLL files in its folder (e.g. Downloads) when updating |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | The setup version is recognized even when started through another path (e.g. a subst drive) |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | A test build with an unknown suffix no longer counts as a final version (beta users no longer get stuck on it) |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Automatic updates are installed as soon as nobody is working instead of the next day |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | If the restart after an automatic update fails, Gimbo no longer retries every hour |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | If an update is interrupted mid-swap (e.g. power failure), the remaining program parts are completed at the next start |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | A newer release without a valid signature no longer blocks later signed updates |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | If the restart after an update fails, the chosen after-run action (e.g. shut down) still applies |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | With “Update automatically”, new versions now also arrive when Gimbo only starts on schedule |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | An automatic update no longer restarts Gimbo while a maintenance run postponed for heat or a held shutdown is waiting |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | An update before shutting down or exiting now arrives reliably, and exiting no longer cancels a running download |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | The note “joined into a few large pieces” now appears only once in the optimize report |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Reports in folders with “%” in the name now open correctly (in the browser) instead of an empty or wrong window |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | A file that first found no room and was then placed in a few large pieces no longer also shows as skipped in the report |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | In a narrow report window (e.g. half the screen) the whole toolbar is reachable; folder and browser buttons are no longer cut off |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | In a narrow report window the note after saving a PDF no longer pushes buttons out of view |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | If the report folder is on a sleeping network drive, the window no longer freezes for over a minute after a run but reports it |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | In the report a SMART note is now blue as in the app instead of green like “OK” |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | If the network drive with the reports is asleep, the reports page says so instead of “no reports”, nothing freezes any more, and at night the report is still saved |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | With one report or one drive it now says “1 report” and “1 drive” |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | A night report for a sleeping network drive is no longer lost when Gimbo then exits or turns the PC off |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Opening, showing and deleting in the report list no longer freeze when the network drive is asleep |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | The forecast no longer says “nothing to do” when the drive is already above the threshold |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A command with --exit (e.g. from your own task) no longer closes Gimbo when you have opened the window in the meantime |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A second “Defragment with Gimbo” request for a drive that is busy now says so instead of vanishing silently |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | A command with --exit and “shut down afterwards” closes Gimbo only after the action ran or was skipped |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Relative paths with --files are resolved against the caller's folder again |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Command line: help, progress and result show in the console again, exit codes come through |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | If the program is missing, starting it shows a message instead of silently doing nothing |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Uninstalling no longer leaves the starter in the program folder |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Closing the console or Ctrl+C no longer ends Gimbo in the middle of a command-line run |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Settings mention the 500-run limit of the history |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | When setup moves from an old folder, no update leftovers stay behind there |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Scripts using --exit no longer wait for an update check and download |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Setup no longer deletes an old copy outside “Program Files” itself (another account could have redirected it) and asks you to do it instead |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | “Reload drives” no longer freezes the window while a disk spins up |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Resizing the window no longer stutters on large drives; the cluster map is only rebuilt when needed |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Opening Gimbo while it is closing and the schedule arrives at the same time now shows the window afterwards |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The tray menu no longer shows “Ready” while drives are read before maintenance, and offers Stop |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | “Theme like Windows” follows the current Windows theme even after starting in the tray and stays dark with the dark themes Glow and Captured Motion |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The tray menu no longer counts a manual analysis next to running maintenance |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Dark contrast themes: report window and dialogs stay dark |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | A maximized window comes back maximized from the notification area |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | After an Explorer crash, the restored window stays open after a scheduled run |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | When Gimbo starts in the notification area at sign-in, no extra taskbar button stays behind |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | After quitting, no update notification stays behind whose button no longer works |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Progress bar and remaining time for “Close gaps” and “Optimize” no longer jump from about 50 % to 100 % at the end |
+
+</details>
+
 ## 3.0.6
 
 - **Installed version sealed off:** program parts only from “Program Files”, not the temp folder; its update brings them along

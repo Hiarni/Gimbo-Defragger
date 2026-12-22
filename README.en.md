@@ -45,7 +45,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **SSD** | TRIM instead of moving; only heavily split files are joined |
 | **Several drives** | Different disks at the same time, with progress, time left and "afterwards" (exit, sleep, shut down) |
 | **Health (SMART)** | All SATA and NVMe values with explanations and history; warns when something gets worse |
-| **Automation** | Schedule via Windows Task Scheduler, maintenance when idle, resume after a restart or update |
+| **Automation** | Schedule via Windows Task Scheduler, maintenance when idle, resume after a restart or update, make up for drives that were too warm |
 | **Reports** | Overall, drive and runs as HTML in a window of its own, with search, zoom and PDF |
 | **Single files** | Defragment from the Explorer context menu |
 | **Command line** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` without questions; `/?` lists all |
@@ -56,6 +56,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - NTFS is read straight from the MFT, FAT32 and exFAT through the folders. ReFS and network drives are not optimized.
 - Page file, hibernation file, NTFS metadata, shadow copies and locked files stay where they are; the MFT only on request.
 - On drives with restore points Gimbo only joins files, so Windows does not delete restore points.
+- Like Windows, large files made of pieces of 64 MB or more do not count as fragmented; Gimbo only appends their small rest.
 - Windows locks Xbox game drives against other programs; Gimbo maintains them through Windows' drive optimizer.
 - Schedule, start with Windows and resuming are only available with the setup and from Windows 11; on Windows 10 and with the portable version, you start Gimbo by hand.
 
@@ -64,6 +65,8 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **Moving only through Windows itself** (`FSCTL_MOVE_FILE`): NTFS copies first and switches over afterwards, so every file stays valid even on power loss.
 - **Check first, then move:** before every step Gimbo reads the real position of the file and whether the target is free.
 - **No needless writing:** the automation only optimizes above an adjustable fragmentation or when free space is badly scattered, and never writes to drives with critical SMART values.
+- **No hot disks:** if a hard drive is 60 °C or warmer, the automation does not write and makes up the maintenance later.
+- **Protected start:** the installed version only starts with admin rights through a small starter that removes injected .NET variables.
 - **Only genuine updates:** every release is signed; Gimbo only installs when signature and checksum match.
 
 ## Connections

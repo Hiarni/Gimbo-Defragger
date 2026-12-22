@@ -45,7 +45,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **SSD** | TRIM statt Verschieben; nur sehr zersplitterte Dateien werden zusammengefügt |
 | **Mehrere Laufwerke** | Verschiedene Platten gleichzeitig, mit Fortschritt, Restzeit und „Danach“ (beenden, Energie sparen, herunterfahren) |
 | **Gesundheit (SMART)** | Alle Werte von SATA und NVMe mit Erklärung und Verlauf; warnt, wenn sich etwas verschlechtert |
-| **Automatik** | Zeitplan über die Windows-Aufgabenplanung, Pflege im Leerlauf, Fortsetzen nach Neustart oder Update |
+| **Automatik** | Zeitplan über die Windows-Aufgabenplanung, Pflege im Leerlauf, Fortsetzen nach Neustart oder Update, zu warme Festplatten später nachholen |
 | **Berichte** | Gesamt, Laufwerk und Läufe als HTML im eigenen Fenster, mit Suche, Zoom und PDF |
 | **Einzelne Dateien** | Im Explorer per Rechtsklick zusammenfügen |
 | **Befehlszeile** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` ohne Rückfragen; `/?` zeigt alle |
@@ -56,6 +56,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - NTFS wird direkt aus der MFT gelesen, FAT32 und exFAT über die Ordner. ReFS und Netzlaufwerke werden nicht optimiert.
 - Auslagerungsdatei, Ruhezustand, NTFS-Metadaten, Schattenkopien und gesperrte Dateien bleiben, wo sie sind; die MFT nur auf Wunsch.
 - Auf Laufwerken mit Wiederherstellungspunkten fügt Gimbo nur Dateien zusammen, damit Windows keine Punkte löscht.
+- Große Dateien aus Stücken ab 64 MB gelten wie bei Windows nicht als zersplittert; Gimbo fügt nur ihren kleinen Rest an.
 - Xbox-Spielelaufwerke sperrt Windows für Fremdprogramme; die pflegt Gimbo über die Laufwerksoptimierung von Windows.
 - Zeitplan, Start mit Windows und Fortsetzen gibt es nur mit dem Setup und ab Windows 11; unter Windows 10 und mit der portablen Version startet man Gimbo von Hand.
 
@@ -64,6 +65,8 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Verschoben wird nur über Windows selbst** (`FSCTL_MOVE_FILE`): NTFS kopiert und schaltet erst danach um, auch bei Stromausfall bleibt jede Datei gültig.
 - **Erst prüfen, dann bewegen:** Vor jedem Schritt liest Gimbo die echte Lage der Datei und ob das Ziel frei ist.
 - **Kein unnötiges Schreiben:** Die Automatik optimiert erst ab einstellbarer Fragmentierung oder wenn der freie Platz stark zersplittert ist, und fasst Laufwerke mit kritischen SMART-Werten nie schreibend an.
+- **Keine heißen Platten:** Ist eine Festplatte 60 °C oder wärmer, schreibt die Automatik nicht und holt die Pflege später nach.
+- **Geschützter Start:** Die installierte Fassung startet mit Adminrechten nur über einen kleinen Starter, der eingeschleuste .NET-Variablen entfernt.
 - **Nur echte Updates:** Jedes Release ist signiert; Gimbo installiert nur, wenn Signatur und Prüfsumme passen.
 
 ## Verbindungen
