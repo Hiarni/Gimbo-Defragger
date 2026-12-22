@@ -1531,7 +1531,6 @@ public sealed partial class MainViewModel : ObservableObject
         return false;
     }
 
-    /// <summary>Verschiedene Platten gleichzeitig, dieselbe nacheinander. resumed: Fortsetzen ohne Rückfragen (schon beim ursprünglichen Start beantwortet).</summary>
     /// <summary>Beschäftigte Laufwerke auslassen; Dateiaufträge (Explorer, --files) sagen das, sonst gingen sie still verloren.</summary>
     private void DropBusy(List<(DriveViewModel Drive, JobKind Job)> jobs)
     {
@@ -1542,6 +1541,7 @@ public sealed partial class MainViewModel : ObservableObject
                 string.Join("\n", busy.Select(n => L.T($"{n} ist gerade beschäftigt", $"{n} is busy right now")))));
     }
 
+    /// <summary>Verschiedene Platten gleichzeitig, dieselbe nacheinander. resumed: Fortsetzen ohne Rückfragen (schon beim ursprünglichen Start beantwortet).</summary>
     private async Task<bool> StartBatchAsync(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, Dictionary<DriveViewModel, List<string>>? paths = null,
         bool resumed = false, bool idle = false, Action? started = null, bool quiet = false)
     {
