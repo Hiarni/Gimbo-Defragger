@@ -731,6 +731,9 @@ public partial class App
     /// Lief schon etwas (z. B. die geplante Pflege), warten die Läufe: danach gleich fortsetzen (nicht erst beim 30-s-Takt,
     /// sonst beendete sich Gimbo in der Lücke), erst dann leise beenden.
     /// </summary>
+    /// <summary>„Danach“ wartet auf Ruhe (der Neustart ließe Herunterfahren ausfallen) oder ein Dialog ist offen (Eingabe ginge verloren).</summary>
+    private static bool AutoUpdateWouldInterrupt(MainViewModel vm) => vm.PowerWaits > 0 || System.Windows.Interop.ComponentDispatcher.IsThreadModal;
+
     private async Task ResumeThenQuitAsync()
     {
         if (_vm == null) return;
@@ -930,7 +933,7 @@ public partial class App
             _vm.UpdateStatus = OfferText(_release);
             bool canWrite = AppUpdate.CanWrite(ExePath);
             if (_settings.AutoUpdate && canWrite && !manual && !_vm.AnyRunning && !_vm.AutomaticRun
-                && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow)
+                && !_autoPending && !_vm.Drives.Any(d => d.IsWorking) && !UserAtWindow && !AutoUpdateWouldInterrupt(_vm))
             {
                 await InstallUpdateAsync(auto: true);
                 return;
@@ -991,7 +994,7 @@ public partial class App
             var progress = new Progress<double>(p => vm.UpdateStatus = L.T($"Lade Version {release.VersionText} … {p:P0}", $"Downloading version {release.VersionText} … {p:P0}"));
             var newExe = await AppUpdate.PrepareAsync(http, release, exe, progress);
             // Während des Downloads kann ein Lauf gestartet sein: vor dem Tausch noch einmal fragen. Auto-Update fragt nie, sondern bietet nur wieder an, sonst ginge der Lauf mit dem Neustart verloren.
-            if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending || UserAtWindow) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
+            if (_exiting || (auto && (vm.AnyRunning || vm.AutomaticRun || _autoPending || UserAtWindow || AutoUpdateWouldInterrupt(vm)) && !_stopConfirmed) || !ConfirmStopForUpdate(release))
             {
                 try { AppUpdate.Discard(exe); } catch { }
                 OfferUpdateAgain(vm, release);
