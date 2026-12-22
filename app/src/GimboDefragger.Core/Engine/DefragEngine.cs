@@ -775,9 +775,10 @@ public sealed class DefragEngine
         ulong nextKey = 1;
         // je Datei der Schlüssel, unter dem sie im Index steht (Größe und Lage zum Zeitpunkt der Aufnahme)
         var keyOf = new Dictionary<FileItem, SizeKey>(ReferenceEqualityComparer.Instance);
+        HashSet<FileItem> atEnd = new(ReferenceEqualityComparer.Instance);
 
         // gewöhnliche Dateien auch aus dem Bereich am Ende nach vorn holen: sonst fände dort nie eine große alte Platz
-        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f));
+        bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f)) && !atEnd.Contains(f);
         // höchstens das Achtfache der Lücke (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
         // was ohnehin nach hinten gehört, darf ganz
         long minEvict = Math.Max(1, (16L << 20) / _m.Info.ClusterSize);
@@ -807,6 +808,14 @@ public sealed class DefragEngine
         // nur die Liste unter der Sperre kopieren: Einordnen dauert bei Millionen Dateien, die Oberfläche braucht die Sperre
         List<FileItem> all;
         lock (_m.Sync) all = _m.Files.ToList();
+        if (_s.HddLargeToEnd)
+        {
+            // große Datei, die schon dort liegt, wo alle großen zusammen am Ende lägen: bleibt; eine einmal geänderte VM-Datei
+            // käme sonst nach vorn und, wieder alt, zurück ans Ende (je Änderung zweimal ganz geschrieben)
+            var large = all.Where(f => f.Movable && (f.Flags & FileFlags.Large) != 0).ToList();
+            long largeStart = _m.TotalClusters - Math.Max(_m.TotalClusters / 200, 1) - large.Sum(f => f.Clusters);
+            foreach (var f in large) if (!Back(f) && f.FirstLcn >= largeStart) atEnd.Add(f);
+        }
         foreach (var f in all) AddIdx(f);
 
         long firstGap;

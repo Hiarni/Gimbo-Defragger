@@ -909,4 +909,23 @@ public class Audit_engineTests
         int front = films.Count(f => vol.TruthOf(f.Id)[0].Lcn < 50_000);
         Assert.True(front == 0, $"{front} Filme als Füllung nach vorn geholt ({vol.ClustersMoved - before} Cluster)");
     }
+
+    [Fact]
+    public void A_large_file_at_the_end_that_was_changed_once_stays_there()
+    {
+        var vol = Small(100_000);
+        var ids = new Ids();
+        for (int i = 0; i < 20; i++) vol.AddFile(ids.Item($"n{i}.dat", 1000), [new Extent(0, i * 1000L, 1000)]);
+        var vm = ids.Item("vm.vhdx", 20_000, modified: new DateTime(2000, 1, 1));
+        vol.AddFile(vm, [new Extent(0, 79_000, 20_000)]);
+        vol.AddFile(ids.Item("film.mkv", 5_000, modified: new DateTime(2000, 1, 1)), [new Extent(0, 74_000, 5_000)]);
+        vol.FinishSetup();
+        var s = new AppSettings { LargeFileMb = 8, ColdDays = 30, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        // VM einmal gestartet: nicht mehr alt, liegt aber hinter allen kleinen Dateien
+        vm.Modified = DateTime.Now;
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        Assert.Equal(79_000, vol.TruthOf(vm.Id)[0].Lcn);
+    }
 }
