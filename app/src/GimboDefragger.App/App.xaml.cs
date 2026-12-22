@@ -1024,9 +1024,17 @@ public partial class App
         FinishAfterRun(outcome);
     }
 
-    private void HoldForHeat(bool heatHold, DateTime started)
+    private void HoldForHeat(bool heatHold, DateTime started, bool automatic)
     {
         if (!heatHold || !_heldForHeat.IsCompleted) return;
+        // Lauf von Hand: wer davor sitzt, sieht seine Berichte gleich und erfährt, worauf die Danach-Aktion wartet
+        if (!automatic && _vm != null)
+        {
+            _vm.ReleaseHeldReports(show: true);
+            ShowNotice(new Notice(NoticeKind.Info, L.T("Danach-Aktion wartet", "Afterwards action is waiting"),
+                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion.",
+                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards.")));
+        }
         _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);
         _ = QuitAfterHeldAsync();
     }
@@ -1083,21 +1091,21 @@ public partial class App
         {
             case AfterRunAction.CloseApp:
                 // eine wartende Zeitplan-Pflege erst noch erledigen und danach schließen (sonst fiele sie still aus)
-                if (hold) { _closeAfterAuto = true; HoldForHeat(heatHold, outcome.Started); }
+                if (hold) { _closeAfterAuto = true; HoldForHeat(heatHold, outcome.Started, automatic); }
                 else CloseAfterRun();
                 return;
             case AfterRunAction.Sleep:
                 // wie beim Herunterfahren: eine wartende Zeitplan-Pflege erst erledigen
-                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
+                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
                 if (!Power.Sleep()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Energiesparen nicht möglich", "Sleep not possible"), hibernate: false); }
                 break;
             case AfterRunAction.Hibernate:
-                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
+                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
                 if (!Power.Hibernate()) { _vm.ReleaseHeldReports(show: true); WarnPower(L.T("Ruhezustand nicht möglich", "Hibernate not possible"), hibernate: true); }
                 break;
             case AfterRunAction.Shutdown:
                 // wie beim Schließen: eine wartende Zeitplan-Pflege erst erledigen, sonst fiele sie bis zum nächsten Termin aus
-                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started); return; }
+                if (hold) { _powerAfterAuto = action; HoldForHeat(heatHold, outcome.Started, automatic); return; }
                 // ohne Erzwingen kann ein Programm mit ungespeicherten Daten es aufhalten; Gimbo ist dann schon beendet (Windows
                 // fragt jedes Programm zuerst): OnSessionEnding merkt es sich samt den zurückgehaltenen Berichten für den nächsten Start.
                 // Start der Aufgabenplanung: ein Update vorher laden und tauschen (danach käme es nie an; neu gestartet wird nicht)
