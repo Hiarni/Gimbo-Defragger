@@ -189,20 +189,23 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void OpenReport(ReportRow? row)
     {
-        if (row != null) Views.ReportWindow.Show(row.File.Path, Settings.ReportInApp);
+        if (row != null && RowResponds(row)) Views.ReportWindow.Show(row.File.Path, Settings.ReportInApp);
     }
+
+    /// <summary>Wie bei den übrigen Befehlen: ein inzwischen eingeschlafenes Netzlaufwerk nicht im UI-Thread anfassen.</summary>
+    private bool RowResponds(ReportRow row) => FolderResponds(Path.GetDirectoryName(row.File.Path) ?? row.File.Path, warn: true);
 
     [RelayCommand]
     private void ShowReportInFolder(ReportRow? row)
     {
-        if (row == null || !File.Exists(row.File.Path)) return;
+        if (row == null || !RowResponds(row) || !File.Exists(row.File.Path)) return;
         try { Views.ReportWindow.ShowInFolder(row.File.Path); } catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
     [RelayCommand]
     private void DeleteReport(ReportRow? row)
     {
-        if (row == null) return;
+        if (row == null || !RowResponds(row)) return;
         try
         {
             Core.Settings.AppSettings.ThrowIfLinked(row.File.Path);
