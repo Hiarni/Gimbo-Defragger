@@ -129,7 +129,8 @@ public sealed partial class MainViewModel
         }
         ReportDrive ??= Selected ?? Drives.FirstOrDefault();
         Reports.Clear();
-        foreach (var f in ReportFiles.List(ReportFolder)) Reports.Add(new ReportRow(f));
+        if (ReportFiles.Responds(ReportFolder, ReportFiles.ProbeTimeout))
+            foreach (var f in ReportFiles.List(ReportFolder)) Reports.Add(new ReportRow(f));
         OnPropertyChanged(nameof(ReportSummary));
         OnPropertyChanged(nameof(ReportOverallHint));
     }
@@ -254,6 +255,13 @@ public sealed partial class MainViewModel
         if (!Settings.ReportAutoSave) return [];
         Exception? first = null;
         var written = new List<string>();
+        string target = ReportWriter.FolderFor(Settings);
+        if (!ReportFiles.Responds(target, ReportFiles.ProbeTimeout))
+        {
+            Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Bericht nicht gespeichert", "Report not saved"),
+                L.T($"{ReportWriter.Friendly(target)} antwortet nicht (Netzlaufwerk im Ruhezustand?).", $"{ReportWriter.Friendly(target)} is not responding (network drive asleep?).")));
+            return [];
+        }
         try
         {
             var history = AllHistory();

@@ -532,4 +532,15 @@ public class Audit_settings_utilTests
         s.Normalize();
         Assert.Equal(2, s.IdleMinutes);
     }
+
+    [Fact]
+    public void A_report_folder_that_hangs_is_given_up_after_the_timeout()
+    {
+        // schlafendes Netzlaufwerk: der Zugriff hängt, das Fenster darf nicht so lange einfrieren
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(GimboDefragger.Core.Automation.ReportFiles.Responds(() => { Thread.Sleep(3000); return true; }, TimeSpan.FromMilliseconds(200)));
+        Assert.True(sw.ElapsedMilliseconds < 2000);
+        Assert.True(GimboDefragger.Core.Automation.ReportFiles.Responds(() => false, TimeSpan.FromSeconds(2))); // fehlt nur: antwortet trotzdem
+        Assert.True(GimboDefragger.Core.Automation.ReportFiles.Responds(Path.GetTempPath(), GimboDefragger.Core.Automation.ReportFiles.ProbeTimeout));
+    }
 }

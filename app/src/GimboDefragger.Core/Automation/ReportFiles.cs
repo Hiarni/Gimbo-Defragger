@@ -58,6 +58,21 @@ public static partial class ReportFiles
     }
 
     /// <summary>Neueste zuerst; fremde HTML-Dateien ohne Meta-Angabe erscheinen nicht, sonst lägen sie einen Klick vom Papierkorb entfernt.</summary>
+    /// <summary>
+    /// Antwortet der Ordner rechtzeitig? Ein schlafendes Netzlaufwerk hält jeden Zugriff über eine Minute fest, im UI-Thread friert dann das Fenster ein.
+    /// Die Probe selbst läuft notfalls im Hintergrund weiter.
+    /// </summary>
+    public static bool Responds(string folder, TimeSpan timeout) => Responds(() => Directory.Exists(folder), timeout);
+
+    internal static bool Responds(Func<bool> probe, TimeSpan timeout)
+    {
+        var t = Task.Run(probe);
+        try { return t.Wait(timeout); }
+        catch (AggregateException) { return true; } // Fehler statt Hängen: die eigentliche Operation meldet ihn selbst
+    }
+
+    public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);
+
     public static List<ReportFile> List(string folder)
     {
         var list = new List<ReportFile>();
