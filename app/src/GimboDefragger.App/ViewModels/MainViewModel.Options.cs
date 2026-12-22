@@ -275,7 +275,7 @@ public sealed partial class MainViewModel
     public bool StartWithWindows
     {
         get => Settings.StartWithWindows;
-        set { Settings.StartWithWindows = value; Settings.Save(); ApplyStartOptions?.Invoke(); OnPropertyChanged(); }
+        set { Settings.StartWithWindows = value; Settings.Save(); ApplyStartOptions?.Invoke(); RefreshResumeTask(); OnPropertyChanged(); }
     }
 
     public bool StartMinimized

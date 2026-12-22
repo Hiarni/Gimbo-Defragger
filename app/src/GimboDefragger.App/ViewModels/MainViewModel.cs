@@ -625,7 +625,11 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(NextRunText));
         // Empfehlung hängt an Schonmodus und Lücken schließen
         if (Selected is { Model: not null, Blocked: false, Stats: { } s } d) SetVerdict(d, s);
+        RefreshResumeTask();
     }
+
+    /// <summary>Autostart oder „Nach einem Neustart weitermachen“ im Lauf umgeschaltet: die Aufgabe „Fortsetzen“ nachziehen.</summary>
+    public void RefreshResumeTask() => SetResumeTask(AnyRunning || Settings.Pending.Count > 0);
 
     /// <summary>Wachstum der Wiederherstellungspunkte durch einen Lauf; null: keine Punkte, keine Analyse oder kein Verschieben.</summary>
     private (long Bytes, GrowthBound Bound)? Growth(DriveViewModel d, JobKind job)
