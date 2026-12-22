@@ -1921,7 +1921,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
             return;
         }
-        if (!Settings.ResumeAfterRestart || !CanWork || AnyRunning) return;
+        // wartet „Danach“ auf Ruhe, bräche ein neuer Lauf Herunterfahren oder Ruhezustand ab; der Eintrag bleibt für danach
+        if (!Settings.ResumeAfterRestart || !CanWork || AnyRunning || PowerWaits > 0) return;
         // ein mitten im Lauf verschwundenes Laufwerk erst, wenn es wirklich wieder eingesteckt ist
         var ready = _leftovers.Select(p => (Run: p, Drive: DriveOf(p)))
             .Where(x => x.Drive is { Supported: true, IsWorking: false } && !_vanished.Contains(x.Drive.Letter) && (!x.Drive.Vanished || Directory.Exists(x.Drive.Letter.TrimEnd('\\') + "\\")))
