@@ -779,10 +779,10 @@ public sealed class DefragEngine
 
         // gewöhnliche Dateien auch aus dem Bereich am Ende nach vorn holen: sonst fände dort nie eine große alte Platz
         bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f)) && !atEnd.Contains(f);
-        // höchstens das Achtfache der Lücke (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
-        // was ohnehin nach hinten gehört, darf ganz
+        // je Lücke zusammen höchstens das Achtfache (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
+        // was ohnehin nach hinten gehört, darf ganz (bis ConsolidateMoveMaxMb)
         long minEvict = Math.Max(1, (16L << 20) / _m.Info.ClusterSize);
-        long EvictCap(FileItem f, long gapLen) => Back(f) ? maxEvict : Math.Min(maxEvict, Math.Max(gapLen * 8, minEvict));
+        long EvictCap(long gapLen) => Math.Min(maxEvict, Math.Max(gapLen * 8, minEvict));
         // gehört nach hinten: nie nach vorn in eine Lücke, nur beim Platzmachen nach hinten ausweichen
         bool Back(FileItem f) => _coldSet?.Contains(f) == true;
 
@@ -876,7 +876,7 @@ public sealed class DefragEngine
             FileItem? next = null;
             if (byStart.TryGetValue(gap.End, out var nf) && keyOf.ContainsKey(nf) && nf.FirstLcn == gap.End) next = nf;
             // was „nach vorn“ eben dorthin gelegt hat, nicht wieder nach hinten schieben (sonst bei jedem Lauf neu geschrieben)
-            if (next != null && (Back(next) ? next.Clusters <= maxEvict : evictedHere + next.Clusters <= EvictCap(next, gap.Length)) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
+            if (next != null && (Back(next) ? next.Clusters <= maxEvict : evictedHere + next.Clusters <= EvictCap(gap.Length)) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
             {
                 long target;
                 // hinterste passende Lücke bis limit (ragt die letzte darüber, zählt ihr Teil davor);
