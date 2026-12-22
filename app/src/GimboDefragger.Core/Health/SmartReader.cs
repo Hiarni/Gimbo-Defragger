@@ -108,6 +108,12 @@ public static unsafe class SmartReader
         return null;
     }
 
+    /// <summary>
+    /// 0 heißt sonst „kein Wert“; bei der Restlebensdauer mit Herstellergrenze ist es das Ende (202 bei Crucial/Micron: 100 minus
+    /// verbrauchte Prozent, die im Rohwert stehen).
+    /// </summary>
+    internal static bool UsedUp(int id, int cur, int thr, long raw) => cur == 0 && thr > 0 && (id == 231 || id == 202 && raw is >= 100 and <= 255);
+
     internal static SmartAttribute Describe(int id, int cur, int worst, int thr, long raw, string model = "")
     {
         var (name, critical) = Name(id);
@@ -126,13 +132,14 @@ public static unsafe class SmartReader
         };
         var status = SmartStatus.Ok;
         string hint = "";
+        bool usedUp = UsedUp(id, cur, thr, raw);
         if (thr > 0 && cur <= thr && cur != 0 && id is 190 or 194)
         {
             // bei Seagate ist 190 „100 − °C“; Hitze ist vorübergehend, kein Defekt
             status = SmartStatus.Warn;
             hint = L.T("Wärmer als vom Hersteller vorgesehen", "Warmer than the manufacturer allows");
         }
-        else if (thr > 0 && cur <= thr && cur != 0)
+        else if (thr > 0 && cur <= thr && (cur != 0 || usedUp))
         {
             status = SmartStatus.Bad;
             hint = L.T("Wert unter der Herstellergrenze", "Value below the manufacturer threshold");

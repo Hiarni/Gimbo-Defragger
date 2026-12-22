@@ -28,6 +28,23 @@ public class Audit_round33Tests
         Assert.Equal(TimeSpan.FromSeconds(5), clock.Quiet(TimeSpan.FromSeconds(5), now + 1000));
     }
 
+    private static List<SmartAttribute> Smart(params (int Id, int Cur, int Thr, long Raw)[] a) =>
+        a.Select(x => SmartReader.Describe(x.Id, x.Cur, x.Cur, x.Thr, x.Raw)).ToList();
+
+    [Fact]
+    public void Used_up_ssd_stays_critical()
+    {
+        // Crucial: 202 zählt von 100 auf 0, 0 ist das Ende und nicht „kein Wert“
+        Assert.Equal(SmartStatus.Bad, Smart((202, 1, 1, 99))[0].Status);
+        Assert.Equal(SmartStatus.Bad, Smart((202, 0, 1, 100))[0].Status);
+        Assert.Equal(100, HealthProbe.WearOf(Smart((202, 0, 1, 100))));
+        Assert.Equal(99, HealthProbe.WearOf(Smart((202, 1, 1, 99))));
+        // ohne Grenze oder Rohwert bleibt 0 „kein Wert“ (ältere Platten nutzen 202 und 231 anders)
+        Assert.Equal(SmartStatus.Ok, Smart((202, 0, 0, 100))[0].Status);
+        Assert.Equal(SmartStatus.Ok, Smart((202, 0, 1, 0))[0].Status);
+        Assert.Null(HealthProbe.WearOf(Smart((231, 0, 0, 0))));
+    }
+
     /// <summary>100-MB-Datei am Stück, davor eine Lücke; verschoben wird in 64-MB-Schritten, der zweite wird abgelehnt.</summary>
     [Theory]
     [InlineData(JobKind.Consolidate, false)]

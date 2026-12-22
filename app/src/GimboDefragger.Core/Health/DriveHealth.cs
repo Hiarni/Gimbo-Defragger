@@ -219,9 +219,7 @@ public static class HealthProbe
             // 241 zählt je Hersteller in anderen Einheiten; 246 (Crucial/Micron) zählt Sektoren
             if (Raw(241) is { } lba && lba > 0) written = Written241(lba, model, size);
             else if (Raw(246) is { } s246 && s246 > 0) written = Plausible(Mul(s246, 512), size);
-            // Lebensdauer in fester Reihenfolge, der erste gültige Wert zählt (177 ist bei SandForce keine Lebensdauer)
-            foreach (int id in LifeIds)
-                if (attrs.FirstOrDefault(a => a.Id == id) is { Current: > 0 and <= 100 } life) { wear = 100 - life.Current; break; }
+            wear = WearOf(attrs) ?? wear;
             // Temperatur-Attribute über ihrer Grenze sind Hitze, kein Defekt (HeatOnly)
             static bool IsHeat(SmartAttribute a) => a.Id is 190 or 194;
             ataHeat = attrs.Any(a => IsHeat(a) && a.Status == SmartStatus.Warn);
@@ -287,6 +285,18 @@ public static class HealthProbe
 
 
     private static readonly int[] LifeIds = [231, 202, 233, 177];
+
+    /// <summary>Verschleiß in Prozent: Lebensdauer in fester Reihenfolge, der erste gültige Wert zählt (177 ist bei SandForce keine Lebensdauer).</summary>
+    internal static int? WearOf(List<SmartAttribute> attrs)
+    {
+        foreach (int id in LifeIds)
+        {
+            if (attrs.FirstOrDefault(a => a.Id == id) is not { } life) continue;
+            if (SmartReader.UsedUp(id, life.Current, life.Threshold, life.Raw)) return 100;
+            if (life.Current is > 0 and <= 100) return 100 - life.Current;
+        }
+        return null;
+    }
 
     private static long? Mul(long raw, long unit) => raw > 0 && raw <= long.MaxValue / unit ? raw * unit : null;
 
