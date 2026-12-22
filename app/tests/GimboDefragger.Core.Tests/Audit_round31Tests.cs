@@ -40,4 +40,26 @@ public class Audit_round31Tests
         asm.AddRaw(unused, 43);
         Assert.Equal(3, asm.Build(new ClusterBitmap(10_000), default).ComputeStats().Files);
     }
+    [Theory]
+    [InlineData(3)]
+    [InlineData(30)]
+    public void Errors_noticed_mid_file_still_leave_the_model_true(int stop)
+    {
+        // der Fehler kommt mitten in einer Datei (kleine Schritte): Lage und freier Platz müssen trotzdem stimmen
+        var sim = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 2500, Seed = 1, Fill = 0.6, LargeShare = 0.05, Locked = 0 });
+        var s = new AppSettings { LargeFileMb = 8 };
+        var m = Analyzer.Analyze(sim, s, null, CancellationToken.None);
+        m.BuildMap(500);
+        int n = 0;
+        sim.BeforeMove = v => { if (++n == stop) v.IsDirty = true; };
+        Assert.ThrowsAny<IOException>(() => new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero, ChunkClusters = 32, DirtyEvery = TimeSpan.Zero }.Run(JobKind.Optimize, CancellationToken.None));
+        lock (m.Sync)
+        {
+            foreach (var f in m.Files)
+                Assert.True(Extents.SameLayout(sim.AllFiles.FirstOrDefault(x => x.Template.Id == f.Id)?.Extents ?? [], f.Extents), f.Name);
+            long modelFree = m.Free.TotalFree, realFree = 0;
+            foreach (var r in sim.Bitmap.FreeRuns()) { var (b, _, a) = r.SplitAround(sim.MftZone); realFree += b.Length + a.Length; }
+            Assert.Equal(realFree, modelFree);
+        }
+    }
 }

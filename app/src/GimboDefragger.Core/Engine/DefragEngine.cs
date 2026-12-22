@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using GimboDefragger.Core.Model;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
@@ -1171,7 +1172,7 @@ public sealed class DefragEngine
         bool failed = false;
         bool gone = false;
         VolumeLostException? lost = null;
-        OperationCanceledException? cancel = null;
+        Exception? cancel = null;
         var expected = f.Extents;
         // bestätigte Schritte, die in VCN und LCN nahtlos weiterlaufen, erst am Stück umrechnen: Remap kopiert alle Stücke der Datei,
         // je Schritt wären das bei einer stark zerstückelten Riesendatei viele GB
@@ -1287,6 +1288,12 @@ public sealed class DefragEngine
             cancel = ex;
             failed = true;
         }
+        catch (IOException ex) when (ex is not VolumeLostException)
+        {
+            // z. B. Fehler im Dateisystem bemerkt: wie ein Abbruch erst nach dem Abgleich weitergeben
+            cancel = ex;
+            failed = true;
+        }
         catch (VolumeLostException ex)
         {
             // Laufwerk mitten im Schritt verschwunden: Reservierung trotzdem zurückgeben, dann den Fehler weiterreichen
@@ -1337,7 +1344,7 @@ public sealed class DefragEngine
         if (gone) throw Gone();
         if (locked) MarkLocked(f);
         AfterEachMove?.Invoke(f);
-        if (cancel != null) throw cancel;
+        if (cancel != null) ExceptionDispatchInfo.Throw(cancel);
         if (failed) return false;
         if (countAsMoved && _movedThisRun.Add(f)) _filesMoved++;
         // ein früherer Schritt fand keine Lücke, ein späterer hat sie zusammengefügt: nicht mehr „übersprungen“
