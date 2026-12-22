@@ -858,4 +858,27 @@ public class Audit_engineTests
         Assert.Single(vol.TruthOf(film.Id));
         Assert.True(vol.TruthOf(film.Id)[0].Lcn >= 9000, $"Film bei {vol.TruthOf(film.Id)[0].Lcn}");
     }
+
+    [Fact]
+    public void A_small_gap_with_nothing_to_fill_it_does_not_rewrite_the_files_behind_it()
+    {
+        var vol = Small(200_000);
+        var ids = new Ids();
+        var rng = new Random(1);
+        // vorn eine gelöschte Kleinigkeit (100 Cluster), dahinter nur Dateien mit 1000 bis 2000 Clustern
+        long lcn = 100;
+        while (lcn < 80_000)
+        {
+            long c = 1000 + rng.Next(1000);
+            vol.AddFile(ids.Item($"f{lcn}.dat", c), [new Extent(0, lcn, c)]);
+            lcn += c;
+        }
+        vol.FinishSetup();
+        var s = new AppSettings { LargeFileMb = 1024, HddLargeToEnd = true, HddConsolidate = true, HddBootFilesFront = false };
+        var (model, engine) = EngineTests.Prepare(vol, s);
+        engine.Run(JobKind.Optimize, CancellationToken.None);
+        EngineTests.AssertConsistent(vol, model);
+        // die Restlücke wanderte sonst Datei für Datei nach hinten, jede einmal hin und einmal zurück (rund 38 000 Cluster)
+        Assert.True(vol.ClustersMoved <= 2 * 4096 + 2000, $"{vol.ClustersMoved} Cluster für eine Lücke von 100");
+    }
 }

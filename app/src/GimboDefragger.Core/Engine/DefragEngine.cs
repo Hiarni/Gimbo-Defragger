@@ -810,6 +810,9 @@ public sealed class DefragEngine
         long cursor = 0, evictions = 0, evictBudget = Math.Max(100, byKey.Count * 2L);
         long lastReported = firstGap;
         int stuck = 0;
+        // Ausweichen an derselben (wandernden) Lücke zusammengezählt: sonst holte das Füllen die eben ausgewichene Datei zurück,
+        // die Restlücke rückte eine Datei weiter und jede Datei dahinter würde zweimal geschrieben
+        long evictedHere = 0, hereEnd = -1;
         // abgelehnt, weil die Lücke gerade erst frei wurde (NTFS gibt sie erst nach dem nächsten Prüfpunkt her): an späteren Lücken
         // wieder mitbewerben, aber nur einmal je Durchgang, sonst kostete eine andere Ablehnung jede Lücke die volle Wartezeit
         var refused = new List<FileItem>();
@@ -817,6 +820,7 @@ public sealed class DefragEngine
         void MoveCursor(long to)
         {
             cursor = to;
+            evictedHere = 0;
             stuck = 0; // Fehlschläge an der vorigen Lücke zählen an der nächsten nicht mit
             foreach (var f in refused) AddIdx(f);
             refused.Clear();
@@ -829,6 +833,9 @@ public sealed class DefragEngine
             if (g is not { } gap || gap.Lcn >= limit) break;
             if (gap.Lcn > lastReported) { Advance(gap.Lcn - lastReported); lastReported = gap.Lcn; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
+            // hinter dem Ende der vorigen: eine andere Lücke, nicht der Rest der vorigen
+            if (gap.Lcn >= hereEnd) evictedHere = 0;
+            hereEnd = gap.End;
 
             // größte passende Datei hinter der Lücke; Dateien davor sind fertig (Lücken wandern nur nach hinten) und fliegen aus dem Index
             FileItem? pick = null;
@@ -857,7 +864,7 @@ public sealed class DefragEngine
             FileItem? next = null;
             if (byStart.TryGetValue(gap.End, out var nf) && keyOf.ContainsKey(nf) && nf.FirstLcn == gap.End) next = nf;
             // was „nach vorn“ eben dorthin gelegt hat, nicht wieder nach hinten schieben (sonst bei jedem Lauf neu geschrieben)
-            if (next != null && next.Clusters <= EvictCap(next, gap.Length) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
+            if (next != null && (Back(next) ? next.Clusters <= maxEvict : evictedHere + next.Clusters <= EvictCap(next, gap.Length)) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
             {
                 long target;
                 // hinterste passende Lücke bis limit (ragt die letzte darüber, zählt ihr Teil davor);
@@ -868,6 +875,7 @@ public sealed class DefragEngine
                 {
                     RemoveIdx(next);
                     evictions++;
+                    if (!Back(next)) evictedHere += next.Clusters;
                     bool moved = MoveFile(next, target, countAsMoved: false);
                     AddIdx(next);
                     if (moved) continue;
