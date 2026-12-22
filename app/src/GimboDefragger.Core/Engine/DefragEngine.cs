@@ -195,9 +195,10 @@ public sealed class DefragEngine
                         long limit = Math.Min(_backStart, _m.TotalClusters);
                         long firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
                         work = Math.Max(0, limit - firstGap - _m.Free.TotalFree);
-                        span1 = Math.Max(0, limit - firstGap);
+                        long dataEnd = DataEnd(limit, firstGap);
+                        span1 = Math.Max(0, dataEnd - firstGap);
                         // findet „nach hinten“ jetzt keinen Platz für alles, schließt ein zweites Mal ab der vordersten davon: die Arbeit nach Strecke aufteilen
-                        if (_coldList != null && firstLeft < limit) span2 = limit - firstLeft;
+                        if (_coldList != null && firstLeft < dataEnd) span2 = dataEnd - firstLeft;
                     }
                     long work2 = span1 + span2 > 0 ? (long)((double)work * span2 / (span1 + span2)) : 0; // double: work·span2 überliefe bei 20-TB-Platten long
                     est.Add(work - work2);
@@ -886,9 +887,13 @@ public sealed class DefragEngine
         }
         foreach (var f in all) AddIdx(f);
 
-        long firstGap;
-        lock (_m.Sync) firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
-        BeginPhase(Math.Max(1, limit - firstGap));
+        long firstGap, spanEnd;
+        lock (_m.Sync)
+        {
+            firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
+            spanEnd = DataEnd(limit, firstGap);
+        }
+        BeginPhase(Math.Max(1, spanEnd - firstGap));
         long cursor = 0, evictions = 0, evictBudget = Math.Max(100, bySize.Count * 2L);
         long lastReported = firstGap;
         int stuck = 0;
@@ -913,7 +918,8 @@ public sealed class DefragEngine
             LcnRange? g;
             lock (_m.Sync) g = _m.Free.GapAtOrAfter(cursor);
             if (g is not { } gap || gap.Lcn >= limit) break;
-            if (gap.Lcn > lastReported) { Advance(gap.Lcn - lastReported); lastReported = gap.Lcn; }
+            long at = Math.Min(gap.Lcn, spanEnd);
+            if (at > lastReported) { Advance(at - lastReported); lastReported = at; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
             // hinter dem Ende der vorigen: eine andere Lücke, nicht der Rest der vorigen
             if (gap.Lcn >= hereEnd) evictedHere = 0;
@@ -965,8 +971,15 @@ public sealed class DefragEngine
             }
             MoveCursor(gap.End);
         }
-        if (limit > lastReported) Advance(limit - lastReported);
+        if (spanEnd > lastReported) Advance(spanEnd - lastReported);
     }
+
+    /// <summary>
+    /// Ende der Daten vor limit (Beginn der freien Strecke, die bis limit reicht); der Fortschritt beim Lückenschließen misst nur bis dorthin,
+    /// sonst stünde der Balken beim letzten Verschieben weit vor dem Ende und spränge dann auf 100 %. Nur unter _m.Sync.
+    /// </summary>
+    private long DataEnd(long limit, long firstGap) =>
+        limit > 0 && _m.Free.GapAtOrAfter(limit - 1) is { } tail && tail.Lcn < limit ? Math.Max(tail.Lcn, firstGap) : limit;
 
     /// <summary>Am Stück nach target (keepFirst: erstes Stück bleibt, Rest direkt dahinter); true, wenn sie danach wie geplant liegt.</summary>
     private bool MoveFile(FileItem f, long target, bool keepFirst = false, bool countAsMoved = true, bool allowSystem = false) =>
