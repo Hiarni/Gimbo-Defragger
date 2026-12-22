@@ -248,7 +248,7 @@ public sealed class DefragEngine
                 phases.Add((L.T("Lücken schließen", "Closing gaps"), () => { Consolidate(); JoinSplit(); }));
                 break;
             case JobKind.MftOptimize:
-                phases.Add((L.T("MFT zusammenfügen", "Joining the MFT"), () => { MftJoin(); JoinSplit(); }));
+                phases.Add((L.T("MFT zusammenfügen", "Joining the MFT"), MftJoin));
                 break;
             case JobKind.Files:
                 phases.Add((L.T("Gewählte Dateien zusammenfügen", "Joining the chosen files"), DefragmentChosen));
@@ -472,7 +472,8 @@ public sealed class DefragEngine
             if (f.Fragments < minFragments || !f.Movable) { Advance(n); continue; }
 
             bool ok = false;
-            bool keep = !whole && !_split.Contains(f) && _m.LeftAsIs(f);
+            // vom Lauf selbst geteilt: ganz zusammenfügen, außer ab 1 GB, dafür lohnt das nochmalige Schreiben nicht
+            bool keep = !whole && _m.LeftAsIs(f) && !(_split.Contains(f) && f.Clusters < 16 * _m.BigPiece);
             // nur große Stücke (oder der Rest um das größte ist selbst groß): am Ort zusammenfügen schriebe ebenso viel wie ganz neu
             if (keep && f.Clusters - Extents.Pieces(f.Extents, _m.BigPiece).Largest >= _m.BigPiece)
             {
@@ -837,7 +838,10 @@ public sealed class DefragEngine
         Remark(!ok
             ? refused
                 ? L.T("Windows erlaubt das Verschieben der MFT hier nicht.", "Windows does not allow moving the MFT here.")
-                : L.T("Die MFT hat sich seit der Analyse geändert, bitte neu analysieren.", "The MFT has changed since the analysis, please analyze again.")
+                : after > before
+                    ? L.T($"Die MFT ließ sich nur zum Teil verschieben und liegt jetzt in {after} Teilen, bitte neu analysieren und noch einmal zusammenfügen.",
+                          $"The MFT could only be moved in part and is now in {after} pieces, please analyze and join it again.")
+                    : L.T("Die MFT hat sich seit der Analyse geändert, bitte neu analysieren.", "The MFT has changed since the analysis, please analyze again.")
             : after <= 1
                 ? L.T($"MFT von {before} Teilen auf ein Stück zusammengefügt.", $"MFT joined from {before} pieces into one.")
                 : L.T($"MFT von {before} auf {after} Teile verringert.", $"MFT reduced from {before} to {after} pieces."));

@@ -98,6 +98,49 @@ public class Audit_round33Tests
         Assert.True(f.Movable);
     }
 
+    [Theory]
+    [InlineData(JobKind.Consolidate)]
+    [InlineData(JobKind.BootOptimize)]
+    [InlineData(JobKind.Optimize)]
+    public void Huge_file_split_near_its_end_is_not_written_again(JobKind job)
+    {
+        const long total = 2_000_000, size = 400_000;
+        var info = new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096, Media = MediaKind.Hdd, MftZoneStart = -1, MftZoneEnd = -1 };
+        var sim = new SimVolume(info) { CheckpointEvery = 0, WindowsErrors = true };
+        sim.Reserve(0, 16);
+        sim.AddFile(new FileItem { Id = 10, Name = "film", Path = @"T:\film", Size = size * 4096, Modified = DateTime.Now, Flags = job == JobKind.BootOptimize ? FileFlags.Boot : 0 }, [new Extent(0, 500_000, size)]);
+        sim.AddFile(new FileItem { Id = 11, Name = "alt", Path = @"T:\alt", Size = 4096 }, [new Extent(0, 390_016, 1)]);
+        sim.FinishSetup();
+        sim.CheckpointEvery = 1000;
+        sim.DeleteLikeOtherProgram(11);
+        var s = new AppSettings { HddLargeToEnd = false, HddBootFilesFront = false };
+        var m = Analyzer.Analyze(sim, s, null, default);
+        m.BuildMap(500);
+        new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(job, default);
+        Assert.InRange(sim.ClustersMoved, 1, size);
+        Assert.Equal(2, m.Files.First(x => x.Id == 10).Fragments);
+    }
+
+    [Fact]
+    public void Mft_moved_in_part_says_so()
+    {
+        const long total = 400_000;
+        var info = new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096, Media = MediaKind.Hdd, MftZoneStart = -1, MftZoneEnd = -1 };
+        var sim = new SimVolume(info) { CheckpointEvery = 0, WindowsErrors = true, AllowMftMove = true };
+        sim.Reserve(0, 16);
+        sim.AddFile(new FileItem { Id = 1, Name = "$MFT", Path = @"T:\$MFT", Flags = FileFlags.Mft }, [new Extent(0, 1000, 4000), new Extent(4000, 10_000, 25_600), new Extent(29_600, 40_000, 100)]);
+        sim.AddFile(new FileItem { Id = 12, Name = "x", Path = @"T:\x", Size = 4096 }, [new Extent(0, 5000, 5000)], locked: true);
+        sim.AddFile(new FileItem { Id = 11, Name = "alt", Path = @"T:\alt", Size = 4096 }, [new Extent(0, 60_100, 1)]);
+        sim.FinishSetup();
+        sim.CheckpointEvery = 1000;
+        sim.DeleteLikeOtherProgram(11);
+        var s = new AppSettings();
+        var m = Analyzer.Analyze(sim, s, null, default);
+        m.BuildMap(500);
+        var report = new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.MftOptimize, default);
+        Assert.Contains(report.Notes, n => n.Contains("4 Teile") || n.Contains("4 pieces"));
+    }
+
     [Fact]
     public void Active_windows_sessions_are_read_with_user_name()
     {
