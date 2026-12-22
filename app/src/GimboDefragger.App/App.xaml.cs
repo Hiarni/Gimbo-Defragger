@@ -438,11 +438,20 @@ public partial class App
                     _win.WindowState = WindowState.Minimized;
                     _win.Show();
                     _win.ShowActivated = true;
+                    // holt der Nutzer es aus der Taskleiste, benutzt er es: dann schließt ein Zeitplan-Lauf es nicht mehr
+                    _win.Activated -= OnWindowUsed;
+                    _win.Activated += OnWindowUsed;
                 }
             };
         }
         _trayLost.Stop();
         _trayLost.Start();
+    }
+
+    private void OnWindowUsed(object? sender, EventArgs e)
+    {
+        _windowShown = true;
+        if (_win != null) _win.Activated -= OnWindowUsed;
     }
 
     public async void ExitApp()
