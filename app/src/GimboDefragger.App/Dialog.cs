@@ -131,7 +131,7 @@ internal sealed class DialogWindow : Window
         SourceInitialized += (_, _) =>
         {
             // Titelleiste passend zum App-Design (Windows zeichnet sie sonst nach dem Windows-Design).
-            if (Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme() == Wpf.Ui.Appearance.ApplicationTheme.Dark)
+            if (!Controls.ThemeBrushes.IsLight) // auch dunkle Kontrastdesigns
                 Wpf.Ui.Appearance.WindowBackgroundManager.ApplyDarkThemeToWindow(this);
         };
         Loaded += (_, _) => _default.Focus();

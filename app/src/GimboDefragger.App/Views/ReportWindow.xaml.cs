@@ -206,7 +206,7 @@ public partial class ReportWindow : FluentWindow
         };
     }
 
-    private static bool Dark => ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+    private static bool Dark => !Controls.ThemeBrushes.IsLight; // auch dunkle Kontrastdesigns (HighContrast)
 
     private async Task InitAsync()
     {
