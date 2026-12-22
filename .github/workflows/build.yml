@@ -46,7 +46,7 @@ jobs:
           VERSION: ${{ inputs.version != '' && inputs.version || github.ref_name }}
         run: |
           $tag = $env:VERSION
-          if (-not ($tag -match '^v(\d+\.\d+\.\d+)(-(alpha|beta|rc|pre|preview)[0-9.]*)?$')) { throw "Versionsnummer '$tag' passt nicht zum Muster vX.Y.Z oder vX.Y.Z-alpha|beta|rc|pre|preview" }
+          if (-not ($tag -match '^v(\d+\.\d+\.\d+)(-(alpha|beta|rc|pre|preview))?$')) { throw "Versionsnummer '$tag' passt nicht zum Muster vX.Y.Z oder vX.Y.Z-alpha|beta|rc|pre|preview (ohne Nummer: die App vergleicht nur Version und Stufe)" }
           $ver = $tag.Substring(1)
           [xml]$proj = Get-Content 'app/src/GimboDefragger.App/GimboDefragger.App.csproj' -Raw -Encoding utf8
           $projVer = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
