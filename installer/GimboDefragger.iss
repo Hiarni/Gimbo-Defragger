@@ -125,6 +125,21 @@ begin
     RegisterExtraCloseApplicationsResource(False, AddBackslash(OldDir) + '{#AppExe}');
 end;
 
+// nur unter Programme aufraeumen: anderswo (z. B. direkt unter C:\) darf jedes Konto den Ordner aendern und ihn zwischen zwei
+// Loeschschritten auf einen fremden Ordner umlenken, das Setup loeschte dann mit Adminrechten dort
+function UnderProgramFiles(const D: String): Boolean;
+var
+  P: String;
+begin
+  P := AddBackslash(ExpandConstant('{commonpf}'));
+  Result := CompareText(Copy(D, 1, Length(P)), P) = 0;
+  if not Result then
+  begin
+    P := AddBackslash(ExpandConstant('{commonpf32}'));
+    Result := CompareText(Copy(D, 1, Length(P)), P) = 0;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   D: String;
@@ -136,6 +151,14 @@ begin
   if CompareText(D, RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) = 0 then Exit;
   D := AddBackslash(D);
   if not FileExists(D + '{#AppExe}') then Exit;
+  if not UnderProgramFiles(D) then
+  begin
+    if ActiveLanguage = 'de' then
+      SuppressibleMsgBox('Gimbo Defragger lag fr' + #$00FC + 'her in ' + #$201E + RemoveBackslash(D) + #$201C + '. Diesen Ordner r' + #$00E4 + 'umt das Setup aus Sicherheitsgr' + #$00FC + 'nden nicht selbst auf (er liegt nicht unter ' + #$201E + 'Programme' + #$201C + '). Bitte die alte Kopie dort selbst l' + #$00F6 + 'schen.', mbInformation, MB_OK, IDOK)
+    else
+      SuppressibleMsgBox('Gimbo Defragger used to be in ' + #$201C + RemoveBackslash(D) + #$201D + '. For safety, Setup does not clean up this folder itself (it is not under ' + #$201C + 'Program Files' + #$201D + '). Please delete the old copy there yourself.', mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
   DeleteFile(D + '{#AppExe}');
   DeleteFile(D + '{#AppExe}.old');
   DeleteFile(D + '{#AppExe}.new');
