@@ -96,8 +96,10 @@ public partial class App
     {
         // vor allem anderen: nichts aus der Umgebung des Benutzers soll den Prozess mit Adminrechten steuern
         ProcessGuard.ClearWebView2Environment();
-        if (ExePath.Length > 0) ExePath = ProcessGuard.FinalPath(ExePath);
+        // nur wenn der Schutz den gestarteten Pfad sperrt (Junction eines Benutzers): sonst bleibt er, z. B. „Programme“ auf eine andere Platte verlegt
+        string final = ExePath.Length > 0 ? ProcessGuard.FinalPath(ExePath) : ExePath;
         ProcessGuard.EnableRedirectionGuard();
+        if (!File.Exists(ExePath) && File.Exists(final)) ExePath = final;
         base.OnStartup(e);
         var args = e.Args;
         if (Has(args, "--deinstallieren"))
@@ -836,13 +838,13 @@ public partial class App
     {
         if (_vm == null) return;
         // die Leerlauf-Pflege nicht dazwischen: sie selbst schaltet nie aus, die gewählte Aktion fiele weg
-        _vm.PowerWaitPending = true;
+        _vm.PowerWaits++;
         try
         {
             while (!_exiting && !_vm.AnyRunning && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait)
                 await Task.Delay(TimeSpan.FromSeconds(5));
         }
-        finally { _vm.PowerWaitPending = false; }
+        finally { _vm.PowerWaits--; }
         if (_exiting) return;
         if (_vm.AnyRunning)
         {

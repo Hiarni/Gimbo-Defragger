@@ -2393,13 +2393,13 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ausgefallene Leerlauf-Pflege (zu warm, kein Laufwerk) nicht vor diesem Zeitpunkt neu versuchen.</summary>
     private DateTime _idleRetryAfter;
 
-    /// <summary>Im Leerlauf höchstens so oft wie eingestellt (täglich, wöchentlich, monatlich) automatisch pflegen.</summary>
-    /// <summary>Nach einem kurzen Lauf wartet Energiesparen/Herunterfahren auf Ruhe (App.WaitForQuietAsync).</summary>
-    public bool PowerWaitPending { get; set; }
+    /// <summary>Nach einem kurzen Lauf warten Energiesparen/Herunterfahren auf Ruhe (App.WaitForQuietAsync).</summary>
+    public int PowerWaits { get; set; }
 
+    /// <summary>Im Leerlauf höchstens so oft wie eingestellt (täglich, wöchentlich, monatlich) automatisch pflegen.</summary>
     private void CheckIdleAutomation()
     {
-        if (PowerWaitPending) return;
+        if (PowerWaits > 0) return;
         // auch nicht, solange eine Platte noch eingelesen wird (sie fiele sonst bis zum nächsten Termin aus der Pflege) oder beim Beenden
         if (!Settings.IdleAutomation || Demo || !CanWork || AnyRunning || ShuttingDown || Drives.Any(d => d.State == DriveState.Analyzing)) return;
         if (DateTime.Now < _idleRetryAfter) return;
