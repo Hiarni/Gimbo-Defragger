@@ -45,6 +45,9 @@ public static partial class WindowsTasks
         if (NeedsRepair(exePath)) return Delete(name) is { } notDeleted ? why + "\n" + notDeleted : why;
         // ist eine Version installiert (gemeinsame Einstellungen): für sie eintragen, statt den Zeitplan für beide auszuschalten
         if (InstalledExe() is { } exe) return CreateVia(name, exe, xml);
+        // der installierten fehlen gerade nur ihre DLLs: deren Grund melden, der Schalter (gemeinsame Einstellungen) bleibt wie oben an
+        if (InstallDir() is { } dir && Path.Combine(dir, Util.AppUpdate.ExeName) is var broken && NeedsRepair(broken) && UnsafeLocation(broken) is { } repair)
+            return Delete(name) is { } left ? repair + "\n" + left : repair;
         // Grund bleibt vorn, auch wenn das Löschen scheitert: sonst bliebe der Schalter an und die unsichere Aufgabe stehen
         return Delete(name) is { } failed ? why + "\n" + failed : why;
     }
@@ -53,11 +56,44 @@ public static partial class WindowsTasks
     private static string? CreateVia(string name, string exe, Func<string, string> xml)
     {
         if (ForeignOwner(ScheduleCheck.ReadTask(name)) is { } other) return TakenBy(other);
+        // mit dem Kennwort eines anderen Kontos gestartet: die Aufgabe liefe nur, wenn das angemeldet ist. Der Schalter bleibt (kein
+        // RefusedAsUnsafe), er gehört zu den Einstellungen jenes Kontos und gilt wieder, sobald es selbst angemeldet ist
+        if (OtherSessionUser() is { } session)
+            return Util.L.T($"Angemeldet ist „{session}“, Gimbo läuft aber mit einem anderen Administratorkonto. Aufgaben starten nur, wenn das Konto angemeldet ist: dort anmelden und hier noch einmal einschalten.",
+                            $"“{session}” is signed in, but Gimbo runs with a different administrator account. Tasks only start when that account is signed in: sign in there and turn this on again.");
         string command;
         try { command = Starter.Provide(exe); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
         return Create(name, xml(command));
     }
+
+    /// <summary>Das angemeldete Konto dieser Sitzung, wenn Gimbo unter einem anderen läuft; im Zweifel null.</summary>
+    private static string? OtherSessionUser()
+    {
+        using var me = WindowsIdentity.GetCurrent();
+        return SessionInfo(5) is { } name && OtherAccount(SessionInfo(7) is { } domain ? domain + "\\" + name : name, me.User) ? name : null;
+    }
+
+    internal static bool OtherAccount(string account, SecurityIdentifier? me)
+    {
+        try { return me != null && ToSid(account) != me; }
+        catch (SystemException) { return false; }
+    }
+
+    /// <summary>5: Benutzername, 7: Domäne der eigenen Sitzung (WTS_INFO_CLASS).</summary>
+    private static string? SessionInfo(int what)
+    {
+        if (!WTSQuerySessionInformation(0, -1, what, out nint p, out _)) return null;
+        try { return System.Runtime.InteropServices.Marshal.PtrToStringUni(p) is { Length: > 0 } s ? s : null; }
+        finally { WTSFreeMemory(p); }
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool WTSQuerySessionInformation(nint server, int session, int what, out nint buffer, out int bytes);
+
+    [System.Runtime.InteropServices.LibraryImport("wtsapi32.dll")]
+    private static partial void WTSFreeMemory(nint buffer);
 
     /// <summary>Die AppId steht auch im Setup-Skript.</summary>
     public const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F8941C1-033D-4F16-AFE7-988FF9C15F78}_is1";
@@ -109,24 +145,44 @@ public static partial class WindowsTasks
         return ForeignOwner(taskXml, me.User, IsLocalAdmin);
     }
 
-    internal static string? ForeignOwner(string? taskXml, SecurityIdentifier? me, Func<SecurityIdentifier, bool> isAdmin)
+    /// <summary>Läuft die Aufgabe unter dem eigenen Konto? Unter einem gelöschten oder einem ohne Adminrechte liefe sie nie: neu eintragen.</summary>
+    public static bool RunsAsMe(string taskXml)
     {
-        if (taskXml == null || me == null) return null;
-        string? id;
+        using var me = WindowsIdentity.GetCurrent();
+        return RunsAs(taskXml, me.User);
+    }
+
+    internal static bool RunsAs(string taskXml, SecurityIdentifier? me)
+    {
+        try { return me == null || UserIdOf(taskXml) is { } id && ToSid(id) == me; }
+        catch (SystemException) { return false; }
+    }
+
+    private static SecurityIdentifier ToSid(string account) => account.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)
+        ? new SecurityIdentifier(account)
+        : (SecurityIdentifier)new NTAccount(account).Translate(typeof(SecurityIdentifier));
+
+    /// <summary>Konto laut Aufgabe (Name oder Kennung), null: keins oder unlesbar.</summary>
+    private static string? UserIdOf(string taskXml)
+    {
         try
         {
             var doc = XDocument.Parse(taskXml);
             var ns = doc.Root?.Name.Namespace ?? XNamespace.None;
-            id = doc.Descendants(ns + "Principal").Elements(ns + "UserId").FirstOrDefault()?.Value.Trim();
+            return doc.Descendants(ns + "Principal").Elements(ns + "UserId").FirstOrDefault()?.Value.Trim() is { Length: > 0 } id ? id : null;
         }
         catch (System.Xml.XmlException)
         {
             return null;
         }
-        if (string.IsNullOrEmpty(id)) return null;
+    }
+
+    internal static string? ForeignOwner(string? taskXml, SecurityIdentifier? me, Func<SecurityIdentifier, bool> isAdmin)
+    {
+        if (taskXml == null || me == null || UserIdOf(taskXml) is not { } id) return null;
         try
         {
-            var sid = id.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase) ? new SecurityIdentifier(id) : (SecurityIdentifier)new NTAccount(id).Translate(typeof(SecurityIdentifier));
+            var sid = ToSid(id);
             if (sid == me || !isAdmin(sid)) return null;
             return ((NTAccount)sid.Translate(typeof(NTAccount))).Value;
         }

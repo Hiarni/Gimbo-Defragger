@@ -132,7 +132,7 @@ public static class ScheduleCheck
         }
         var xml = ReadTask();
         // gegen die EXE prüfen, die SetSchedule eintragen würde (portable: die installierte; keine: neu eintragen, SetSchedule entfernt sie)
-        if (xml != null && WindowsTasks.ForeignOwner(xml) == null && WindowsTasks.SafeExe(exePath) is { } exe && Starter.Current(exe) && Matches(xml, s, Starter.CommandFor(exe))) return false;
+        if (xml != null && WindowsTasks.RunsAsMe(xml) && WindowsTasks.SafeExe(exePath) is { } exe && Starter.Current(exe) && Matches(xml, s, Starter.CommandFor(exe))) return false;
         error = WindowsTasks.SetSchedule(s, exePath);
         return error == null;
     }
