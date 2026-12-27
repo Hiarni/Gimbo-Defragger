@@ -1099,8 +1099,8 @@ public partial class App
         {
             _vm.ReleaseHeldReports(show: true);
             ShowNotice(new Notice(NoticeKind.Info, L.T("Danach-Aktion wartet", "Afterwards action is waiting"),
-                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion. „Danach: Nichts“ hebt sie auf und gilt dann auch als Einstellung.",
-                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards. “Afterwards: Nothing” cancels it and then also becomes the setting.")));
+                L.T("Eine wegen Hitze verschobene Pflege wird noch nachgeholt (höchstens 6 Stunden), danach folgt die gewählte Aktion. „Danach: Nichts“ oben unter „Laufwerke“ hebt sie auf.",
+                    "Maintenance postponed for heat is still being made up (at most 6 hours); the chosen action follows afterwards. “Afterwards: Nothing” at the top of “Drives” cancels it.")));
         }
         if (!_heldForHeat.IsCompleted) return;
         _heldForHeat = RunHeldAfterAsync(started == default ? DateTime.Now : started, heat: true);

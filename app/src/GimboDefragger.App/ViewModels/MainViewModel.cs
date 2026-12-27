@@ -290,7 +290,7 @@ public sealed partial class MainViewModel : ObservableObject
         get
         {
             int n = RunningCount;
-            if (n == 0) return L.T("Bereit", "Ready");
+            if (n == 0) return AfterWaiting ? L.T("Fertig, die Danach-Aktion wartet noch", "Done, the action afterwards is still waiting") : L.T("Bereit", "Ready");
             return AnyPaused && Drives.Where(d => d.IsRunning).All(d => d.State == DriveState.Paused)
                 ? L.T("Pausiert", "Paused")
                 : L.T($"{n} {(n == 1 ? "Laufwerk" : "Laufwerke")} in Arbeit", $"{n} {(n == 1 ? "drive" : "drives")} working");
@@ -574,8 +574,8 @@ public sealed partial class MainViewModel : ObservableObject
                 RaiseChecked();
                 break;
             case nameof(DriveViewModel.State):
-                OnPropertyChanged(nameof(RunningText));
                 OnPropertyChanged(nameof(AnyRunning));
+                RaiseAfterBar();
                 OnPropertyChanged(nameof(AnyPaused));
                 RaisePauseAll();
                 if (d == Selected)
@@ -2216,7 +2216,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Danach-Aktion eines früheren Durchgangs, die noch wartet (App), sonst null.</summary>
     public Func<AfterRunAction?>? HeldAfter { get; set; }
 
-    public void HeldAfterChanged() => OnPropertyChanged(nameof(AfterThisRunIndex));
+    public void HeldAfterChanged() => RaiseAfterBar();
 
     /// <summary>Ohne eigene Wahl: was nach diesem Durchgang wirklich passiert (<see cref="AfterRunLogic.Shown"/>).</summary>
     private AfterRunAction AfterDefault =>
@@ -2343,7 +2343,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!AnyRunning) _pausePrepared = false;
         OnPropertyChanged(nameof(AnyRunning));
-        OnPropertyChanged(nameof(RunningText));
+        RaiseAfterBar();
         RaisePauseAll();
     }
 

@@ -321,11 +321,38 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Danach-Aktion nur für den laufenden Durchgang (ohne eigene Wahl die gespeicherte); wird am Ende vergessen, ändert die Einstellung nicht.</summary>
+    /// <summary>
+    /// „Danach“ in der Leiste: nur für den laufenden Durchgang (ohne eigene Wahl die gespeicherte) oder die Aktion, die noch wartet; ändert die
+    /// Einstellung nie, auch nicht, wenn der Lauf bei offener Auswahl endet.
+    /// </summary>
     public int AfterThisRunIndex
     {
         get => (int)(AfterThisRun ?? AfterDefault);
-        set => AfterThisRun = (AfterRunAction)Math.Clamp(value, 0, 4);
+        set
+        {
+            var action = (AfterRunAction)Math.Clamp(value, 0, 4);
+            if (AnyRunning) AfterThisRun = action;
+            else ChooseHeld(action);
+        }
+    }
+
+    /// <summary>Alle Läufe sind fertig, die Danach-Aktion wartet noch.</summary>
+    public bool AfterWaiting => !AnyRunning && HeldAfter?.Invoke() is not (null or AfterRunAction.Nothing);
+
+    public bool AfterVisible => AnyRunning || AfterWaiting;
+
+    public string AfterTip => AfterWaiting
+        ? L.T("Alle Läufe sind fertig, die Aktion wartet noch, z. B. bis niemand mehr am PC arbeitet. „Nichts“ hebt sie auf (nur dieses Mal; die Grundeinstellung steht unter Einstellungen)",
+              "All runs are done; the action is still waiting, e.g. until nobody uses the PC. “Nothing” cancels it (this time only; the default is in Settings)")
+        : L.T("Was passiert, wenn alle Läufe fertig sind (nur für diesen Durchgang; die Grundeinstellung steht unter Einstellungen)",
+              "What happens when all runs are done (for this run only; the default is in Settings)");
+
+    private void RaiseAfterBar()
+    {
+        OnPropertyChanged(nameof(AfterThisRunIndex));
+        OnPropertyChanged(nameof(AfterVisible));
+        OnPropertyChanged(nameof(AfterTip));
+        OnPropertyChanged(nameof(RunningText));
     }
 
     /// <summary>Pfadliste (eine je Zeile) vereinheitlichen, damit die Oberfläche die wirksame Form zeigt; „D:\“ behält den „\“.</summary>
