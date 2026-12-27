@@ -50,10 +50,11 @@ public class AppWindow : Window
         _ = DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
     }
 
-    private const int NcHitTest = 0x84, NcMouseMove = 0xA0, ClientMouseMove = 0x200, NcMouseLeave = 0x2A2, NcLeftDown = 0xA1, NcLeftUp = 0xA2, OnMaxButton = 9;
+    private const int NcHitTest = 0x84, NcMouseMove = 0xA0, ClientMouseMove = 0x200, NcMouseLeave = 0x2A2, NcLeftDown = 0xA1, NcLeftUp = 0xA2, OnMaxButton = 9, GetMinMaxInfo = 0x24;
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == GetMinMaxInfo) LeaveTaskbarStrip(hwnd, lParam);
         if (Buttons is not { } buttons) return IntPtr.Zero;
         switch (msg)
         {
@@ -75,6 +76,28 @@ public class AppWindow : Window
                 break;
         }
         return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public int ReservedX, ReservedY, Width, Height, X, Y, MinWidth, MinHeight, MaxWidth, MaxHeight;
+    }
+
+    /// <summary>
+    /// Maximiert ohne Windows-Rahmen deckt der Inhalt den ganzen Bildschirm ab, eine automatisch ausgeblendete Taskleiste käme dann nicht mehr
+    /// hervor: an ihrer Seite bleiben zwei Pixel frei. Windows rechnet die Werte selbst vom Haupt- auf den jeweiligen Bildschirm um.
+    /// </summary>
+    private static void LeaveTaskbarStrip(IntPtr hwnd, IntPtr lParam)
+    {
+        if (Services.TrayNative.AutoHideEdge(hwnd) is not { } edge) return;
+        var info = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        int cutX = 2 - info.X, cutY = 2 - info.Y; // X und Y sind um die Rahmenbreite negativ
+        if (edge is Services.TrayNative.Edge.Left or Services.TrayNative.Edge.Right) info.Width -= cutX;
+        else info.Height -= cutY;
+        if (edge == Services.TrayNative.Edge.Left) info.X += cutX;
+        if (edge == Services.TrayNative.Edge.Top) info.Y += cutY;
+        Marshal.StructureToPtr(info, lParam, false);
     }
 }
 

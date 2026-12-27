@@ -61,6 +61,19 @@ public static partial class TrayNative
         }
     }
 
+    /// <summary>Seite, an der auf dem Bildschirm des Fensters eine automatisch ausgeblendete Taskleiste liegt, sonst null.</summary>
+    public static Edge? AutoHideEdge(IntPtr hwnd)
+    {
+        var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */), ref info)) return null;
+        foreach (var (abe, edge) in new[] { (3u, Edge.Bottom), (1u, Edge.Top), (0u, Edge.Left), (2u, Edge.Right) })
+        {
+            var data = new AppBarData { cbSize = Marshal.SizeOf<AppBarData>(), uEdge = abe, rc = info.rcMonitor };
+            if (SHAppBarMessage(11 /* ABM_GETAUTOHIDEBAREX */, ref data) != IntPtr.Zero) return edge;
+        }
+        return null;
+    }
+
     /// <summary>Arbeitsbereich (ohne Taskleiste) des Bildschirms, auf dem das Fenster liegt (sonst der nächste), in Pixeln; null, wenn Windows nichts meldet.</summary>
     public static Rect? WorkAreaOf(IntPtr hwnd)
     {
