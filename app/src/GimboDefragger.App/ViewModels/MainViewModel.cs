@@ -409,6 +409,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void LoadDrives(List<VolumeInfo>? infos = null)
     {
+        var reportDrive = ReportDrive?.Letter;
         foreach (var d in Drives) d.PropertyChanged -= OnDriveChanged;
         Drives.Clear();
         _syncGeneration++; // ein noch laufender Abgleich käme mit älteren Angaben
@@ -435,6 +436,7 @@ public sealed partial class MainViewModel : ObservableObject
             ?? Drives.FirstOrDefault(d => d.IsHdd && d.Supported)
             ?? Drives.FirstOrDefault(d => d.Supported)
             ?? Drives.FirstOrDefault();
+        KeepReportDrive(reportDrive);
         ApplyKnown();
         // Analyse nur auf Wunsch beim Start (Einstellung), sonst erst auf Knopfdruck: schont schlafende Platten und den Windows-Start
         if (CanWork && Settings.AnalyzeOnStart) _ = AnalyzeMissingAsync();
@@ -2450,6 +2452,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // während eines Laufs oder seiner Vorbereitung nur abgleichen, laufende bleiben unberührt
         if (AnyRunning || Drives.Any(d => d.IsWorking))
+        var reportDrive = ReportDrive?.Letter;
         {
             SyncDrives();
             return;
@@ -2496,6 +2499,7 @@ public sealed partial class MainViewModel : ObservableObject
     private struct SYSTEM_POWER_STATUS
     {
         public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+        KeepReportDrive(reportDrive);
         public int BatteryLifeTime, BatteryFullLifeTime;
     }
 

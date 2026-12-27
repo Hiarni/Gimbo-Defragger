@@ -101,6 +101,17 @@ public sealed partial class MainViewModel
         set { Settings.ReportInApp = value; Settings.Save(); OnPropertyChanged(); }
     }
 
+    /// <summary>
+    /// Die Liste der Laufwerke wurde neu aufgebaut: die Auswahl auf der Seite Berichte verliert dabei ihr Laufwerk, und der Bericht
+    /// ginge still über ein anderes. Dasselbe wieder wählen, sonst das ausgewählte.
+    /// </summary>
+    private void KeepReportDrive(string? letter)
+    {
+        OnPropertyChanged(nameof(ReportOverallHint));
+        if (letter == null || ReportDrive != null && Drives.Contains(ReportDrive)) return;
+        ReportDrive = Drives.FirstOrDefault(d => d.Letter == letter) ?? Selected ?? Drives.FirstOrDefault();
+    }
+
     /// <summary>Welche Laufwerke der Gesamtbericht enthält.</summary>
     public string ReportOverallHint =>
         string.Join(" ", Drives.Select(d => d.Letter)) + " · " + (Drives.Count == 1 ? L.T("1 Laufwerk", "1 drive") : L.T($"{Drives.Count} Laufwerke", $"{Drives.Count} drives"));
