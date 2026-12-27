@@ -1541,9 +1541,13 @@ public sealed partial class MainViewModel : ObservableObject
         return false;
     }
 
+    /// <summary>Beim Start eines Durchgangs ausgelassen, weil gerade beschäftigt: ein fortgesetzter Lauf kommt dafür später wieder dran.</summary>
+    private readonly HashSet<DriveViewModel> _droppedBusy = [];
+
     /// <summary>Beschäftigte Laufwerke auslassen; Dateiaufträge (Explorer, --files) sagen das, sonst gingen sie still verloren.</summary>
     private void DropBusy(List<(DriveViewModel Drive, JobKind Job)> jobs)
     {
+        _droppedBusy.UnionWith(jobs.Where(j => j.Drive.Supported && j.Drive.IsWorking).Select(j => j.Drive));
         var busy = jobs.Where(j => j.Job == JobKind.Files && j.Drive.Supported && j.Drive.IsWorking).Select(j => j.Drive.Name).Distinct().ToList();
         jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
         if (busy.Count > 0 && !ShuttingDown)
@@ -2035,7 +2039,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task StartResumedAsync(List<(PendingRun Run, DriveViewModel Drive)> jobs)
     {
         // nur aus der Warteliste nehmen; startet ein Laufwerk nicht (Beenden, zu warm), bleibt sein gespeicherter Eintrag stehen
-        foreach (var (run, _) in jobs) _leftovers.Remove(run);
+        foreach (var (run, drive) in jobs) { _leftovers.Remove(run); _droppedBusy.Remove(drive); }
         // ein erneuter Versuch nach Hitze meldet sich nicht jedes Mal
         if (!jobs.All(j => _heatLeftovers.ContainsKey(j.Run)))
             Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Unterbrochene Läufe gehen weiter", "Interrupted runs continue"),
@@ -2058,7 +2062,7 @@ public sealed partial class MainViewModel : ObservableObject
         var now = DateTime.Now;
         foreach (var (run, drive) in jobs)
         {
-            bool hot = _hotDrives.Remove(drive);
+            bool hot = _hotDrives.Remove(drive), busy = _droppedBusy.Remove(drive);
             var until = untils[run];
             if (ShuttingDown || !Settings.Pending.Any(p => ReferenceEquals(p, run)) || _leftovers.Contains(run)) continue;
             // zu warm: nach der Wartezeit erneut, höchstens 6 h lang (danach beim nächsten Start)
@@ -2067,7 +2071,7 @@ public sealed partial class MainViewModel : ObservableObject
                 _heatLeftovers[run] = r;
                 _leftovers.Add(run);
             }
-            else if (!hot && drive.IsWorking && !_batchDrives.Contains(drive))
+            else if (!hot && busy)
                 _leftovers.Add(run);
         }
         if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
