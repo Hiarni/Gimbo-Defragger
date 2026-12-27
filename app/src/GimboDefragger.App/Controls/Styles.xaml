@@ -1,4 +1,4 @@
-<!-- Alle Stile des Programms, in App.xaml eingebunden. Farben nur per DynamicResource aus Design.cs (Bg2, Text1, Ui.<Ton> …) oder über Tones/ThemeColors, damit helles und dunkles Design stimmen. -->
+<!-- Alle Stile des Programms, in App.xaml eingebunden. Farben nur per DynamicResource aus Design.cs (Bg2, Text1, Ui.<Ton> …) oder über Tones, damit helles und dunkles Design stimmen. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -25,7 +25,6 @@
     <l:BoolVisConverter x:Key="Vis" />
     <l:BoolVisConverter x:Key="NotVis" Invert="True" />
     <l:TextVisibilityConverter x:Key="TextVis" />
-    <l:NotConverter x:Key="Not" />
     <l:FractionWidthConverter x:Key="FractionWidth" />
     <l:EqualsConverter x:Key="Eq" />
     <l:UpperConverter x:Key="Upper" />

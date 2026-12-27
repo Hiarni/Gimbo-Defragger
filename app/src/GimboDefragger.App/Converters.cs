@@ -1,31 +1,8 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 
 namespace GimboDefragger.App;
-
-/// <summary>Textfarben nach Bedeutung im aktuellen Design (lesbar nach WCAG AA).</summary>
-public static class ThemeColors
-{
-    static ThemeColors()
-    {
-        Controls.ThemeBrushes.Changed += () =>
-        {
-            foreach (var name in new[] { nameof(Ok), nameof(Warn), nameof(Err), nameof(Info), nameof(Purple), nameof(Neutral) })
-                StaticPropertyChanged?.Invoke(null, new System.ComponentModel.PropertyChangedEventArgs(name));
-        };
-    }
-
-    public static event EventHandler<System.ComponentModel.PropertyChangedEventArgs>? StaticPropertyChanged;
-
-    public static SolidColorBrush Ok => Controls.ThemeBrushes.Ok;
-    public static SolidColorBrush Warn => Controls.ThemeBrushes.Warn;
-    public static SolidColorBrush Err => Controls.ThemeBrushes.Err;
-    public static SolidColorBrush Info => Controls.ThemeBrushes.Info;
-    public static SolidColorBrush Purple => Controls.ThemeBrushes.Purple;
-    public static SolidColorBrush Neutral => Controls.ThemeBrushes.Neutral;
-}
 
 public sealed class BoolVisConverter : IValueConverter
 {
@@ -46,13 +23,6 @@ public sealed class BoolVisConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
-}
-
-public sealed class NotConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => !(value is bool b && b);
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => !(value is bool b && b);
 }
 
 public sealed class TextVisibilityConverter : IValueConverter
