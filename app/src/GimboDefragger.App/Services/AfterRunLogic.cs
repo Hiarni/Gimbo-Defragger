@@ -22,6 +22,10 @@ public static class AfterRunLogic
     public static AfterRunAction Decide(AfterRunAction? chosen, AfterRunAction saved, bool blocked, int completed) =>
         blocked || completed == 0 ? AfterRunAction.Nothing : chosen ?? saved;
 
+    /// <summary>„Programm beenden“ aus der Einstellung tritt zurück, solange ein ausdrücklich gewähltes Energiesparen oder Herunterfahren noch aussteht.</summary>
+    public static AfterRunAction KeepHeld(AfterRunAction planned, AfterRunAction? chosen, AfterRunAction? heldPower) =>
+        planned == AfterRunAction.CloseApp && chosen == null && heldPower != null ? AfterRunAction.Nothing : planned;
+
     /// <summary>
     /// Was Leiste und Infobereich ohne eigene Wahl unter „Danach“ zeigen: eine noch wartende Aktion (sonst ließe sie sich nicht sehen und
     /// abwählen), außer der laufende Durchgang bringt seine eigene mit. quietKind (Prüfen/TRIM, Leerlauf, Fortsetzen) hat keine.

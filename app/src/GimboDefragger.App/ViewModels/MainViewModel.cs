@@ -2326,12 +2326,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         bool anyActive = AnyPausableRunning;
         var running = Drives.Where(d => d.IsRunning).ToList();
+        // noch wartende oder erst eingelesene Laufwerke des Durchgangs gehören dazu, sonst fingen sie trotz Pause an
+        foreach (var d in Drives) d.StartPaused = anyActive && _batchDrives.Contains(d) && d.IsWorking && !d.IsPaused && !d.CanPause;
         foreach (var d in running)
         {
             if (anyActive) d.Pause(); else d.Resume();
         }
-        // noch wartende oder erst eingelesene Laufwerke des Durchgangs gehören dazu, sonst fingen sie trotz Pause an
-        foreach (var d in Drives) d.StartPaused = anyActive && _batchDrives.Contains(d) && d.IsWorking && !d.IsPaused && !d.CanPause;
         if (anyActive)
         {
             ClearAutoPause();

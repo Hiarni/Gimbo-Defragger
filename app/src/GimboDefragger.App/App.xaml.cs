@@ -76,6 +76,10 @@ public partial class App
     // Danach-Aktion, die erst nach einer wartenden Zeitplan-Pflege oder Nachholung kommt; Leiste und Infobereich zeigen sie
     private bool CloseAfterAuto { get; set { field = value; _vm?.HeldAfterChanged(); } }
     private AfterRunAction? PowerAfterAuto { get; set { field = value; _vm?.HeldAfterChanged(); } }
+    /// <summary>Danach-Aktion eines fertigen Durchgangs, die nur noch wartet (Ruhe, Nachtbericht, Update): sichtbar und abwählbar.</summary>
+    private AfterRunAction? WaitingAfter { get; set { field = value; _vm?.HeldAfterChanged(); } }
+    /// <summary>Seit wann <see cref="WaitingAfter"/> neu gewählt ist, null: unverändert.</summary>
+    private DateTime? _waitingPicked;
     private bool _windowShown;
     // Zeitpunkt des zuletzt selbst gestarteten Herunterfahrens
     private DateTime? _shutdownAt;
@@ -270,7 +274,7 @@ public partial class App
         _vm.Notify += ShowNotice;
         _vm.BatchFinished += OnBatchFinished;
         _vm.AfterRunChosen += OnAfterRunChosen;
-        _vm.HeldAfter = () => PowerAfterAuto ?? (CloseAfterAuto ? AfterRunAction.CloseApp : null);
+        _vm.HeldAfter = () => WaitingAfter ?? PowerAfterAuto ?? (CloseAfterAuto ? AfterRunAction.CloseApp : null);
         _vm.ShowWindowRequested += ShowMainWindow;
 
         if (ScreenshotFolder != null)
@@ -809,7 +813,7 @@ public partial class App
         // ein Update der stündlichen Prüfung (Skript-Start, kein Update vor dem Beenden) nicht mitten im Download abbrechen
         while (_installingUpdate && !_exiting) await Task.Delay(500);
         if (_exiting) return false;
-        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0 || !_heldForHeat.IsCompleted || _shutdownUpdate is { IsCompleted: false }) return true;
+        if (_vm.AnyRunning || _vm.AutomaticRun || _autoPending || _vm.PowerWaits > 0 || CloseAfterAuto || PowerAfterAuto != null || !_heldForHeat.IsCompleted || _shutdownUpdate is { IsCompleted: false }) return true;
         if (MayQuit(_exitShown)) ExitApp();
         return false;
     }
@@ -987,9 +991,9 @@ public partial class App
         // die Pflege meldet ihr Ende, bevor sie abgeschlossen ist; solange installiert das Update nicht
         while (!_exiting && (_vm.AutomaticRun || _autoPending)) await Task.Delay(500);
         // wie beim Warten auf Ruhe: Leerlauf und Fortsetzen starten nicht dazwischen, sonst fiele das Herunterfahren weg
-        _vm.PowerWaits++;
+        BeginAfterWait(outcome);
         try { await UpdateBeforeQuitAsync(swapOnly: true); }
-        finally { _vm.PowerWaits--; }
+        finally { outcome = EndAfterWait(outcome); }
         if (_exiting) return;
         // inzwischen läuft wieder etwas (Wunsch): nicht mitten hinein herunterfahren; ein späteres Update startet wieder neu
         if (_vm.AnyRunning)
@@ -1014,9 +1018,9 @@ public partial class App
     private async Task AfterLateReportsAsync(BatchOutcome outcome)
     {
         if (_vm == null) return;
-        _vm.PowerWaits++; // solange startet nichts Neues und nichts beendet Gimbo
+        BeginAfterWait(outcome); // solange startet nichts Neues und nichts beendet Gimbo
         try { await Task.WhenAny(_vm.LateReports, Task.Delay(TimeSpan.FromSeconds(150))); }
-        finally { _vm.PowerWaits--; }
+        finally { outcome = EndAfterWait(outcome); }
         if (_exiting) return;
         // inzwischen läuft wieder etwas (Zeitplan, Leerlauf, Wunsch): kein Herunterfahren oder Schließen mitten hinein
         if (_vm.AnyRunning)
@@ -1030,10 +1034,41 @@ public partial class App
     /// <summary>„Danach“ neu gewählt, während eine zurückgehaltene Aktion wartet: die letzte Wahl gilt, „Nichts“ hebt sie auf.</summary>
     private void OnAfterRunChosen(AfterRunAction action)
     {
-        if (_vm == null || (!CloseAfterAuto && PowerAfterAuto == null)) return;
+        if (_vm == null) return;
+        if (WaitingAfter != null)
+        {
+            WaitingAfter = action;
+            _waitingPicked = DateTime.Now;
+            CloseAfterAuto = false;
+            PowerAfterAuto = null;
+            if (action is AfterRunAction.Nothing or AfterRunAction.CloseApp) _vm.ReleaseHeldReports(show: true);
+            return;
+        }
+        if (!CloseAfterAuto && PowerAfterAuto == null) return;
         CloseAfterAuto = action == AfterRunAction.CloseApp;
         PowerAfterAuto = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown ? action : null;
         if (PowerAfterAuto == null) _vm.ReleaseHeldReports(show: true);
+    }
+
+    private AfterRunAction Planned(BatchOutcome outcome) => _vm is not { Demo: false } ? AfterRunAction.Nothing
+        : AfterRunLogic.Decide(outcome.AfterThisRun, _settings.After,
+            AfterRunLogic.Blocked(outcome.AfterThisRun, outcome.Stopped, filesOnly: false, outcome.IdleOnly || outcome.LightOnly), outcome.Completed);
+
+    /// <summary>Die Danach-Aktion wartet: Leerlauf und Fortsetzen starten nicht dazwischen, sie steht in der Leiste und lässt sich ändern.</summary>
+    private void BeginAfterWait(BatchOutcome outcome)
+    {
+        _vm!.PowerWaits++;
+        _waitingPicked = null;
+        WaitingAfter = Planned(outcome) is var a and not AfterRunAction.Nothing ? a : null;
+    }
+
+    /// <summary>Ende des Wartens: wurde inzwischen neu gewählt, gilt das, und Ruhe zählt erst ab der Wahl.</summary>
+    private BatchOutcome EndAfterWait(BatchOutcome outcome)
+    {
+        _vm!.PowerWaits--;
+        var chosen = WaitingAfter;
+        WaitingAfter = null;
+        return _waitingPicked is { } at ? outcome with { AfterThisRun = chosen ?? AfterRunAction.Nothing, Started = at } : outcome;
     }
 
     private void HoldForHeat(bool heatHold, DateTime started, bool automatic)
@@ -1079,6 +1114,8 @@ public partial class App
         // „nach der wartenden Pflege schließen“ löst AutoAfterAnalysisAsync ein; wer stoppt, will weiterarbeiten
         if (outcome.Stopped)
         {
+            // die zurückgehaltenen Berichte eines Laufs davor gehören dazu (hier zählte sonst nur, dass die Pflege automatisch war)
+            if (CloseAfterAuto || PowerAfterAuto != null) _vm.ReleaseHeldReports(show: true);
             CloseAfterAuto = false;
             PowerAfterAuto = null;
         }
@@ -1090,9 +1127,8 @@ public partial class App
             PowerAfterAuto = null;
         }
         // Stopp, nur einzelne Dateien und Fortsetzen hat FinishBatch schon in Completed = 0 gefasst
-        var action = _vm.Demo ? AfterRunAction.Nothing
-            : AfterRunLogic.Decide(outcome.AfterThisRun, _settings.After,
-                AfterRunLogic.Blocked(outcome.AfterThisRun, outcome.Stopped, filesOnly: false, outcome.IdleOnly || outcome.LightOnly), outcome.Completed);
+        // ein wartendes Herunterfahren geht dem gespeicherten „Programm beenden“ vor, sonst endete Gimbo, bevor es dazu kommt
+        var action = AfterRunLogic.KeepHeld(Planned(outcome), outcome.AfterThisRun, PowerAfterAuto);
         bool power = action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
         if (power && outcome.Started == default) outcome = outcome with { Started = DateTime.Now };
         if (power && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait && UserPresence.FullscreenApp() == null)
@@ -1198,13 +1234,14 @@ public partial class App
     {
         if (_vm == null) return;
         // die Leerlauf-Pflege nicht dazwischen: sie selbst schaltet nie aus, die gewählte Aktion fiele weg
-        _vm.PowerWaits++;
+        BeginAfterWait(outcome);
         try
         {
-            while (!_exiting && !_vm.AnyRunning && QuietCheck(outcome.Started) == AfterRunLogic.PowerCheck.Wait)
+            while (!_exiting && !_vm.AnyRunning && WaitingAfter is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown
+                   && QuietCheck(_waitingPicked ?? outcome.Started) == AfterRunLogic.PowerCheck.Wait)
                 await Task.Delay(TimeSpan.FromSeconds(5));
         }
-        finally { _vm.PowerWaits--; }
+        finally { outcome = EndAfterWait(outcome); }
         if (_exiting) return;
         if (_vm.AnyRunning)
         {
@@ -1240,6 +1277,9 @@ public partial class App
         }
     }
 
+    /// <summary>Dieser Prozess hat schon erfolgreich gesucht.</summary>
+    private bool _updateSearched;
+
     /// <summary>Während ein Update installiert wird, ändert eine Suche nichts (sonst erschiene der Knopf wieder oder _release fiele weg).</summary>
     private Task CheckUpdateAsync(bool manual) => _installingUpdate ? Task.CompletedTask : CheckUpdateCoreAsync(manual);
 
@@ -1257,6 +1297,7 @@ public partial class App
                 package: AppUpdate.HasNativeFiles(ExePath) || InstallInfo.IsInstalled(ExePath));
             // inzwischen läuft eine Installation (Suche begann kurz vor dem Klick): nichts überschreiben, keine zweite Meldung
             if (_installingUpdate && _release != null) return;
+            _updateSearched = true;
             _settings.LastUpdateCheck = DateTime.Now;
             _settings.Save();
             var current = AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0));
@@ -1277,9 +1318,6 @@ public partial class App
             {
                 await InstallUpdateAsync(auto: true);
                 return;
-    /// <summary>Dieser Prozess hat schon erfolgreich gesucht.</summary>
-    private bool _updateSearched;
-
             }
             bool same = IsRepair(_release);
             ShowNotice(new Notice(NoticeKind.Update,
@@ -1297,7 +1335,6 @@ public partial class App
             if (manual) _vm.UpdateStatus = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + AppUpdate.Describe(ex);
         }
     }
-            _updateSearched = true;
 
     /// <summary>Automatisch installieren dürfen: niemand arbeitet, nichts läuft oder wartet.</summary>
     private bool MayAutoInstall() =>
