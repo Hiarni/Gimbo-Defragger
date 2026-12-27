@@ -46,17 +46,20 @@
                     <!-- Spaltenköpfe (gleiche Breiten wie die Zeilen; in schmalen Fenstern werden alle Spalten gleichmäßig schmaler) -->
                     <Grid Margin="13,0,31,8" DockPanel.Dock="Top" Visibility="{Binding History.Count, Converter={x:Static c:UiConverters.NonZeroVisible}}">
                         <Grid.Resources>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caps}" />
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caps}">
+                                <Setter Property="Margin" Value="0,0,8,0" />
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            </Style>
                         </Grid.Resources>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="100*" MaxWidth="100" />
-                            <ColumnDefinition Width="100*" MaxWidth="100" />
+                            <ColumnDefinition Width="100*" MinWidth="88" MaxWidth="100" />
+                            <ColumnDefinition Width="100*" MinWidth="88" MaxWidth="100" />
                             <ColumnDefinition Width="150*" MaxWidth="150" />
                             <ColumnDefinition Width="120*" MaxWidth="120" />
                             <ColumnDefinition Width="140*" MaxWidth="140" />
                             <ColumnDefinition Width="130*" MaxWidth="130" />
                             <ColumnDefinition Width="86*" MaxWidth="86" />
-                            <ColumnDefinition Width="90*" />
+                            <ColumnDefinition Width="20*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{l:T 'ZEIT', 'TIME'}" />
                         <TextBlock Grid.Column="1" Text="{l:T 'STATUS', 'STATUS'}" />
@@ -73,25 +76,25 @@
                             <DataTemplate DataType="{x:Type vm:HistoryRow}">
                                 <Grid Margin="0,0,18,0" Background="Transparent" ToolTip="{Binding Detail}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100*" MaxWidth="100" />
-                                        <ColumnDefinition Width="100*" MaxWidth="100" />
+                                        <ColumnDefinition Width="100*" MinWidth="88" MaxWidth="100" />
+                                        <ColumnDefinition Width="100*" MinWidth="88" MaxWidth="100" />
                                         <ColumnDefinition Width="150*" MaxWidth="150" />
                                         <ColumnDefinition Width="120*" MaxWidth="120" />
                                         <ColumnDefinition Width="140*" MaxWidth="140" />
                                         <ColumnDefinition Width="130*" MaxWidth="130" />
                                         <ColumnDefinition Width="86*" MaxWidth="86" />
-                                        <ColumnDefinition Width="90*" />
+                                        <ColumnDefinition Width="20*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding Time}" />
                                     <c:UiChip Grid.Column="1" Margin="0,0,12,0" HorizontalAlignment="Left" Text="{Binding Outcome}" Tone="{Binding Tone}" />
                                     <TextBlock Grid.Column="2" Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Drive}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="3" Margin="0,0,10,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Job}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="14" Style="{StaticResource Num}" ToolTip="{Binding FragHint}">
+                                    <TextBlock Grid.Column="4" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="14" Style="{StaticResource Num}" ToolTip="{Binding FragHint}">
                                         <Run Foreground="{DynamicResource Text2}" Text="{Binding FragBefore, Mode=OneWay}" />
                                         <Run Foreground="{Binding FragTone, Converter={x:Static c:UiConverters.ToneBrush}, Mode=OneWay}" Text="{Binding FragAfter, Mode=OneWay}" />
                                     </TextBlock>
                                     <TextBlock Grid.Column="5" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="14" Style="{StaticResource Num}" Text="{Binding Moved}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="6" VerticalAlignment="Center" FontSize="14" Style="{StaticResource Num}" Text="{Binding DurationText}" />
+                                    <TextBlock Grid.Column="6" VerticalAlignment="Center" FontSize="14" Style="{StaticResource Num}" Text="{Binding DurationText}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="7" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding Note}" />
                                 </Grid>
                             </DataTemplate>
