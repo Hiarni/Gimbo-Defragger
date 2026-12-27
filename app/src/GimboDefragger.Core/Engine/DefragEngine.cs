@@ -1314,7 +1314,16 @@ public sealed class DefragEngine
                                 if (times >= 2) locked = true;
                                 // laut Belegung frei, und ein Schritt gelang schon: das Ziel ist schuld (etwa gerade erst von einem anderen
                                 // Programm frei gemacht); in diesem Lauf meiden, aber nicht als belegt führen
-                                else if (!_vol.BitmapBlocked) avoid = step;
+                                else if (!_vol.BitmapBlocked)
+                                {
+                                    avoid = step;
+                                    // der frei gemachte Bereich kann größer sein als ein Schritt: im Rest dieser Lücke wartet der nächste Versuch
+                                    // auf den Prüfpunkt, statt die Datei als gesperrt zu führen
+                                    long end = tr.Lcn + tr.Length;
+                                    lock (_m.Sync)
+                                        if (_m.Free.GapAtOrAfter(end) is { } rest && rest.Lcn == end) end += rest.Length;
+                                    lock (_freed) _freed.Add((new LcnRange(dest, end - dest), Environment.TickCount64, true));
+                                }
                                 else { refused = step; refusedBlind = true; }
                                 break;
                             }
