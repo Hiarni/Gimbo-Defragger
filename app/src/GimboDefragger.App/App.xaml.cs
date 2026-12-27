@@ -365,10 +365,10 @@ public partial class App
                 {
                     var launch = LaunchPath(exe);
                     StarterLinks.PointToStarter(exe, launch);
-                    StarterLinks.PointPinsToStarter(exe, launch);
                     StarterLinks.UninstallViaStarter(exe, launch);
                     // der Deinstaller älterer Setups löscht diesen Ordner samt Inhalt: nur Admins dürfen dort etwas anlegen, sonst ließe sich das Löschen umlenken
                     if (launch != exe) AdminFolder.Ensure("GimboDefragger");
+                    StarterLinks.PointPinsToStarter(exe, launch); // zuletzt: die Dateien gestaltet der Benutzer, ein Fehler dort soll nichts aufhalten
                 }
                 catch (Exception ex) { Debug.WriteLine(ex); }
             });

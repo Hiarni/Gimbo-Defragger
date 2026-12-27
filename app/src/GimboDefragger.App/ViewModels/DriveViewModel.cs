@@ -581,6 +581,7 @@ public sealed partial class DriveViewModel : ObservableObject
                 catch (OperationCanceledException)
                 {
                     State = DriveState.Idle;
+                    Phase = "";
                     return null;
                 }
                 if (waited) Model = null; // dort wurde verschoben: neu einlesen

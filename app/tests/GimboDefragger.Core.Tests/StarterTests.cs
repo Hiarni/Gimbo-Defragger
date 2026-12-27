@@ -240,6 +240,16 @@ public class StarterTests
             Assert.Equal(StarterLinks.AppId, StarterLinks.AppIdOf(File.ReadAllBytes(older)));
             Assert.Equal(start, (string)shell.CreateShortcut(older).TargetPath, ignoreCase: true);
             Assert.Equal("--tray", (string)shell.CreateShortcut(older).Arguments);
+            // verfälschte Dateien: höchstens eine Ausnahme, nie ein Absturz des Prozesses
+            var good = File.ReadAllBytes(older);
+            var rng = new Random(1);
+            for (int i = 0; i < 300; i++)
+            {
+                var bad = good[..(i % 3 == 0 ? rng.Next(good.Length) : good.Length)];
+                for (int k = 0; k < 8 && bad.Length > 0; k++) bad[rng.Next(bad.Length)] = (byte)rng.Next(256);
+                try { StarterLinks.Repointed(bad, exe, start); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            }
             Assert.False(StarterLinks.Repoint(other, exe, start));
             Assert.Equal(otherExe, (string)shell.CreateShortcut(other).TargetPath, ignoreCase: true);
             Assert.False(StarterLinks.Repoint(Path.Combine(dir, "fehlt.lnk"), exe, start));

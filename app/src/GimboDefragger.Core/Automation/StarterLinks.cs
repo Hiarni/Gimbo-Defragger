@@ -97,7 +97,7 @@ public static class StarterLinks
                     WindowsIdentity.RunImpersonated(user, () => File.WriteAllBytes(lnk, changed));
                     SHChangeNotify(0x2000, 5, lnk, IntPtr.Zero); // SHCNE_UPDATEITEM, SHCNF_PATHW
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException) { }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } // auch eine verfälschte Datei hält die übrigen nicht auf
             }
         }
     }
