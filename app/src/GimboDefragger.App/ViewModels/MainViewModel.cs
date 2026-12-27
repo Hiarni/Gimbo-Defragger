@@ -1405,7 +1405,7 @@ public sealed partial class MainViewModel : ObservableObject
         _autoUndo = (prevAutoRun, prevAutoTrigger, prevScheduled);
         try
         {
-            var list = (only ?? Drives.ToList()).Where(d => Drives.Contains(d) && d.Supported && AutoPlan.Includes(Settings, d.Letter) && !d.IsWorking && AutoRemovableOk(d)).ToList();
+            var list = (only ?? Drives.ToList()).Where(d => Drives.Contains(d) && d.Supported && AutoPlan.Includes(Settings, d.Letter) && FreeSoon(d) && AutoRemovableOk(d)).ToList();
             // sobald der Durchgang läuft, zählt die Pflege (wird er beim Beenden unterbrochen, setzt „Fortsetzen“ ihn fort)
             bool started = await MaintainAsync(list, automatic: unattended, force: false, idle: reason == "idle", started: () => _autoUndo = null);
             _autoUndo = null;

@@ -19,6 +19,45 @@ public class Apre1Tests
         Assert.Equal(expected, AfterRunLogic.KeepHeld(planned, chosen, held));
 
     [Fact]
+    [Fact]
+    public void Two_waiting_actions_keep_their_plans_and_share_a_new_choice()
+    {
+        var now = new DateTime(2026, 12, 27, 3, 0, 0);
+        var waits = new AfterWaits();
+        Assert.Null(waits.Current);
+        var a = waits.Begin(AfterRunAction.Shutdown);
+        var b = waits.Begin(AfterRunAction.Nothing); // ein kurzer Lauf ohne eigene Aktion verdrängt sie nicht
+        Assert.Equal(AfterRunAction.Shutdown, waits.Current);
+        Assert.Equal(AfterRunAction.Shutdown, waits.Power);
+        waits.End(b);
+        Assert.Null(b.Picked);
+        Assert.Equal(AfterRunAction.Shutdown, waits.Current);
+
+        waits.Pick(AfterRunAction.Nothing, now);
+        var c = waits.Begin(AfterRunAction.CloseApp); // die Abwahl überlebt den nächsten Durchgang
+        Assert.Null(waits.Power);
+        waits.End(c);
+        Assert.Equal(AfterRunAction.Nothing, waits.Current); // abgewählt, noch änderbar
+        waits.End(a);
+        Assert.Equal((AfterRunAction.Nothing, now), (a.Action, a.PickedAt));
+        Assert.Null(waits.Current);
+    }
+
+    [Fact]
+    public void Chosen_automation_drives_survive_unplugging()
+    {
+        // E: (USB) war gewählt und ist gerade abgezogen, sein Haken steht noch da: nicht zu „alle“ zusammenfassen
+        Assert.Equal(["C:", "D:", "E:"], AutoPlan.Chosen([("C:", true, false), ("D:", true, false), ("E:", true, true)], ["C:", "E:"]));
+        // USB nicht angehakt, alle festen an: „alle“
+        Assert.Equal([], AutoPlan.Chosen([("C:", true, false), ("D:", true, false), ("E:", false, true)], ["C:"]));
+        Assert.Equal(["C:"], AutoPlan.Chosen([("C:", true, false), ("D:", false, false)], []));
+        // gewähltes Laufwerk nicht angeschlossen: die übrigen Haken lassen sich alle entfernen
+        Assert.Equal([@"E:\"], AutoPlan.Chosen([("C:", false, false)], ["C:", @"E:\"]));
+        Assert.Null(AutoPlan.Chosen([("C:", false, false)], ["C:"]));
+        // einziger fester Datenträger aus, nur USB an
+        Assert.Equal(["E:"], AutoPlan.Chosen([("C:", false, false), ("E:", true, true)], []));
+    }
+
     public void Update_search_is_due_after_20_hours_and_after_a_wrong_clock()
     {
         var now = new DateTime(2026, 12, 27, 3, 0, 0);

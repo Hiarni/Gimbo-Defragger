@@ -42,6 +42,21 @@ public static class AutoPlan
         return Util.L.T($"freier Platz zersplittert ({stats.FreeGaps:N0} Lücken)", $"free space scattered ({stats.FreeGaps:N0} gaps)");
     }
 
+    /// <summary>
+    /// Zu speichernde Liste aus den Haken der Seite Zeitplan; leer = „alle“ (Wechseldatenträger gehören dort nicht dazu), null = keins
+    /// gewählt (nicht speichern, leer hieße „alle“).
+    /// </summary>
+    public static List<string>? Chosen(IReadOnlyList<(string Letter, bool On, bool Removable)> choices, IEnumerable<string> before)
+    {
+        var on = choices.Where(c => c.On).Select(c => c.Letter).ToList();
+        // gerade nicht angeschlossene, ausdrücklich gewählte Laufwerke (z. B. USB-Platte) behalten, sonst fielen sie still heraus
+        var missing = before.Where(l => !choices.Any(c => c.Letter.TrimEnd('\\').Equals(l.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))).ToList();
+        if (on.Count + missing.Count == 0) return null;
+        // ein angehakter Wechseldatenträger braucht die ausdrückliche Liste, sonst fiele er still heraus
+        bool all = missing.Count == 0 && choices.All(c => c.On != c.Removable);
+        return all ? [] : [.. on, .. missing];
+    }
+
     /// <summary>Leere Liste = alle Laufwerke.</summary>
     public static bool Includes(AppSettings s, string letter) =>
         s.AutoDrives.Count == 0 || s.AutoDrives.Any(d => d.TrimEnd('\\').Equals(letter.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));

@@ -175,9 +175,11 @@ public sealed partial class ForeignToggle : ObservableObject
 }
 
 /// <summary>Ein Laufwerk zum Ankreuzen für die Automatik.</summary>
-public sealed partial class AutoDriveChoice(string letter, string name, Action<AutoDriveChoice> changed) : ObservableObject
+public sealed partial class AutoDriveChoice(string letter, string name, bool removable, Action<AutoDriveChoice> changed) : ObservableObject
 {
     public string Letter { get; } = letter;
+    /// <summary>Beim Aufbau gemerkt: abgezogen steht es nicht mehr in der Liste der Laufwerke.</summary>
+    public bool Removable { get; } = removable;
     public string Name { get; } = name;
 
     [ObservableProperty] private bool _isOn;
@@ -1073,7 +1075,7 @@ public sealed partial class MainViewModel
         AutoDriveChoices.Clear();
         foreach (var d in Drives.Where(d => d.Supported))
         {
-            var c = new AutoDriveChoice(d.Letter, d.Name + " · " + d.Info.MediaText, SaveAutoDrives);
+            var c = new AutoDriveChoice(d.Letter, d.Name + " · " + d.Info.MediaText, d.Info.Removable, SaveAutoDrives);
             // Wechseldatenträger nur, wenn ausdrücklich angehakt (bei „alle“ zählen sie nicht): so zeigen, wie es wirkt
             c.IsOn = AutoPlan.Includes(Settings, d.Letter) && AutoRemovableOk(d);
             AutoDriveChoices.Add(c);
@@ -1087,8 +1089,7 @@ public sealed partial class MainViewModel
     private void SaveAutoDrives(AutoDriveChoice changed)
     {
         if (_loadingAuto || AutoDriveChoices.Count == 0) return;
-        var on = AutoDriveChoices.Where(c => c.IsOn).Select(c => c.Letter).ToList();
-        if (on.Count == 0)
+        if (AutoPlan.Chosen(AutoDriveChoices.Select(c => (c.Letter, c.IsOn, c.Removable)).ToList(), Settings.AutoDrives) is not { } chosen)
         {
             // keins angekreuzt hieße gespeichert „alle Laufwerke“ (leere Liste): den letzten Haken stehen lassen, nichts speichern
             void Undo()
@@ -1104,13 +1105,7 @@ public sealed partial class MainViewModel
             else Undo();
             return;
         }
-        // alle angehakt = „alle“ (leere Liste); ein angehakter Wechseldatenträger braucht die ausdrückliche Liste, sonst fiele er still heraus
-        bool removableOn = AutoDriveChoices.Any(c => c.IsOn && Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
-        // gerade nicht angeschlossene, ausdrücklich gewählte Laufwerke (z. B. USB-Platte) behalten, sonst fielen sie still heraus
-        var missing = Settings.AutoDrives.Where(l => !AutoDriveChoices.Any(c => c.Letter.TrimEnd('\\').Equals(l.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))).ToList();
-        // verglichen wird mit den festen Laufwerken: ein nicht angehakter USB-Stick gehört bei „alle“ ohnehin nicht dazu
-        int fixedCount = AutoDriveChoices.Count(c => !Drives.Any(d => d.Letter == c.Letter && d.Info.Removable));
-        Settings.AutoDrives = on.Count == fixedCount && !removableOn && missing.Count == 0 ? new() : [.. on, .. missing];
+        Settings.AutoDrives = chosen;
         Settings.Save();
     }
 
