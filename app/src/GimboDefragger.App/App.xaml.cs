@@ -539,6 +539,8 @@ public partial class App
         await StopRunsAsync();
         _vm?.ForgetUnstartedAutoRun();
         if (_uninstalling) _settings.Pending.Clear(); // deinstalliert: nichts nach einer Neuinstallation ungefragt fortsetzen
+        // ein Bericht wartet noch aufs Netzlaufwerk (höchstens zwei Minuten): Beenden nähme ihn mit
+        if (!_uninstalling && _vm is { LateReports.IsCompleted: false } vm) await Task.WhenAny(vm.LateReports, Task.Delay(TimeSpan.FromSeconds(150)));
         _settings.Save();
         await WaitForWindowsTasksAsync();
     }
