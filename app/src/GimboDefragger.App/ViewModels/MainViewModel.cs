@@ -1747,6 +1747,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Zeitplan-Pflege wegen Hitze verschoben: diese Laufwerke ab _heatRetryAt erneut, bis _heatRetryUntil.</summary>
     // Schlüssel statt Objekte: „Laufwerke neu einlesen“ und kurzes Trennen bauen die Objekte neu auf
+        if (_pausePrepared)
+        {
+            // „Alle pausieren“ kam, während diese Laufwerke noch vorbereitet wurden
+            _pausePrepared = false;
+            foreach (var (d, _) in jobs)
+                if (d.CanPause) d.Pause(); else d.StartPaused = d.IsWorking;
+        }
     private readonly HashSet<string> _heatRetry = new();
     private static string HeatKey(DriveViewModel d) => d.Letter + "|" + d.Info.VolumeId;
     private IEnumerable<DriveViewModel> HeatRetryDrives => Drives.Where(d => _heatRetry.Contains(HeatKey(d)));
@@ -2287,6 +2294,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private void EndPrep(CancellationTokenSource cts)
+        if (!AnyRunning) _pausePrepared = false;
     {
         _preps.RemoveAll(p => p.Cts == cts);
         cts.Dispose();
@@ -2366,12 +2374,16 @@ public sealed partial class MainViewModel : ObservableObject
             ClearAutoPause();
             StatusLine = L.T("Vom Nutzer pausiert", "Paused by user");
         }
+    /// <summary>„Alle pausieren“ während einer Vorbereitung: was sie startet, beginnt pausiert.</summary>
+    private bool _pausePrepared;
+
         else
         {
             // Fortsetzen: der Nutzer übernimmt, die Pause bei PC-Nutzung greift für diese Läufe nicht mehr
             // _autoPaused/_batteryPaused bleiben gesetzt, sonst pausiert die Automatik im nächsten Takt gleich wieder
             _autoJobs.ExceptWith(running);
             _autoPausedDrives.Clear();
+        _pausePrepared = anyActive && _preparing > 0;
             _batteryPausedDrives.Clear();
             // „Alle pausieren“ davor hat vergessen, was im Akkubetrieb schon weiterlaufen durfte
             if (OnBattery()) _batterySeen.UnionWith(running);
@@ -2403,6 +2415,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Demo) return;
         int gen = ++_syncGeneration;
+        _pausePrepared = false;
+        // auch wartende unterbrochene Läufe: „Alle stoppen“ heißt, danach startet nichts mehr von selbst (abgesteckte Laufwerke bleiben vorgemerkt)
+        if (!ShuttingDown) Forget(_leftovers.Where(p => DriveOf(p) != null).ToList());
         List<VolumeInfo> now;
         // eine anlaufende oder kranke Platte hält die Abfrage Sekunden lang auf: nicht im UI-Thread
         try { now = await Task.Run(DriveProbe.ListDrives); }
@@ -2415,9 +2430,6 @@ public sealed partial class MainViewModel : ObservableObject
             // derselbe Datenträger: gleiche Größe, gleiches Dateisystem und (wenn bekannt) dieselbe Platte
             bool same = info != null && info.TotalBytes == d.Info.TotalBytes && info.FileSystem == d.Info.FileSystem
                         && (info.DiskNumber == d.Info.DiskNumber || info.DiskNumber < 0 || d.Info.DiskNumber < 0);
-        _pausePrepared = false;
-        // auch wartende unterbrochene Läufe: „Alle stoppen“ heißt, danach startet nichts mehr von selbst (abgesteckte Laufwerke bleiben vorgemerkt)
-        if (!ShuttingDown) Forget(_leftovers.Where(p => DriveOf(p) != null).ToList());
             if (d.IsWorking)
             {
                 // arbeitet: bleibt stehen, aber nach dem Lauf erneut abgleichen (sonst bleibt es als Geist in der Liste)
@@ -2546,7 +2558,7 @@ public sealed partial class MainViewModel : ObservableObject
             // Pause bei Akku inzwischen ausgeschaltet: was der Akku angehalten hat, geht gleich weiter
             if (_batteryPaused)
             {
-                foreach (var d in _batteryPausedDrives.Where(d => d.State == DriveState.Paused && !_autoPausedDrives.Contains(d))) d.Resume();
+                foreach (var d in _batteryPausedDrives.Where(d => d.IsPaused && !_autoPausedDrives.Contains(d))) d.Resume();
                 _batteryPausedDrives.Clear();
                 _batterySeen.Clear();
                 _batteryPaused = false;
@@ -2560,7 +2572,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (battery)
         {
             // nur Anhaltbares (in der Vorbereitung gibt es nichts zu pausieren); später Startendes pausiert der nächste Takt
-            var fresh = Drives.Where(d => d.State == DriveState.Running && d.CanPause && !_batterySeen.Contains(d)).ToList();
+            var fresh = Drives.Where(d => d.State == DriveState.Running && d.CanPause && !d.IsPaused && !_batterySeen.Contains(d)).ToList();
             if (fresh.Count == 0) return;
             foreach (var d in fresh)
             {
@@ -2574,7 +2586,7 @@ public sealed partial class MainViewModel : ObservableObject
         else if (_batteryPaused)
         {
             // nur fortsetzen, was der Akku pausiert hat (nicht, was der Nutzer selbst angehalten hat)
-            foreach (var d in _batteryPausedDrives.Where(d => d.State == DriveState.Paused && !_autoPausedDrives.Contains(d))) d.Resume();
+            foreach (var d in _batteryPausedDrives.Where(d => d.IsPaused && !_autoPausedDrives.Contains(d))) d.Resume();
             _batteryPausedDrives.Clear();
             _batterySeen.Clear();
             _batteryPaused = false;
@@ -2589,7 +2601,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!Settings.PauseWhenUserActive && _autoPaused)
         {
             // Pause bei PC-Nutzung inzwischen ausgeschaltet: was sie angehalten hat, geht gleich weiter
-            foreach (var d in _autoPausedDrives.Where(d => d.State == DriveState.Paused && !_batteryPausedDrives.Contains(d))) d.Resume();
+            foreach (var d in _autoPausedDrives.Where(d => d.IsPaused && !_batteryPausedDrives.Contains(d))) d.Resume();
             _autoPausedDrives.Clear();
             _autoPaused = false;
             StatusLine = L.T("Pause bei PC-Nutzung aus: geht weiter", "Pause on PC use off: resumed");
@@ -2601,7 +2613,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (busy != null)
         {
             // nur Anhaltbares, später Startendes pausiert der nächste Takt; vom Nutzer fortgesetzte sind nicht mehr in _autoJobs
-            var fresh = _autoJobs.Where(d => d.State == DriveState.Running && d.CanPause && !_autoPausedDrives.Contains(d)).ToList();
+            var fresh = _autoJobs.Where(d => d.State == DriveState.Running && d.CanPause && !d.IsPaused && !_autoPausedDrives.Contains(d)).ToList();
             if (fresh.Count == 0) return;
             foreach (var d in fresh)
             {
@@ -2613,7 +2625,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else if (busy == null && _autoPaused)
         {
-            foreach (var d in _autoPausedDrives.Where(d => d.State == DriveState.Paused && !_batteryPausedDrives.Contains(d))) d.Resume();
+            foreach (var d in _autoPausedDrives.Where(d => d.IsPaused && !_batteryPausedDrives.Contains(d))) d.Resume();
             _autoPausedDrives.Clear();
             _autoPaused = false;
             StatusLine = L.T("PC frei: geht weiter", "PC free: resumed");

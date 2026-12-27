@@ -832,6 +832,8 @@ public sealed partial class DriveViewModel : ObservableObject
                         _tool = p;
                         OnPropertyChanged(nameof(CanPause));
                         OnPropertyChanged(nameof(PauseTip));
+                        if (StartPaused) Pause();
+                        StartPaused = false;
                     });
             }
             catch (OperationCanceledException)
