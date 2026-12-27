@@ -6,16 +6,18 @@ using System.Windows.Media;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Einfachauswahl, die nie leer wird: Strg+Klick und Strg+Leertaste auf den gewählten Eintrag heben die Auswahl sonst auf.</summary>
+/// <summary>Einfachauswahl, die nie leer wird: Strg+Klick (links wie rechts) und Strg+Leertaste auf den gewählten Eintrag heben die Auswahl sonst auf.</summary>
 public static class KeepSelection
 {
     public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached("On", typeof(bool), typeof(KeepSelection), new PropertyMetadata(false, (d, e) =>
     {
         if (d is not ListBox list) return;
         list.PreviewMouseLeftButtonDown -= OnMouse;
+        list.PreviewMouseRightButtonDown -= OnMouse;
         list.PreviewKeyDown -= OnKey;
         if (e.NewValue is not true) return;
         list.PreviewMouseLeftButtonDown += OnMouse;
+        list.PreviewMouseRightButtonDown += OnMouse;
         list.PreviewKeyDown += OnKey;
     }));
 
