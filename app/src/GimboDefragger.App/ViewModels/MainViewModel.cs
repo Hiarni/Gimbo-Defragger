@@ -2582,7 +2582,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (DateTime.Now < _idleRetryAfter) return;
         if (!ScheduleCheck.IdleDue(Settings, DateTime.Now)) return;
         if (OnBattery()) return;
-        if (UserPresence.IdleTime() < TimeSpan.FromMinutes(Math.Max(AppSettings.MinIdleMinutes, Settings.IdleMinutes))) return;
+        if (UserPresence.QuietTime() < TimeSpan.FromMinutes(Math.Max(AppSettings.MinIdleMinutes, Settings.IdleMinutes))) return;
         if (Settings.PauseOnFullscreen && UserPresence.FullscreenApp() != null) return;
         if (OtherSessions.InUse()) return;
         _ = RunAutomaticAsync("idle");
