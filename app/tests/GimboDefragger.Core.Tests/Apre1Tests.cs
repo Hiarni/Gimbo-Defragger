@@ -94,7 +94,7 @@ public class Apre1Tests
         var en = DiskCheck.Interpret(0, "Windows has found problems and they were all fixed online.\nNo further action is required.");
         foreach (var r in new[] { de, en })
         {
-            Assert.True(r is { Ok: true, Problems: false }, r.Summary);
+            Assert.True(r is { Ok: true, Problems: false, Repaired: true }, r.Summary);
             Assert.NotEqual(DiskCheck.Interpret(0, "Windows has scanned the file system and found no problems.").Summary, r.Summary);
         }
         // ein Teil bleibt für den Neustart

@@ -6,8 +6,9 @@ using GimboDefragger.Core.Util;
 namespace GimboDefragger.Core.Automation;
 
 /// <summary>Ergebnis einer Prüfung: Ok = keine Probleme, Problems = Windows hat etwas gefunden.</summary>
+/// <param name="Repaired">Windows hat kleine Fehler gefunden und dabei gleich behoben.</param>
 /// <param name="NeedsFullRepair">Windows nennt ausdrücklich /F (etwa auf exFAT, das kein /spotfix kennt).</param>
-public sealed record CheckResult(bool Ok, bool Problems, int ExitCode, string Summary, string Output, bool NeedsFullRepair = false);
+public sealed record CheckResult(bool Ok, bool Problems, int ExitCode, string Summary, string Output, bool NeedsFullRepair = false, bool Repaired = false);
 
 /// <summary>chkdsk im laufenden Betrieb: NTFS „/scan“ (kleine Fehler behebt Windows dabei gleich selbst), FAT/exFAT nur lesend ohne /f;
 /// alles Weitere repariert nur der Nutzer.</summary>
@@ -148,7 +149,7 @@ public static partial class DiskCheck
             : problems
                 ? L.T("Windows hat Probleme im Dateisystem gefunden", "Windows found problems in the file system") + (verdict != null ? ": " + verdict : "")
                 : L.T("Prüfung nicht möglich", "Check not possible") + (lines.Count > 0 ? ": " + lines[^1] : "");
-        return new CheckResult(ok, problems, code, summary, text, problems && FixHintRx().IsMatch(text) && !Has(text, "spotfix"));
+        return new CheckResult(ok, problems, code, summary, text, problems && FixHintRx().IsMatch(text) && !Has(text, "spotfix"), repaired);
     }
 
     public static string RepairHint(string letter, bool system, bool full = false)
