@@ -45,6 +45,15 @@ public class Apre1Tests
     public void Saved_close_does_not_drop_a_pending_shutdown(AfterRunAction planned, AfterRunAction? chosen, AfterRunAction? held, AfterRunAction expected) =>
         Assert.Equal(expected, AfterRunLogic.KeepHeld(planned, chosen, held));
 
+    [Theory]
+    [InlineData(false, true, false, true)] // Menü bei Lauf oder Warten geöffnet, inzwischen ist alles vorbei
+    [InlineData(false, false, true, true)]
+    [InlineData(true, true, false, false)] // gilt für den laufenden Durchgang
+    [InlineData(true, false, true, false)]
+    [InlineData(false, false, false, false)] // nichts läuft oder wartet: bewusst die Einstellung ändern
+    public void Tray_choice_does_not_become_the_default_by_accident(bool running, bool forRun, bool waiting, bool expected) =>
+        Assert.Equal(expected, AfterRunLogic.HeldOnly(running, forRun, waiting));
+
     [Fact]
     public void Two_waiting_actions_keep_their_plans_and_share_a_new_choice()
     {

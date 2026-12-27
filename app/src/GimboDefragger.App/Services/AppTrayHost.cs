@@ -69,8 +69,7 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     /// <summary>Gilt nur für den laufenden Durchgang (die gespeicherte Einstellung bleibt für Zeitplan-Läufe).</summary>
     public void SetAfterRun(AfterRunAction action, bool forRun)
     {
-        // endete der Lauf, während das Menü offen war, oder wartet nur noch seine Danach-Aktion, würde die Wahl sonst zur Grundeinstellung (ab dann bei jedem Lauf)
-        if (!vm.AnyRunning && (forRun || vm.AfterWaiting))
+        if (AfterRunLogic.HeldOnly(vm.AnyRunning, forRun, vm.AfterWaiting))
         {
             vm.ChooseHeld(action);
             return;

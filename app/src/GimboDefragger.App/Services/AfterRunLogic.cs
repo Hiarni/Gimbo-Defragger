@@ -27,6 +27,12 @@ public static class AfterRunLogic
         planned == AfterRunAction.CloseApp && chosen == null && heldPower != null ? AfterRunAction.Nothing : planned;
 
     /// <summary>
+    /// Wahl im Infobereich nur an die wartende Aktion geben statt sie zu speichern: ohne Lauf, wenn beim Öffnen des Menüs einer lief oder eine
+    /// Aktion wartete (auch wenn beides inzwischen endete) oder jetzt noch eine wartet. Sonst würde sie zur Einstellung für jeden Lauf.
+    /// </summary>
+    public static bool HeldOnly(bool running, bool forRun, bool waiting) => !running && (forRun || waiting);
+
+    /// <summary>
     /// Was Leiste und Infobereich ohne eigene Wahl unter „Danach“ zeigen: eine noch wartende Aktion (sonst ließe sie sich nicht sehen und
     /// abwählen), außer der laufende Durchgang bringt seine eigene mit. quietKind (Prüfen/TRIM, Leerlauf, Fortsetzen) hat keine.
     /// </summary>
