@@ -55,7 +55,17 @@
                             <TextBlock FontSize="22" Style="{StaticResource Num}" Text="{Binding FragmentationText}" />
                             <TextBlock Margin="7,0,0,3" VerticalAlignment="Bottom" Style="{StaticResource Caps}" Text="{l:T 'FRAGMENTIERT', 'FRAGMENTED'}" />
                         </StackPanel>
-                        <TextBlock Foreground="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" MaxWidth="230" HorizontalAlignment="Left" FontSize="12" Text="{Binding FragmentationVerdict}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Foreground="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" MaxWidth="230" HorizontalAlignment="Left" FontSize="12" Text="{Binding FragmentationVerdict}" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Selected.Blocked}" Value="True">
+                                            <Setter Property="ToolTip" Value="{Binding Selected.BlockedText}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </StackPanel>
             </Border>
