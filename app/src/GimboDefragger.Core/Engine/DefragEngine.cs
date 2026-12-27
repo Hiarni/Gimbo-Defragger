@@ -194,7 +194,7 @@ public sealed class DefragEngine
                 }
                 if (_s.HddConsolidate)
                 {
-                    phases.Add((L.T("Lücken schließen", "Closing gaps"), Consolidate));
+                    phases.Add((L.T("Lücken schließen", "Closing gaps"), () => { Consolidate(); _closedAt = _bytesMoved; }));
                     long work, span1, span2 = 0;
                     lock (_m.Sync)
                     {
@@ -208,19 +208,31 @@ public sealed class DefragEngine
                     }
                     long work2 = span1 + span2 > 0 ? (long)((double)work * span2 / (span1 + span2)) : 0; // double: work·span2 überliefe bei 20-TB-Platten long
                     est.Add(work - work2);
+                    // was mangels Lücke noch zersplittert ist, jetzt zusammenfügen, vor dem letzten Lückenschließen: danach blieben seine alten
+                    // Plätze als Löcher liegen, und der nächste Lauf schriebe die ganze Kette dahinter neu
+                    phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
+                    est.Add(0);
                     // erst „Lücken schließen“ räumt gewöhnliche Dateien aus dem Bereich am Ende: was davor dort keinen Platz fand, im selben Lauf nachziehen
                     if (_coldList != null)
                     {
                         phases.Add((L.T("Große Dateien nach hinten", "Large files to the end"), LargeToEndAgain));
                         _againPhase = phases.Count - 1;
                         est.Add(coldEst - coldNow);
-                        // eigener Schritt: im vorigen setzte er den Fortschritt zurück
-                        phases.Add((L.T("Lücken schließen", "Closing gaps"), () => { if (_againMoved) Consolidate(); }));
-                        est.Add(work2);
                     }
+                    // eigener Schritt: im vorigen setzte er den Fortschritt zurück
+                    phases.Add((L.T("Lücken schließen", "Closing gaps"), () =>
+                    {
+                        if (_bytesMoved == _closedAt) return;
+                        Consolidate();
+                        Defragment(2, null, sameStep: true); // dabei Geteiltes und was erst jetzt eine Lücke findet
+                    }));
+                    est.Add(work2);
                 }
-                phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
-                est.Add(0);
+                else
+                {
+                    phases.Add((L.T("Nacharbeit", "Final pass"), () => Defragment(2)));
+                    est.Add(0);
+                }
                 weights = Weights(est);
                 break;
             }
@@ -716,13 +728,11 @@ public sealed class DefragEngine
         bool left;
         lock (_m.Sync) left = _coldList!.Any(f => f.Movable && (NeedsBack(f)));
         if (!left) return;
-        long before = _bytesMoved;
         LargeToEnd();
-        _againMoved = _bytesMoved != before;
     }
 
-    /// <summary>Der zweite Schritt „nach hinten“ hat etwas verschoben: die frei gewordenen Lücken danach noch einmal schließen.</summary>
-    private bool _againMoved;
+    /// <summary>Stand von <see cref="_bytesMoved"/> nach dem ersten Lückenschließen: kam danach etwas dazu, die frei gewordenen Lücken noch einmal schließen.</summary>
+    private long _closedAt;
 
     /// <summary>Dateien aus Prefetch\Layout.ini in Ladereihenfolge nach vorn, jede am Stück: eine HDD liest beim Start fast ohne Sprünge.</summary>
     private void BootFront()
@@ -955,7 +965,7 @@ public sealed class DefragEngine
 
         // gewöhnliche Dateien auch aus dem Bereich am Ende nach vorn holen: sonst fände dort nie eine große alte Platz
         bool Candidate(FileItem f) => f.Movable && f.Fragments == 1 && (f.FirstLcn < limit || !Back(f)) && !atEnd.Contains(f) && _staySet?.Contains(f) != true;
-        // je Lücke zusammen höchstens das Achtfache (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
+        // höchstens das Achtfache der Lücke (mindestens 16 MB): eine gelöschte Kleinigkeit soll keine 500 MB neu schreiben;
         // was ohnehin nach hinten gehört, darf ganz (bis ConsolidateMoveMaxMb)
         long minEvict = Math.Max(1, (16L << 20) / _m.Info.ClusterSize);
         long EvictCap(long gapLen) => Math.Min(maxEvict, Math.Max(gapLen * 8, minEvict));
@@ -977,6 +987,32 @@ public sealed class DefragEngine
             if (!keyOf.Remove(f, out var key)) return;
             bySize.Remove(key);
             if (byStart.TryGetValue(key.Lcn, out var s) && ReferenceEquals(s, f)) byStart.Remove(key.Lcn);
+        }
+
+        // Ausweichen nur mit sicherem Gewinn: die Lücke wächst mit der nächsten zusammen (Dateien dazwischen zusammen höchstens EvictCap)
+        // oder eine größere Datei füllt sie danach mindestens zur Hälfte. Hängt nur von der Lage ab, nicht von diesem Lauf: was hier
+        // liegen bleibt, bleibt auch beim nächsten Mal liegen (eine Obergrenze je Lauf ließe jeden Lauf ein Stück weiterschieben)
+        long mergeAt = -1;
+        bool Gains(LcnRange gap, long len, FileItem next)
+        {
+            long end = next.FirstLcn + next.Clusters;
+            LcnRange? after;
+            lock (_m.Sync) after = _m.Free.GapAtOrAfter(gap.End);
+            if (after is { } a && a.Lcn < limit && a.Lcn - gap.End <= EvictCap(gap.Length))
+            {
+                if (a.Lcn == mergeAt) return true;
+                long pos = gap.End;
+                while (pos < a.Lcn && byStart.TryGetValue(pos, out var f) && f.FirstLcn == pos && !(IsHot(f) && pos < _hotFrontEnd)) pos += f.Clusters;
+                if (pos == a.Lcn) { mergeAt = pos; return true; }
+            }
+            var bound = new SizeKey(len + next.Clusters, long.MaxValue, ulong.MaxValue, null);
+            while (bySize.TryFloor(bound, out var k) && k.Clusters - next.Clusters >= (len + 1) / 2)
+            {
+                var f = k.File!;
+                if (f.FirstLcn > end && f.Fragments == 1 && f.Movable) return true;
+                bound = k with { Key = k.Key - 1 };
+            }
+            return false;
         }
 
         // nur die Liste unter der Sperre kopieren: Einordnen dauert bei Millionen Dateien, die Oberfläche braucht die Sperre
@@ -1035,9 +1071,6 @@ public sealed class DefragEngine
         LcnRange current = default;
         long cursor = 0, evictions = 0, evictBudget = Math.Max(100, bySize.Count * 2L);
         int stuck = 0;
-        // Ausweichen an derselben (wandernden) Lücke zusammengezählt: sonst holte das Füllen die eben ausgewichene Datei zurück,
-        // die Restlücke rückte eine Datei weiter und jede Datei dahinter würde zweimal geschrieben
-        long evictedHere = 0, hereEnd = -1;
         // abgelehnt, weil die Lücke gerade erst frei wurde (NTFS gibt sie erst nach dem nächsten Prüfpunkt her): an späteren Lücken
         // wieder mitbewerben, aber nur einmal je Durchgang, sonst kostete eine andere Ablehnung jede Lücke die volle Wartezeit
         var refused = new List<FileItem>();
@@ -1047,7 +1080,6 @@ public sealed class DefragEngine
             // die Lücke bleibt: ihr Teil vor countEnd zählt nicht als verdichtet
             if (to >= current.End) skipped += Math.Max(0, Math.Min(current.End, countEnd) - Math.Min(current.Lcn, countEnd));
             cursor = to;
-            evictedHere = 0;
             stuck = 0; // Fehlschläge an der vorigen Lücke zählen an der nächsten nicht mit
             foreach (var f in refused) AddIdx(f);
             refused.Clear();
@@ -1063,9 +1095,6 @@ public sealed class DefragEngine
             long done = at - firstGap - skipped - StayBefore(at);
             if (done > reported) { Advance(done - reported); reported = done; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
-            // hinter dem Ende der vorigen: eine andere Lücke, nicht der Rest der vorigen
-            if (gap.Lcn >= hereEnd) evictedHere = 0;
-            hereEnd = gap.End;
 
             // größte passende Datei hinter der Lücke; Dateien davor sind fertig (Lücken wandern nur nach hinten) und fliegen aus dem Index
             FileItem? pick = null;
@@ -1094,7 +1123,7 @@ public sealed class DefragEngine
             FileItem? next = null;
             if (byStart.TryGetValue(gap.End, out var nf) && keyOf.ContainsKey(nf) && nf.FirstLcn == gap.End) next = nf;
             // was „nach vorn“ eben dorthin gelegt hat, nicht wieder nach hinten schieben (sonst bei jedem Lauf neu geschrieben)
-            if (next != null && (Back(next) ? next.Clusters <= maxEvict : evictedHere + next.Clusters <= EvictCap(gap.Length)) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
+            if (next != null && (Back(next) ? next.Clusters <= maxEvict : next.Clusters <= EvictCap(gap.Length) && Gains(gap, len, next)) && evictions < evictBudget && !(IsHot(next) && next.FirstLcn < _hotFrontEnd))
             {
                 long target;
                 // hinterste passende Lücke bis limit (ragt die letzte darüber, zählt ihr Teil davor), andere nicht in den Bereich am Ende;
@@ -1113,7 +1142,6 @@ public sealed class DefragEngine
                 {
                     RemoveIdx(next);
                     evictions++;
-                    if (!Back(next)) evictedHere += next.Clusters;
                     bool moved = MoveFile(next, target, countAsMoved: false);
                     AddIdx(next);
                     if (moved && Back(next) && target >= _backStart) TakeOver(next.Clusters, coldLeft);
