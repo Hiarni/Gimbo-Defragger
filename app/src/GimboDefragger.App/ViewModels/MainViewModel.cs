@@ -299,7 +299,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Was gerade läuft, vor <see cref="RunningText"/>; leer, wenn nichts arbeitet.</summary>
     public string RunTitle => AnyRunning ? L.T("Pflege", "Maintenance") : "";
 
-    public string RunPercent => OverallProgress.ToString("P0", L.Culture);
+    public string RunPercent => Fmt.Percent(OverallProgress, 0);
 
     public string RunningText
     {
