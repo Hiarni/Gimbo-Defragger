@@ -1410,12 +1410,14 @@ public sealed partial class MainViewModel : ObservableObject
         _autoUndo = (prevAutoRun, prevAutoTrigger, prevScheduled);
         try
         {
+            int stops = _stopGeneration;
             var list = (only ?? Drives.ToList()).Where(d => Drives.Contains(d) && d.Supported && AutoPlan.Includes(Settings, d.Letter) && FreeSoon(d) && AutoRemovableOk(d)).ToList();
             // sobald der Durchgang läuft, zählt die Pflege (wird er beim Beenden unterbrochen, setzt „Fortsetzen“ ihn fort)
             bool started = await MaintainAsync(list, automatic: unattended, force: false, idle: reason == "idle", started: () => _autoUndo = null);
             _autoUndo = null;
             // die Aufgabe startet erst zum nächsten Termin wieder: zu warme Laufwerke in dieser Sitzung nachholen
-            if (reason == "schedule") PlanHeatRetry(again: only != null);
+            if (stops != _stopGeneration) _hotDrives.Clear(); // „Alle stoppen“ gilt auch dafür
+            else if (reason == "schedule") PlanHeatRetry(again: only != null);
             if (!started && !_maintainSettled)
             {
                 // auch beim Beenden: eine abgebrochene Vorbereitung hat nichts gepflegt
@@ -1770,9 +1772,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Zeitplan-Pflege wegen Hitze verschoben: diese Laufwerke ab _heatRetryAt erneut, bis _heatRetryUntil.</summary>
     // Schlüssel statt Objekte: „Laufwerke neu einlesen“ und kurzes Trennen bauen die Objekte neu auf
-    private readonly HashSet<string> _heatRetry = new();
-    private static string HeatKey(DriveViewModel d) => d.Letter + "|" + d.Info.VolumeId;
-    private IEnumerable<DriveViewModel> HeatRetryDrives => Drives.Where(d => _heatRetry.Contains(HeatKey(d)));
+    private readonly HashSet<(string Letter, string VolumeId)> _heatRetry = new();
+    private static (string, string) HeatKey(DriveViewModel d) => (d.Letter, d.Info.VolumeId);
+    private IEnumerable<DriveViewModel> HeatRetryDrives => Drives.Where(d => _heatRetry.Any(h => SameVolume(d, h.Letter, h.VolumeId)));
+
+    /// <summary>Derselbe Datenträger; eine gerade nicht lesbare Kennung (leer) zählt wie bei <see cref="PendingRun.SameDisk"/> als passend.</summary>
+    private static bool SameVolume(DriveViewModel d, string letter, string volumeId) => d.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)
+        && (volumeId.Length == 0 || d.Info.VolumeId.Length == 0 || volumeId.Equals(d.Info.VolumeId, StringComparison.OrdinalIgnoreCase));
     private DateTime _heatRetryAt, _heatRetryUntil;
 
     /// <summary>Fortgesetzte Läufe, die wegen Hitze warten.</summary>
@@ -1816,7 +1822,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (DateTime.Now > _heatRetryUntil) _heatRetry.Clear();
             return;
         }
-        _heatRetry.ExceptWith(list.Select(HeatKey));
+        _heatRetry.RemoveWhere(h => list.Any(d => SameVolume(d, h.Letter, h.VolumeId)));
         _ = HeatRetryAsync(list);
     }
 
@@ -1835,15 +1841,18 @@ public sealed partial class MainViewModel : ObservableObject
             _hotDrives.UnionWith(hot);
             PlanHeatRetry(again: true);
         }
+        int stops = _stopGeneration;
         finally { _heatRetrying = false; }
     }
 
     /// <summary>Rückfragen vor dem Start, abgelehnte fallen heraus. quiet (--exit): niemand antwortet, es gilt „Nein“, Gesundheit wie beim Fortsetzen.</summary>
+            if (stops != _stopGeneration) return;
     private void AskBeforeStart(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, bool resumed, bool quiet)
     {
         var quietSkipped = new List<string>();
         bool Confirm(DriveViewModel d, string question, DialogKind kind, string reason)
         {
+            if (stops != _stopGeneration) return;
             if (!quiet) return Dialog.Ask(question, kind, defaultNo: true);
             d.ResultTone = UiTone.Warn;
             d.ResultText = L.T("Übersprungen (ohne Rückfrage nicht gestartet): ", "Skipped (not started without asking): ") + reason;
@@ -2112,7 +2121,7 @@ public sealed partial class MainViewModel : ObservableObject
         var now = DateTime.Now;
         foreach (var (run, drive) in jobs)
         {
-            bool hot = _hotDrives.Remove(drive), busy = _droppedBusy.Remove(drive);
+            bool hot = _hotDrives.Remove(DriveOf(run) ?? drive), busy = _droppedBusy.Remove(drive);
             var until = untils[run];
             if (ShuttingDown || !Settings.Pending.Any(p => ReferenceEquals(p, run)) || _leftovers.Contains(run)) continue;
             // inzwischen „Alle stoppen“: das gilt auch für die, die noch gar nicht starten konnten
@@ -2430,6 +2439,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (runs.Count == 0) return;
         foreach (var p in runs)
+        if (!ShuttingDown) _heatRetry.Clear();
         {
             _leftovers.Remove(p);
             _heatLeftovers.Remove(p);
