@@ -129,6 +129,9 @@ public static partial class AppUpdate
         return c > 0 || (c == 0 && stage > currentStage);
     }
 
+    /// <summary>Höchstens alle 20 h suchen; ein Zeitpunkt in der Zukunft (Uhr war falsch gestellt) sperrt die Suche nicht.</summary>
+    public static bool SearchDue(DateTime last, DateTime now) => now - last > TimeSpan.FromHours(20) || last > now + TimeSpan.FromHours(1);
+
     public static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };

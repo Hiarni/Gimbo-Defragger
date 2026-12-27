@@ -843,7 +843,8 @@ public partial class App
             while (_installingUpdate) await Task.Delay(500); // endet nur bei gescheitertem Neustart, sonst endet der Prozess
             if (_exiting) return true;
             // fand die Suche etwas und darf installieren, installiert sie selbst
-            if (_release == null && DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20)) await CheckUpdateAsync(false);
+            // ein Fund einer früheren Suche lebte nur in deren Prozess: hier einmal selbst suchen, auch vor Ablauf der 20 h
+            if (_release == null && !_updateSearched) await CheckUpdateAsync(false);
             else if (_release != null && _vm.UpdateAvailable && !ReferenceEquals(_release, _autoFailed) && !_installingUpdate && MayAutoInstall())
                 await InstallUpdateAsync(auto: true);
         }
@@ -1227,7 +1228,7 @@ public partial class App
         bool repairDue = InstallInfo.IsInstalled(ExePath) && !AppUpdate.HasNativeFiles(ExePath);
         while (!_exiting)
         {
-            if (_settings.UpdateCheck && (repairDue || DateTime.Now - _settings.LastUpdateCheck > TimeSpan.FromHours(20)))
+            if (_settings.UpdateCheck && (repairDue || AppUpdate.SearchDue(_settings.LastUpdateCheck, DateTime.Now)))
             {
                 repairDue = false;
                 await CheckUpdateAsync(false);
@@ -1276,6 +1277,9 @@ public partial class App
             {
                 await InstallUpdateAsync(auto: true);
                 return;
+    /// <summary>Dieser Prozess hat schon erfolgreich gesucht.</summary>
+    private bool _updateSearched;
+
             }
             bool same = IsRepair(_release);
             ShowNotice(new Notice(NoticeKind.Update,
@@ -1293,6 +1297,7 @@ public partial class App
             if (manual) _vm.UpdateStatus = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + AppUpdate.Describe(ex);
         }
     }
+            _updateSearched = true;
 
     /// <summary>Automatisch installieren dürfen: niemand arbeitet, nichts läuft oder wartet.</summary>
     private bool MayAutoInstall() =>
