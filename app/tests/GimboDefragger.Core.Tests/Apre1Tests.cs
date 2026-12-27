@@ -1,4 +1,5 @@
 using GimboDefragger.App.Services;
+using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 using Xunit;
@@ -18,7 +19,6 @@ public class Apre1Tests
     public void Saved_close_does_not_drop_a_pending_shutdown(AfterRunAction planned, AfterRunAction? chosen, AfterRunAction? held, AfterRunAction expected) =>
         Assert.Equal(expected, AfterRunLogic.KeepHeld(planned, chosen, held));
 
-    [Fact]
     [Fact]
     public void Two_waiting_actions_keep_their_plans_and_share_a_new_choice()
     {
@@ -58,6 +58,7 @@ public class Apre1Tests
         Assert.Equal(["E:"], AutoPlan.Chosen([("C:", false, false), ("E:", true, true)], []));
     }
 
+    [Fact]
     public void Update_search_is_due_after_20_hours_and_after_a_wrong_clock()
     {
         var now = new DateTime(2026, 12, 27, 3, 0, 0);

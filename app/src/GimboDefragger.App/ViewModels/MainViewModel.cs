@@ -631,9 +631,9 @@ public sealed partial class MainViewModel : ObservableObject
     public void RefreshSettings()
     {
         OnPropertyChanged(nameof(Settings));
+        OnPropertyChanged(nameof(DryRun));
         OnPropertyChanged(nameof(StartWithWindows));
     }
-        OnPropertyChanged(nameof(DryRun));
 
     /// <summary>Einstellungen wurden geändert (Schalter, Regeln je Laufwerk): Hinweise, die davon abhängen, neu berechnen.</summary>
     public void SettingsChanged()
@@ -1347,11 +1347,14 @@ public sealed partial class MainViewModel : ObservableObject
         return mft.Fragments <= 1 ? L.T("1 Stück", "1 piece") : L.T($"{mft.Fragments} Teile", $"{mft.Fragments} pieces");
     }
 
+    /// <summary>Frei oder nur in einer Analyse: die wartet <see cref="MaintainAsync"/> ab, statt das Laufwerk auszulassen.</summary>
+    private static bool FreeSoon(DriveViewModel d) => !d.IsWorking || d.State == DriveState.Analyzing;
+
     /// <summary>Ausgewählte Laufwerke pflegen: HDDs optimieren, SSDs TRIM, jeweils was nötig ist.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task MaintainCheckedAsync()
     {
-        var list = Drives.Where(d => d.IsChecked && d.Supported && !d.IsWorking).ToList();
+        var list = Drives.Where(d => d.IsChecked && d.Supported && FreeSoon(d)).ToList();
         if (list.Count == 0) return;
         await MaintainAsync(list, automatic: false, force: true);
     }
@@ -1489,8 +1492,10 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var d in list)
             {
                 // wird es gerade von Hand analysiert, das abwarten: beschäftigt fiele es sonst bis zum nächsten Termin aus der Pflege
-                while (d.State == DriveState.Analyzing && !prep.IsCancellationRequested && !ShuttingDown) await Task.Delay(250);
+                bool waited = d.State == DriveState.Analyzing;
+                await AnalysesDoneAsync([d], prep);
                 if (prep.IsCancellationRequested || ShuttingDown) break;
+                if (waited && d.AnalysisStopped) continue; // vom Nutzer gestoppt: nicht gleich wieder anfangen
                 if (!d.IsSsd && (d.Model == null || d.Blocked || d.LastAnalysisFailed || (automatic || quiet) && DateTime.UtcNow - d.AnalyzedAt > TimeSpan.FromHours(idle ? 3 : 1)))
                     await d.AnalyzeAsync(Settings, prep.Token);
             }
@@ -1501,6 +1506,8 @@ public sealed partial class MainViewModel : ObservableObject
                 try { await d.LoadShadowsAsync(); }
                 catch (Exception ex) { Debug.WriteLine(ex); } // ohne Antwort bleibt es schonend
             }
+            // auf einem schon abgehakten Laufwerk kann inzwischen eine Analyse begonnen haben
+            await AnalysesDoneAsync(list, prep);
         }
         finally
         {
@@ -1558,13 +1565,20 @@ public sealed partial class MainViewModel : ObservableObject
         return false;
     }
 
+    private async Task AnalysesDoneAsync(List<DriveViewModel> drives, CancellationTokenSource prep)
+    {
+        while (drives.Any(d => d.State == DriveState.Analyzing) && !prep.IsCancellationRequested && !ShuttingDown) await Task.Delay(250);
+    }
+
     /// <summary>Beim Start eines Durchgangs ausgelassen, weil gerade beschäftigt: ein fortgesetzter Lauf kommt dafür später wieder dran.</summary>
     private readonly HashSet<DriveViewModel> _droppedBusy = [];
 
     /// <summary>Beschäftigte Laufwerke auslassen; Dateiaufträge (Explorer, --files) sagen das, sonst gingen sie still verloren.</summary>
     private void DropBusy(List<(DriveViewModel Drive, JobKind Job)> jobs)
     {
-        _droppedBusy.UnionWith(jobs.Where(j => j.Drive.Supported && j.Drive.IsWorking).Select(j => j.Drive));
+        // kurz getrennt und wieder da: das alte Objekt steht nicht mehr in der Liste, ein Lauf darauf wäre unsichtbar und nicht zu stoppen
+        _droppedBusy.UnionWith(jobs.Where(j => j.Drive.Supported && (j.Drive.IsWorking || !Drives.Contains(j.Drive))).Select(j => j.Drive));
+        jobs.RemoveAll(j => !Drives.Contains(j.Drive));
         var busy = jobs.Where(j => j.Job == JobKind.Files && j.Drive.Supported && j.Drive.IsWorking).Select(j => j.Drive.Name).Distinct().ToList();
         jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
         if (busy.Count > 0 && !ShuttingDown)
@@ -1601,6 +1615,8 @@ public sealed partial class MainViewModel : ObservableObject
                     try { await d.LoadShadowsAsync(); }
                     catch (Exception ex) { Debug.WriteLine(ex); }
                 }
+            // die Pflege hat gerade darauf gewartet; begann während des Lesens der Gesundheit die nächste Analyse, auch auf die
+            if (automatic && !resumed) await AnalysesDoneAsync(jobs.Select(j => j.Drive).ToList(), prep);
             if (!prep.IsCancellationRequested) AskBeforeStart(jobs, automatic, resumed, quiet);
         }
         finally
@@ -1731,6 +1747,13 @@ public sealed partial class MainViewModel : ObservableObject
                 RaiseRunState();
             }
         }).ToList();
+        if (_pausePrepared)
+        {
+            // „Alle pausieren“ kam, während diese Laufwerke noch vorbereitet wurden
+            _pausePrepared = false;
+            foreach (var (d, _) in jobs)
+                if (d.CanPause) d.Pause(); else d.StartPaused = d.IsWorking;
+        }
         RaiseRunState();
         await Task.WhenAll(tasks);
         return true;
@@ -1747,13 +1770,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Zeitplan-Pflege wegen Hitze verschoben: diese Laufwerke ab _heatRetryAt erneut, bis _heatRetryUntil.</summary>
     // Schlüssel statt Objekte: „Laufwerke neu einlesen“ und kurzes Trennen bauen die Objekte neu auf
-        if (_pausePrepared)
-        {
-            // „Alle pausieren“ kam, während diese Laufwerke noch vorbereitet wurden
-            _pausePrepared = false;
-            foreach (var (d, _) in jobs)
-                if (d.CanPause) d.Pause(); else d.StartPaused = d.IsWorking;
-        }
     private readonly HashSet<string> _heatRetry = new();
     private static string HeatKey(DriveViewModel d) => d.Letter + "|" + d.Info.VolumeId;
     private IEnumerable<DriveViewModel> HeatRetryDrives => Drives.Where(d => _heatRetry.Contains(HeatKey(d)));
@@ -2071,6 +2087,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Unterbrochene Läufe starten; StartBatchAsync legt für sie neue Einträge an.</summary>
     private async Task StartResumedAsync(List<(PendingRun Run, DriveViewModel Drive)> jobs)
     {
+        int stops = _stopGeneration;
         // nur aus der Warteliste nehmen; startet ein Laufwerk nicht (Beenden, zu warm), bleibt sein gespeicherter Eintrag stehen
         foreach (var (run, drive) in jobs) { _leftovers.Remove(run); _droppedBusy.Remove(drive); }
         // ein erneuter Versuch nach Hitze meldet sich nicht jedes Mal
@@ -2094,11 +2111,12 @@ public sealed partial class MainViewModel : ObservableObject
         // während der Vorbereitung anderweitig belegt (z. B. Analyse von Hand): später erneut versuchen, nicht erst beim nächsten Start
         var now = DateTime.Now;
         foreach (var (run, drive) in jobs)
-        int stops = _stopGeneration;
         {
             bool hot = _hotDrives.Remove(drive), busy = _droppedBusy.Remove(drive);
             var until = untils[run];
             if (ShuttingDown || !Settings.Pending.Any(p => ReferenceEquals(p, run)) || _leftovers.Contains(run)) continue;
+            // inzwischen „Alle stoppen“: das gilt auch für die, die noch gar nicht starten konnten
+            if (stops != _stopGeneration && (hot || busy)) { Forget([run]); continue; }
             // zu warm: nach der Wartezeit erneut, höchstens 6 h lang (danach beim nächsten Start)
             if (hot && AutoPlan.HeatRetry(now, until) is { } r)
             {
@@ -2122,8 +2140,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // ohne laufenden Durchgang gilt die Wahl als Einstellung, sonst griffe sie Tage später bei einem anderen Durchgang
             if (value is { } v && !AnyRunning)
-            // inzwischen „Alle stoppen“: das gilt auch für die, die noch gar nicht starten konnten
-            if (stops != _stopGeneration && (hot || busy)) { Forget([run]); continue; }
             {
                 _afterThisRun = null;
                 AfterRunIndex = (int)v;
@@ -2278,6 +2294,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Alles melden, was davon abhängt, ob ein Durchgang läuft oder vorbereitet wird (Leiste, „Alle pausieren“).</summary>
     private void RaiseRunState()
     {
+        if (!AnyRunning) _pausePrepared = false;
         OnPropertyChanged(nameof(AnyRunning));
         OnPropertyChanged(nameof(RunningText));
         RaisePauseAll();
@@ -2294,7 +2311,6 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private void EndPrep(CancellationTokenSource cts)
-        if (!AnyRunning) _pausePrepared = false;
     {
         _preps.RemoveAll(p => p.Cts == cts);
         cts.Dispose();
@@ -2358,12 +2374,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool BatteryPaused => _batteryPaused;
 
+    /// <summary>„Alle pausieren“ während einer Vorbereitung: was sie startet, beginnt pausiert.</summary>
+    private bool _pausePrepared;
+
     [RelayCommand]
     public void PauseAll()
     {
         bool anyActive = AnyPausableRunning;
         var running = Drives.Where(d => d.IsRunning).ToList();
         // noch wartende oder erst eingelesene Laufwerke des Durchgangs gehören dazu, sonst fingen sie trotz Pause an
+        _pausePrepared = anyActive && _preparing > 0;
         foreach (var d in Drives) d.StartPaused = anyActive && _batchDrives.Contains(d) && d.IsWorking && !d.IsPaused && !d.CanPause;
         foreach (var d in running)
         {
@@ -2374,16 +2394,12 @@ public sealed partial class MainViewModel : ObservableObject
             ClearAutoPause();
             StatusLine = L.T("Vom Nutzer pausiert", "Paused by user");
         }
-    /// <summary>„Alle pausieren“ während einer Vorbereitung: was sie startet, beginnt pausiert.</summary>
-    private bool _pausePrepared;
-
         else
         {
             // Fortsetzen: der Nutzer übernimmt, die Pause bei PC-Nutzung greift für diese Läufe nicht mehr
             // _autoPaused/_batteryPaused bleiben gesetzt, sonst pausiert die Automatik im nächsten Takt gleich wieder
             _autoJobs.ExceptWith(running);
             _autoPausedDrives.Clear();
-        _pausePrepared = anyActive && _preparing > 0;
             _batteryPausedDrives.Clear();
             // „Alle pausieren“ davor hat vergessen, was im Akkubetrieb schon weiterlaufen durfte
             if (OnBattery()) _batterySeen.UnionWith(running);
@@ -2399,11 +2415,27 @@ public sealed partial class MainViewModel : ObservableObject
             _userStopped = true;
             _lastStop = DateTime.Now;
         }
+        _pausePrepared = false;
+        // auch wartende unterbrochene Läufe: „Alle stoppen“ heißt, danach startet nichts mehr von selbst (abgesteckte Laufwerke bleiben vorgemerkt)
+        if (!ShuttingDown) Forget(_leftovers.Where(p => DriveOf(p) != null).ToList());
         // Vorbereitungen abbrechen: nach der laufenden Analyse bzw. dem Start-Layout startet nichts mehr
         foreach (var (cts, _) in _preps.ToList()) cts.Cancel();
         _deferredAfter = StoppedAfter(); // wer stoppt, will weiterarbeiten: auch kein nachgereichtes Danach (Schließen, Herunterfahren)
         foreach (var d in Drives.Where(d => d.IsWorking)) d.Stop();
         ClearAutoPause();
+    }
+
+    /// <summary>Unterbrochene Läufe nicht mehr fortsetzen.</summary>
+    private void Forget(List<PendingRun> runs)
+    {
+        if (runs.Count == 0) return;
+        foreach (var p in runs)
+        {
+            _leftovers.Remove(p);
+            _heatLeftovers.Remove(p);
+        }
+        if (Settings.Pending.RemoveAll(p => runs.Any(r => ReferenceEquals(r, p))) > 0) Settings.Save();
+        if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
     }
 
     /// <summary>Neue Laufwerke aufnehmen und verschwundene entfernen, ohne laufende Läufe zu stören; ein arbeitendes Laufwerk bleibt stehen.</summary>
@@ -2415,14 +2447,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Demo) return;
         int gen = ++_syncGeneration;
-        _pausePrepared = false;
-        // auch wartende unterbrochene Läufe: „Alle stoppen“ heißt, danach startet nichts mehr von selbst (abgesteckte Laufwerke bleiben vorgemerkt)
-        if (!ShuttingDown) Forget(_leftovers.Where(p => DriveOf(p) != null).ToList());
         List<VolumeInfo> now;
         // eine anlaufende oder kranke Platte hält die Abfrage Sekunden lang auf: nicht im UI-Thread
         try { now = await Task.Run(DriveProbe.ListDrives); }
         catch { return; }
         if (gen != _syncGeneration) return; // ein neuerer Abgleich läuft schon
+        var reportDrive = ReportDrive?.Letter;
         bool changed = false;
         foreach (var d in Drives.ToList())
         {
@@ -2437,19 +2467,6 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     _resyncPending = true;
                     if (info == null) _vanished.Add(d.Letter);
-    /// <summary>Unterbrochene Läufe nicht mehr fortsetzen.</summary>
-    private void Forget(List<PendingRun> runs)
-    {
-        if (runs.Count == 0) return;
-        foreach (var p in runs)
-        {
-            _leftovers.Remove(p);
-            _heatLeftovers.Remove(p);
-        }
-        if (Settings.Pending.RemoveAll(p => runs.Any(r => ReferenceEquals(r, p))) > 0) Settings.Save();
-        if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
-    }
-
                 }
                 continue;
             }
@@ -2482,6 +2499,7 @@ public sealed partial class MainViewModel : ObservableObject
             changed = true;
         }
         if (!changed) return;
+        KeepReportDrive(reportDrive);
         if (Selected == null || !Drives.Contains(Selected))
             Selected = Drives.FirstOrDefault(d => d.IsHdd && d.Supported) ?? Drives.FirstOrDefault(d => d.Supported) ?? Drives.FirstOrDefault();
         ApplyKnown();
@@ -2492,7 +2510,6 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // während eines Laufs oder seiner Vorbereitung nur abgleichen, laufende bleiben unberührt
         if (AnyRunning || Drives.Any(d => d.IsWorking))
-        var reportDrive = ReportDrive?.Letter;
         {
             SyncDrives();
             return;
@@ -2539,7 +2556,6 @@ public sealed partial class MainViewModel : ObservableObject
     private struct SYSTEM_POWER_STATUS
     {
         public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
-        KeepReportDrive(reportDrive);
         public int BatteryLifeTime, BatteryFullLifeTime;
     }
 
