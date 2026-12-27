@@ -66,7 +66,7 @@ internal static class TrayMenu
         foreach (var (value, de, en) in AfterRunTexts)
         {
             var v = value;
-            after.Items.Add(Choice(L.T(de, en), value == s.AfterRun, () => host.SetAfterRun(v, s.CanCancel)));
+            after.Items.Add(Choice(L.T(de, en), value == s.AfterRun, () => host.SetAfterRun(v, s.CanCancel || s.AfterWaiting)));
         }
         menu.Items.Add(after);
         menu.Items.Add(new Separator());

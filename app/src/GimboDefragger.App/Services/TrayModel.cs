@@ -67,6 +67,9 @@ public sealed record TrayState
     /// <summary>Der Menüpunkt setzt fort statt zu pausieren (wie „Alle fortsetzen“ im Fenster).</summary>
     public bool PauseIsResume { get; init; }
     public bool CanCancel { get; init; }
+
+    /// <summary>Beim Öffnen des Menüs wartete eine Danach-Aktion: die Wahl gilt nur ihr, auch wenn sie inzwischen endete.</summary>
+    public bool AfterWaiting { get; init; }
     public bool PauseOnUse { get; init; }
     public AfterRunAction AfterRun { get; init; }
 
