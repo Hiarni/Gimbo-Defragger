@@ -66,6 +66,45 @@ public static class AfterRunLogic
 }
 
 /// <summary>
+/// Danach-Aktionen, die noch auf Ruhe, einen Nachtbericht oder ein Update warten. Es können zwei zugleich sein (ein kurzer Lauf endet,
+/// während das Herunterfahren des vorigen wartet): jede behält ihren Plan, eine neue Wahl gilt für alle.
+/// </summary>
+public sealed class AfterWaits
+{
+    public sealed class Wait(AfterRunAction planned)
+    {
+        /// <summary>Während des Wartens neu gewählt, null: unverändert.</summary>
+        public AfterRunAction? Picked { get; internal set; }
+        public DateTime PickedAt { get; internal set; }
+        public AfterRunAction Action => Picked ?? planned;
+        public bool IsPower => Action is AfterRunAction.Sleep or AfterRunAction.Hibernate or AfterRunAction.Shutdown;
+        internal bool Shown => Picked != null || planned != AfterRunAction.Nothing;
+    }
+
+    private readonly List<Wait> _waits = [];
+
+    /// <summary>Was die Anzeige nennt; „Nichts“, wenn die Aktion abgewählt ist, null, wenn keine wartet.</summary>
+    public AfterRunAction? Current => (_waits.LastOrDefault(w => w.IsPower) ?? _waits.LastOrDefault(w => w.Shown))?.Action;
+
+    /// <summary>Noch wartendes Energiesparen, Ruhezustand oder Herunterfahren.</summary>
+    public AfterRunAction? Power => _waits.LastOrDefault(w => w.IsPower)?.Action;
+
+    public Wait Begin(AfterRunAction planned)
+    {
+        var wait = new Wait(planned);
+        _waits.Add(wait);
+        return wait;
+    }
+
+    public void Pick(AfterRunAction action, DateTime now)
+    {
+        foreach (var w in _waits) (w.Picked, w.PickedAt) = (action, now);
+    }
+
+    public void End(Wait wait) => _waits.Remove(wait);
+}
+
+/// <summary>
 /// Ruhe am PC ohne die Zeit im Schlaf: Windows zählt sie als „keine Eingabe“, sonst ginge der PC gleich nach dem Aufwachen aus.
 /// Läuft im Sekundentakt mit; eine Lücke über einer Minute heißt, der PC hat geschlafen, dann zählt Ruhe erst ab jetzt.
 /// </summary>

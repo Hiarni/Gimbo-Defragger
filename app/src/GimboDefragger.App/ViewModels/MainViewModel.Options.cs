@@ -300,6 +300,12 @@ public sealed partial class MainViewModel
 
     /// <summary>Gespeicherte Danach-Aktion (Einstellungen; gilt für Zeitplan-Läufe und wenn für den Durchgang nichts gewählt ist).</summary>
     public int AfterRunIndex
+    /// <summary>Nur für eine noch wartende Aktion wählen, die gespeicherte Einstellung bleibt; wartet nichts, ohne Wirkung.</summary>
+    public void ChooseHeld(AfterRunAction action)
+    {
+        if (HeldAfter?.Invoke() != null) AfterRunChosen?.Invoke(action);
+    }
+
     {
         get => (int)Settings.After;
         set

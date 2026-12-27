@@ -68,7 +68,11 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
     public void SetAfterRun(AfterRunAction action, bool forRun)
     {
         // endete der Lauf, während das Menü offen war, würde die Wahl sonst zur Grundeinstellung (ab dann bei jedem Lauf)
-        if (forRun && !vm.AnyRunning) return;
+        if (forRun && !vm.AnyRunning)
+        {
+            vm.ChooseHeld(action);
+            return;
+        }
         vm.AfterThisRun = action;
     }
 
