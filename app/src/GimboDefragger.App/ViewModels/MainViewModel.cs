@@ -293,6 +293,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (flagged.Count == 0) return;
         int i = Selected != null ? flagged.IndexOf(Selected) : -1;
         Selected = flagged[(i + 1) % flagged.Count];
+        Navigate("drives"); // der Knopf steht auf jeder Seite
     }
 
     /// <summary>Was gerade läuft, vor <see cref="RunningText"/>; leer, wenn nichts arbeitet.</summary>

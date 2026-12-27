@@ -50,7 +50,7 @@ public class AppWindow : Window
         _ = DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
     }
 
-    private const int NcHitTest = 0x84, NcMouseMove = 0xA0, NcMouseLeave = 0x2A2, NcLeftDown = 0xA1, NcLeftUp = 0xA2, OnMaxButton = 9;
+    private const int NcHitTest = 0x84, NcMouseMove = 0xA0, ClientMouseMove = 0x200, NcMouseLeave = 0x2A2, NcLeftDown = 0xA1, NcLeftUp = 0xA2, OnMaxButton = 9;
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -63,7 +63,7 @@ public class AppWindow : Window
             case NcMouseMove:
                 buttons.HoverMaximize(wParam == OnMaxButton);
                 break;
-            case NcMouseLeave:
+            case NcMouseLeave or ClientMouseMove: // in den Fensterinhalt kommt nur MouseMove
                 buttons.HoverMaximize(false);
                 break;
             case NcLeftDown when wParam == OnMaxButton:

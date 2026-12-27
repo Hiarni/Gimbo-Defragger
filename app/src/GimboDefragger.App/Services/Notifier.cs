@@ -131,9 +131,9 @@ public sealed class Notifier : IDisposable
                 break;
             case NoticeKind.Done or NoticeKind.Warning or NoticeKind.Error:
                 list.Add((L.T("Öffnen", "Open"), ActionOpen));
-                if (n.Extra is { } extra) list.Add(extra);
                 break;
         }
+        if (n.Extra is { } extra) list.Add(extra);
         return list;
     }
 

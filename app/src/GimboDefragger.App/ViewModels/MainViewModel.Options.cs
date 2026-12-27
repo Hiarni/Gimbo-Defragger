@@ -1248,8 +1248,9 @@ public sealed partial class MainViewModel
             History.Add(row);
         }
         HistoryRuns = Fmt.Number(History.Count);
-        HistoryDone = Fmt.Number(History.Count(r => !r.IsProblem));
-        HistoryMoved = Fmt.Bytes(History.Sum(r => r.Entry.BytesMoved));
+        // ein Probelauf zählt nicht als erledigt und hat nichts verschoben (wie im Läufe-Bericht)
+        HistoryDone = Fmt.Number(History.Count(r => !r.IsProblem && !r.Entry.DryRun));
+        HistoryMoved = Fmt.Bytes(History.Where(r => !r.Entry.DryRun).Sum(r => r.Entry.BytesMoved));
         HistoryTime = History.Count == 0 ? "0\u00A0s" : Fmt.Duration(TimeSpan.FromTicks(History.Sum(r => r.Entry.Duration.Ticks)));
         LastRun = all.Count > 0 ? new HistoryRow(all[0], Settings.AutoMinFragmentation) : null;
         bool filtered = drive != null || HistoryKindIndex != 0;
