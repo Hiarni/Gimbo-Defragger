@@ -59,6 +59,55 @@ public class Apre1Tests
     }
 
     [Fact]
+    public void Task_of_a_deleted_or_plain_account_is_not_mine()
+    {
+        using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+        static string Task(string user) => $"<Task xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Principals><Principal id=\"Author\"><UserId>{user}</UserId></Principal></Principals></Task>";
+        Assert.True(WindowsTasks.RunsAs(Task(id.User!.Value), id.User));
+        Assert.True(WindowsTasks.RunsAs(Task(id.Name), id.User));
+        Assert.False(WindowsTasks.RunsAs(Task("S-1-5-21-1-2-3-9999"), id.User));
+        Assert.False(WindowsTasks.RunsAs(Task("gibt-es-nicht-4711"), id.User));
+        Assert.False(WindowsTasks.RunsAs(Task(@"NT AUTHORITY\LOCAL SERVICE"), id.User));
+        Assert.False(WindowsTasks.RunsAs("kaputt", id.User));
+
+        // Sitzung eines anderen Kontos; ein nicht auflösbares sperrt nicht
+        Assert.True(WindowsTasks.OtherAccount(@"NT AUTHORITY\SYSTEM", id.User));
+        Assert.False(WindowsTasks.OtherAccount(id.Name, id.User));
+        Assert.False(WindowsTasks.OtherAccount("gibt-es-nicht-4711", id.User));
+    }
+
+    [Fact]
+    public void Folder_variables_of_the_user_are_reset()
+    {
+        // Windows merkt sich die Ordner je Prozess beim ersten Zugriff: hier deshalb nur die Variablen selbst
+        string[] names = ["SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC"];
+        var real = names.Select(Environment.GetEnvironmentVariable).ToList();
+        foreach (string n in names) Environment.SetEnvironmentVariable(n, @"C:\Fremd");
+        ProcessGuard.ResetFolderEnvironment();
+        Assert.Equal(real, names.Select(Environment.GetEnvironmentVariable));
+    }
+
+    [Fact]
+    public void Check_tells_repaired_from_found()
+    {
+        var de = DiskCheck.Interpret(0, "Phase 1: ...\nWindows hat Probleme erkannt, und alle diese Probleme wurden online behoben.\nKeine weiteren Aktionen erforderlich.");
+        var en = DiskCheck.Interpret(0, "Windows has found problems and they were all fixed online.\nNo further action is required.");
+        foreach (var r in new[] { de, en })
+        {
+            Assert.True(r is { Ok: true, Problems: false }, r.Summary);
+            Assert.NotEqual(DiskCheck.Interpret(0, "Windows has scanned the file system and found no problems.").Summary, r.Summary);
+        }
+        // ein Teil bleibt für den Neustart
+        Assert.True(DiskCheck.Interpret(3, "Found corruption, repaired online.\nFound corruption, queued for offline repair.").Problems);
+        Assert.True(DiskCheck.Interpret(0, "Volumebitmapbeschädigung in Cluster 0x1234.").Problems);
+        // exFAT kennt kein /spotfix
+        var fat = DiskCheck.Interpret(3, "Windows hat Probleme im Dateisystem gefunden.\nFühren Sie CHKDSK mit der Option /F aus, um sie zu beheben.");
+        Assert.True(fat.NeedsFullRepair);
+        Assert.Contains("chkdsk E: /f", DiskCheck.RepairHint("E:", false, fat.NeedsFullRepair));
+        Assert.False(DiskCheck.Interpret(3, "Windows hat Probleme gefunden.\nFühren Sie \"chkdsk /spotfix\" aus.").NeedsFullRepair);
+    }
+
+    [Fact]
     public void Update_search_is_due_after_20_hours_and_after_a_wrong_clock()
     {
         var now = new DateTime(2026, 12, 27, 3, 0, 0);

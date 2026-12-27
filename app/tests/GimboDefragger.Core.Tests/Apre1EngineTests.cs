@@ -146,6 +146,48 @@ public class Apre1EngineTests
     public void Broken_time_stamp_counts_as_no_date() =>
         Assert.Equal(default, MftAssembler.SafeTime(() => DateTime.FromFileTime(long.MaxValue)));
 
+    [Fact]
+    public void Parser_keeps_further_long_names_but_not_dos_names()
+    {
+        var rec = MftParserTests.BuildRecord(1, false, "eins.bin", 30, [new Extent(0, 100, 10)], 40_960, ("EINS~1.BIN", 30, 2), ("zwei.bin", 31, 1));
+        Assert.True(MftParser.ApplyFixup(rec));
+        var r = MftParser.Parse(rec, 40)!;
+        Assert.Equal("eins.bin", r.Name);
+        Assert.Equal((31L | 1L << 48, "zwei.bin"), Assert.Single(r.MoreNames!));
+    }
+
+    /// <summary>Datei unter D:\Daten mit hartem Link unter D:\Sicherung und (im Erweiterungsdatensatz) unter D:\Dritte.</summary>
+    [Fact]
+    public void Every_name_of_a_hard_linked_file_counts()
+    {
+        static MftRecord Dir(long index, string name) => new() { Index = index, Sequence = 1, IsDirectory = true, Name = name, NameSpace = 3, ParentRef = 5 };
+        VolumeModel Build()
+        {
+            var a = new MftAssembler(Info(20_000));
+            a.Add(Dir(30, "Daten"));
+            a.Add(Dir(31, "Sicherung"));
+            a.Add(Dir(32, "Dritte"));
+            a.Add(new MftRecord { Index = 41, IsExtension = true, BaseIndex = 40, BaseSeq = 1, Name = "drei.bin", NameSpace = 1, ParentRef = 32 });
+            a.Add(new MftRecord
+            {
+                Index = 40, Sequence = 1, Name = "eins.bin", NameSpace = 1, ParentRef = 30, MoreNames = [(31, "zwei.bin")], HasAttributeList = true,
+                Streams = [new MftStream { Type = MftParser.AttrData, DataSize = 40_960, Runs = [new Extent(0, 100, 10)] }],
+            });
+            return a.Build(new ClusterBitmap(20_000), default);
+        }
+        foreach (string path in new[] { @"T:\Daten\eins.bin", @"T:\Sicherung\zwei.bin", @"T:\Dritte\drei.bin" })
+        {
+            var m = Build();
+            var f = Assert.Single(m.Files, x => !x.IsDirectory);
+            Assert.True(Classifier.Matcher(m, [path])(f), path);
+            Assert.True(Classifier.Matcher(m, [Path.GetDirectoryName(path)!])(f), path);
+            Classifier.Apply(m, new AppSettings { Exclusions = [Path.GetDirectoryName(path)!] }, [path]);
+            Assert.True((f.Flags & (FileFlags.Excluded | FileFlags.Boot)) == (FileFlags.Excluded | FileFlags.Boot), path);
+        }
+        var other = Build();
+        Assert.False(Classifier.Matcher(other, [@"T:\Sicherung\eins.bin"])(other.Files.Single(x => !x.IsDirectory)));
+    }
+
     [Theory]
     [InlineData(183, "ST2000LM015-2E8174", false)]
     [InlineData(183, "ST2000DM008-2FR102", true)]

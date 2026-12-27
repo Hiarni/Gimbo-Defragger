@@ -130,7 +130,7 @@ public class MftParserTests
     }
 
     /// <summary>Baut einen 1024-Byte-FILE-Datensatz mit $STANDARD_INFORMATION, $FILE_NAME und nicht-residentem $DATA.</summary>
-    internal static byte[] BuildRecord(ushort sequence, bool directory, string name, long parent, Extent[] runs, long dataSize)
+    internal static byte[] BuildRecord(ushort sequence, bool directory, string name, long parent, Extent[] runs, long dataSize, params (string Name, long Parent, byte NameSpace)[] more)
     {
         var b = new byte[1024];
         Encoding.ASCII.GetBytes("FILE").CopyTo(b, 0);
@@ -143,13 +143,16 @@ public class MftParserTests
 
         // $STANDARD_INFORMATION (resident, 48 Bytes)
         pos = Resident(b, pos, MftParser.AttrStandardInfo, new byte[48]);
-        // $FILE_NAME
-        var fn = new byte[66 + name.Length * 2];
-        BinaryPrimitives.WriteInt64LittleEndian(fn, parent | (1L << 48));
-        fn[64] = (byte)name.Length;
-        fn[65] = 1; // Win32
-        Encoding.Unicode.GetBytes(name).CopyTo(fn, 66);
-        pos = Resident(b, pos, MftParser.AttrFileName, fn);
+        // $FILE_NAME (1 = Win32, 2 = DOS)
+        foreach (var (n, dir, ns) in more.Prepend((name, parent, (byte)1)))
+        {
+            var fn = new byte[66 + n.Length * 2];
+            BinaryPrimitives.WriteInt64LittleEndian(fn, dir | (1L << 48));
+            fn[64] = (byte)n.Length;
+            fn[65] = ns;
+            Encoding.Unicode.GetBytes(n).CopyTo(fn, 66);
+            pos = Resident(b, pos, MftParser.AttrFileName, fn);
+        }
         if (runs.Length == 0)
         {
             // ganz in der MFT
