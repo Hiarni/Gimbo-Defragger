@@ -739,7 +739,7 @@ public sealed class DefragEngine
         var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var order = BootOrder ?? [];
         for (int i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
-        boot = boot.Select(f => (File: f, Rank: rank.TryGetValue(_m.PathOf(f), out int r) ? r : int.MaxValue))
+        boot = boot.Select(f => (File: f, Rank: _m.PathsOf(f).Min(p => rank.TryGetValue(p, out int r) ? r : int.MaxValue)))
             .OrderBy(x => x.Rank).Select(x => x.File).ToList();
         long bootSum = boot.Sum(f => f.Clusters);
         BeginPhase(bootSum);

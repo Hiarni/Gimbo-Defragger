@@ -48,13 +48,18 @@ public static class Classifier
             SetLarge(model, f, large);
             if (boot != null || patterns.Count > 0 || fast.Count > 0)
             {
-                string path = PathOf(model, f, dirs);
-                if (boot != null && boot.Contains(path)) f.Flags |= FileFlags.Boot;
-                foreach (var p in patterns)
-                    if (p.IsMatch(path)) { f.Flags |= FileFlags.Excluded; break; }
-                foreach (var p in fast)
-                    if (p.IsMatch(path)) { f.Flags |= FileFlags.Fast; break; }
+                Mark(f, PathOf(model, f, dirs));
+                foreach (var (parent, name) in f.OtherNames ?? []) Mark(f, PathOf(model, parent, name, dirs));
             }
+        }
+
+        void Mark(FileItem f, string path)
+        {
+            if (boot != null && boot.Contains(path)) f.Flags |= FileFlags.Boot;
+            foreach (var p in patterns)
+                if (p.IsMatch(path)) { f.Flags |= FileFlags.Excluded; break; }
+            foreach (var p in fast)
+                if (p.IsMatch(path)) { f.Flags |= FileFlags.Fast; break; }
         }
     }
 
@@ -111,22 +116,30 @@ public static class Classifier
             if (f.Path != null) return Test(f.Path);
             lock (sync)
             {
-                if (!dirs.TryGetValue(f.ParentId, out var dir)) return Test(PathOf(model, f, dirs));
-                if (!under.TryGetValue(f.ParentId, out bool below)) under[f.ParentId] = below = Test(dir);
-                if (below) return true;
-                return exactParents.Contains(dir) && exact.Contains(dir + "\\" + f.Name);
+                if (Chosen(f.ParentId, f.Name)) return true;
+                foreach (var (parent, name) in f.OtherNames ?? [])
+                    if (Chosen(parent, name)) return true;
+                return false;
             }
         };
+
+        bool Chosen(ulong parent, string name)
+        {
+            if (!dirs.TryGetValue(parent, out var dir)) return Test(PathOf(model, parent, name, dirs));
+            if (!under.TryGetValue(parent, out bool below)) under[parent] = below = Test(dir);
+            return below || exactParents.Contains(dir) && exact.Contains(dir + "\\" + name);
+        }
     }
 
     /// <summary>Wie <see cref="VolumeModel.PathOf"/>, Ordnerpfad je Elternordner einmal in <paramref name="dirs"/> gemerkt.</summary>
-    internal static string PathOf(VolumeModel model, FileItem f, Dictionary<ulong, string> dirs)
+    internal static string PathOf(VolumeModel model, FileItem f, Dictionary<ulong, string> dirs) => f.Path ?? PathOf(model, f.ParentId, f.Name, dirs);
+
+    private static string PathOf(VolumeModel model, ulong parent, string name, Dictionary<ulong, string> dirs)
     {
-        if (f.Path != null) return f.Path;
-        if (dirs.TryGetValue(f.ParentId, out var dir)) return dir + "\\" + f.Name;
-        string path = model.PathOf(f);
-        int cut = path.Length - f.Name.Length - 1;
-        if (cut > 0 && path[cut] == '\\' && path.EndsWith(f.Name, StringComparison.Ordinal)) dirs[f.ParentId] = path[..cut];
+        if (dirs.TryGetValue(parent, out var dir)) return dir + "\\" + name;
+        string path = model.PathOf(parent, name);
+        int cut = path.Length - name.Length - 1;
+        if (cut > 0 && path[cut] == '\\' && path.EndsWith(name, StringComparison.Ordinal)) dirs[parent] = path[..cut];
         return path;
     }
 

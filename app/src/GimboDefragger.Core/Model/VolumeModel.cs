@@ -106,11 +106,16 @@ public sealed class VolumeModel
 
     public const long RootIndex = 5;
 
-    public string PathOf(FileItem f)
+    public string PathOf(FileItem f) => f.Path ?? PathOf(f.ParentId, f.Name);
+
+    /// <summary>Alle Pfade einer Datei, der angezeigte zuerst (mehrere nur bei harten Links).</summary>
+    public IEnumerable<string> PathsOf(FileItem f) =>
+        f.OtherNames == null ? [PathOf(f)] : f.OtherNames.Select(n => PathOf(n.ParentId, n.Name)).Prepend(PathOf(f));
+
+    public string PathOf(ulong parentId, string name)
     {
-        if (f.Path != null) return f.Path;
-        var parts = new List<string> { f.Name };
-        long idx = (long)(f.ParentId & 0xFFFFFFFFFFFF);
+        var parts = new List<string> { name };
+        long idx = (long)(parentId & 0xFFFFFFFFFFFF);
         int guard = 0;
         while (idx != RootIndex && guard++ < 512)
         {

@@ -35,6 +35,9 @@ public sealed class FileItem
 
     public string Name { get; set; } = "";
 
+    /// <summary>Weitere Namen derselben Datei (harte Links); Ausschlüsse, Startdateien und gewählte Dateien gelten für jeden. Meist null.</summary>
+    public (ulong ParentId, string Name)[]? OtherNames { get; init; }
+
     /// <summary>Vollständiger Pfad, nur wenn ohne MFT eingelesen (sonst über das Modell).</summary>
     public string? Path { get; set; }
 

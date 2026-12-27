@@ -281,6 +281,8 @@ internal sealed class MftAssembler(VolumeInfo info)
         public List<MftStream>? ExtStreams;
         public string? ExtName;
         public long ExtParent;
+        /// <summary>Alle langen Namen aus den Erweiterungen (harte Links).</summary>
+        public List<(long ParentRef, string Name)>? ExtNames;
         /// <summary>Folgenummer, auf die die Erweiterungen verweisen (0 = unbekannt).</summary>
         public ushort ExtSeq;
     }
@@ -324,11 +326,18 @@ internal sealed class MftAssembler(VolumeInfo info)
                     if (r.BaseSeq < p.ExtSeq) return;
                     p.ExtStreams = null;
                     p.ExtName = null;
+                    p.ExtNames = null;
                 }
                 p.ExtSeq = r.BaseSeq;
             }
             (p.ExtStreams ??= new()).AddRange(r.Streams);
-            if (r.Name != null && r.NameSpace != 2) { p.ExtName = r.Name; p.ExtParent = r.ParentRef; }
+            if (r.Name != null && r.NameSpace != 2)
+            {
+                p.ExtName = r.Name;
+                p.ExtParent = r.ParentRef;
+                (p.ExtNames ??= new()).Add((r.ParentRef, r.Name));
+                if (r.MoreNames != null) p.ExtNames.AddRange(r.MoreNames);
+            }
             return;
         }
         // Kleine Dateien liegen ganz in der MFT (resident) und brauchen keinen Eintrag, Ordner schon (für die Pfade).
@@ -404,6 +413,7 @@ internal sealed class MftAssembler(VolumeInfo info)
         {
             p.ExtStreams = null;
             p.ExtName = null;
+            p.ExtNames = null;
         }
         var (nm, parentRef) = NameOf(b, p);
         long parentIdx = parentRef & 0xFFFFFFFFFFFF;
@@ -468,6 +478,8 @@ internal sealed class MftAssembler(VolumeInfo info)
             Flags = flags,
             Extents = mainExt,
             OtherExtents = otherExt,
+            OtherNames = b.MoreNames == null && p?.ExtNames == null ? null
+                : [.. (b.MoreNames ?? []).Concat(p?.ExtNames ?? []).Where(n => n != (parentRef, name)).Select(n => ((ulong)n.ParentRef, n.Name))],
         };
         f.Update();
         _files.Add(f);

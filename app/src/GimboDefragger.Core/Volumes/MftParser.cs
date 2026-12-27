@@ -30,6 +30,8 @@ internal sealed class MftRecord
     public string? Name;
     public byte NameSpace = 255;
     public long ParentRef;
+    /// <summary>Weitere Namen (harte Links), ohne die kurzen DOS-Namen.</summary>
+    public List<(long ParentRef, string Name)>? MoreNames;
     public uint Attributes;
     public long Modified;
     public long ResidentDataSize = -1;
@@ -168,6 +170,7 @@ internal static class MftParser
                             r.NameSpace = ns;
                             r.ParentRef = BinaryPrimitives.ReadInt64LittleEndian(v);
                         }
+                        else if (ns != 2) (r.MoreNames ??= new()).Add((BinaryPrimitives.ReadInt64LittleEndian(v), Encoding.Unicode.GetString(v.Slice(66, n * 2))));
                         break;
                     }
                 case AttrData when name.Length == 0:
