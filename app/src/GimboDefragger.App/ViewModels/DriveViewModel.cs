@@ -859,10 +859,10 @@ public sealed partial class DriveViewModel : ObservableObject
             }
         }
         LastCheck = result;
-        // ein Stopp nach getaner Arbeit macht das Ergebnis nicht zu „abgebrochen“
-        bool cancelled = !result.Ok && ct.IsCancellationRequested;
         // währenddessen abgezogen: der Lauf, zu dem die Prüfung gehört, bleibt zum Fortsetzen vorgemerkt
         if (!Demo && result is { Ok: false, Problems: false } && !ct.IsCancellationRequested && !Directory.Exists(Info.Root)) Vanished = true;
+        // ein Stopp nach getaner Arbeit macht das Ergebnis nicht zu „abgebrochen“
+        bool cancelled = !result.Ok && ct.IsCancellationRequested;
         if (result.Ok && !Demo) { settings.MarkChecked(Letter, Info.TotalBytes); settings.Save(); }
         ResultText = cancelled ? L.T("Prüfung abgebrochen", "Check cancelled")
             : result.Problems ? result.Summary + ". " + DiskCheck.RepairHint(Letter, Info.IsSystem, result.NeedsFullRepair)

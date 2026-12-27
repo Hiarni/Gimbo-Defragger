@@ -1576,16 +1576,28 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HashSet<DriveViewModel> _droppedBusy = [];
 
     /// <summary>Beschäftigte Laufwerke auslassen; Dateiaufträge (Explorer, --files) sagen das, sonst gingen sie still verloren.</summary>
-    private void DropBusy(List<(DriveViewModel Drive, JobKind Job)> jobs)
+    private void DropBusy(List<(DriveViewModel Drive, JobKind Job)> jobs, Dictionary<DriveViewModel, List<string>>? paths)
     {
-        // kurz getrennt und wieder da: das alte Objekt steht nicht mehr in der Liste, ein Lauf darauf wäre unsichtbar und nicht zu stoppen
+        // kurz getrennt und wieder da: das alte Objekt steht nicht mehr in der Liste, ein Lauf darauf wäre unsichtbar und nicht zu stoppen; mit
+        // dem neuen weitermachen (der Lauf liest es selbst ein)
+        for (int i = 0; i < jobs.Count; i++)
+        {
+            var old = jobs[i].Drive;
+            if (Drives.Contains(old) || Drives.FirstOrDefault(d => SameVolume(d, old.Letter, old.Info.VolumeId)) is not { } now) continue;
+            now.RunTrigger = old.RunTrigger;
+            now.RunReason = old.RunReason;
+            if (paths != null && paths.Remove(old, out var p)) paths[now] = p;
+            jobs[i] = (now, jobs[i].Job);
+        }
+        var gone = jobs.Where(j => j.Job == JobKind.Files && !Drives.Contains(j.Drive)).Select(j => j.Drive.Name).Distinct().ToList();
         _droppedBusy.UnionWith(jobs.Where(j => j.Drive.Supported && (j.Drive.IsWorking || !Drives.Contains(j.Drive))).Select(j => j.Drive));
         jobs.RemoveAll(j => !Drives.Contains(j.Drive));
         var busy = jobs.Where(j => j.Job == JobKind.Files && j.Drive.Supported && j.Drive.IsWorking).Select(j => j.Drive.Name).Distinct().ToList();
         jobs.RemoveAll(j => !j.Drive.Supported || j.Drive.IsWorking);
-        if (busy.Count > 0 && !ShuttingDown)
+        if (busy.Count + gone.Count > 0 && !ShuttingDown)
             Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Nicht möglich", "Not possible"),
-                string.Join("\n", busy.Select(n => L.T($"{n} ist gerade beschäftigt", $"{n} is busy right now")))));
+                string.Join("\n", busy.Select(n => L.T($"{n} ist gerade beschäftigt", $"{n} is busy right now"))
+                    .Concat(gone.Select(n => L.T($"{n} ist nicht mehr angeschlossen", $"{n} is no longer connected"))))));
     }
 
     /// <summary>Verschiedene Platten gleichzeitig, dieselbe nacheinander. resumed: Fortsetzen ohne Rückfragen (schon beim ursprünglichen Start beantwortet).</summary>
@@ -1594,7 +1606,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // SSD: „Optimieren“ defragmentiert nur sehr zersplitterte Dateien statt umzuordnen; so stimmen auch Bericht und Verlauf
         jobs = jobs.Select(j => j.Job == JobKind.Optimize && j.Drive.IsSsd ? (j.Drive, Job: JobKind.Defragment) : j).ToList();
-        DropBusy(jobs);
+        DropBusy(jobs, paths);
         if (jobs.Count == 0 || !CanWork || ShuttingDown)
         {
             ForgetAfterIfIdle();
@@ -1632,7 +1644,7 @@ public sealed partial class MainViewModel : ObservableObject
             EndPrep(prep);
         }
         // während der Rückfragen kann ein Laufwerk anders in Arbeit gegangen sein (Analyse, Fortsetzen, zweiter Klick)
-        DropBusy(jobs);
+        DropBusy(jobs, paths);
         // ein Dialog kann lange offen stehen: endet das Programm inzwischen, nichts mehr starten
         if (jobs.Count == 0 || ShuttingDown)
         {
@@ -1829,30 +1841,30 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task HeatRetryAsync(List<DriveViewModel> list)
     {
         _heatRetrying = true;
+        int stops = _stopGeneration;
         try
         {
             // erst die Temperatur: eine noch warme Platte nicht jedes Mal ganz einlesen
             try { await Task.WhenAll(list.Select(d => d.LoadHealthAsync())); } catch { }
+            if (stops != _stopGeneration) return;
             var hot = list.Where(d => d.Health is { Hot: true }).ToList();
             var cool = list.Except(hot).ToList();
             // inzwischen läuft etwas (Lauf oder Analyse von Hand): beim nächsten Takt erneut, nicht still verlieren
             if (cool.Count > 0 && (AnyRunning || PowerWaits > 0 || SchedulePending || cool.Any(d => d.IsWorking))) { _heatRetry.UnionWith(cool.Select(HeatKey)); cool.Clear(); }
             if (cool.Count > 0 && !ShuttingDown) await RunAutomaticAsync("schedule", cool);
+            if (stops != _stopGeneration) return;
             _hotDrives.UnionWith(hot);
             PlanHeatRetry(again: true);
         }
-        int stops = _stopGeneration;
         finally { _heatRetrying = false; }
     }
 
     /// <summary>Rückfragen vor dem Start, abgelehnte fallen heraus. quiet (--exit): niemand antwortet, es gilt „Nein“, Gesundheit wie beim Fortsetzen.</summary>
-            if (stops != _stopGeneration) return;
     private void AskBeforeStart(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, bool resumed, bool quiet)
     {
         var quietSkipped = new List<string>();
         bool Confirm(DriveViewModel d, string question, DialogKind kind, string reason)
         {
-            if (stops != _stopGeneration) return;
             if (!quiet) return Dialog.Ask(question, kind, defaultNo: true);
             d.ResultTone = UiTone.Warn;
             d.ResultText = L.T("Übersprungen (ohne Rückfrage nicht gestartet): ", "Skipped (not started without asking): ") + reason;
@@ -2338,6 +2350,7 @@ public sealed partial class MainViewModel : ObservableObject
         _autoPausedDrives.Remove(d);
         _batteryPausedDrives.Remove(d);
         if (resume) _autoJobs.Remove(d);
+        if (resume) _pausePrepared = false; // „Alle pausieren“ gilt damit nicht mehr
         // im Akkubetrieb von Hand fortgesetzt: die Akku-Prüfung soll es nicht gleich wieder anhalten
         if (resume && OnBattery()) _batterySeen.Add(d);
     }
@@ -2426,6 +2439,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _pausePrepared = false;
         // auch wartende unterbrochene Läufe: „Alle stoppen“ heißt, danach startet nichts mehr von selbst (abgesteckte Laufwerke bleiben vorgemerkt)
+        if (!ShuttingDown) _heatRetry.Clear();
         if (!ShuttingDown) Forget(_leftovers.Where(p => DriveOf(p) != null).ToList());
         // Vorbereitungen abbrechen: nach der laufenden Analyse bzw. dem Start-Layout startet nichts mehr
         foreach (var (cts, _) in _preps.ToList()) cts.Cancel();
@@ -2439,7 +2453,6 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (runs.Count == 0) return;
         foreach (var p in runs)
-        if (!ShuttingDown) _heatRetry.Clear();
         {
             _leftovers.Remove(p);
             _heatLeftovers.Remove(p);
