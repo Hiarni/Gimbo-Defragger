@@ -2326,6 +2326,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (anyActive) d.Pause(); else d.Resume();
         }
+        // noch wartende oder erst eingelesene Laufwerke des Durchgangs gehören dazu, sonst fingen sie trotz Pause an
+        foreach (var d in Drives) d.StartPaused = anyActive && _batchDrives.Contains(d) && d.IsWorking && !d.IsPaused && !d.CanPause;
         if (anyActive)
         {
             ClearAutoPause();

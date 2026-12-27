@@ -542,6 +542,7 @@ public sealed partial class DriveViewModel : ObservableObject
         Vanished = false;
         LastRunUnmeasured = false;
         LastRunNotPossible = false;
+        StartPaused = false;
         State = DriveState.Queued;
         Phase = L.T("Wartet auf die Platte …", "Waiting for the disk …");
         ResultText = "";
@@ -631,6 +632,8 @@ public sealed partial class DriveViewModel : ObservableObject
                     Only = only,
                 };
                 _engine = engine;
+                if (StartPaused) engine.Pause();
+                StartPaused = false;
                 if (gentle && (plain.HddConsolidate || plain.HddLargeToEnd || plain.HddBootFilesFront || plain.FastFolders.Count > 0))
                     engine.Remark(Shadows is { Any: true } sh
                         ? L.T($"Schonend wegen {sh.Text}: nur zersplitterte Dateien zusammengefügt, nichts umsortiert",
@@ -717,6 +720,7 @@ public sealed partial class DriveViewModel : ObservableObject
             // kein Fortschritt (100 % vom letzten Poll) und keine Restzeit stehen lassen, sonst zählen sie beim nächsten Warten mit
             ResetRunDisplay();
             if (_cts == cts) _cts = null;
+            StartPaused = false;
             diskGate.Release();
         }
     }
@@ -938,6 +942,9 @@ public sealed partial class DriveViewModel : ObservableObject
     public bool IsPaused => _engine?.IsPaused == true || _toolPaused;
 
     public bool CanPause => _engine != null || _tool != null;
+
+    /// <summary>„Alle pausieren“ kam, bevor dieser Lauf zu verschieben begann: er beginnt pausiert.</summary>
+    public bool StartPaused { get; set; }
 
     public string PauseLabel => State == DriveState.Paused ? L.T("Fortsetzen", "Resume") : L.T("Pause", "Pause");
 
