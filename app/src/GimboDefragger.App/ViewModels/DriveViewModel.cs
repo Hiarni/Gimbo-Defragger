@@ -563,8 +563,28 @@ public sealed partial class DriveViewModel : ObservableObject
             if (_cts == cts) _cts = null;
             return null;
         }
+        IDisposable? across = null;
         try
         {
+            if (!Demo)
+            {
+                bool waited = false;
+                try
+                {
+                    across = await RunLock.TakeAsync(Info.VolumeId.Length > 0 ? Info.VolumeId : Letter, () =>
+                    {
+                        waited = true;
+                        Phase = L.T("Ein anderes Windows-Konto optimiert dieses Laufwerk gerade, danach geht es hier weiter …",
+                                    "Another Windows account is optimizing this drive right now; this run continues afterwards …");
+                    }, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    State = DriveState.Idle;
+                    return null;
+                }
+                if (waited) Model = null; // dort wurde verschoben: neu einlesen
+            }
             if (job == JobKind.Check) return await CheckAsync(settings, automatic, ct);
             // TRIM braucht keine Analyse: nicht erst das ganze Laufwerk einlesen
             if (job == JobKind.Retrim) return await TrimAsync(automatic, ct);
@@ -736,6 +756,7 @@ public sealed partial class DriveViewModel : ObservableObject
             ResetRunDisplay();
             if (_cts == cts) _cts = null;
             StartPaused = false;
+            across?.Dispose();
             diskGate.Release();
         }
     }
