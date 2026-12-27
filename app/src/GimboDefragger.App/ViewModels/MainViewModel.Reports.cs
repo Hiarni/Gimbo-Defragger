@@ -139,6 +139,8 @@ public sealed partial class MainViewModel
         return false;
     }
 
+    private bool _folderRefusedTold;
+
     public void LoadReports()
     {
         // alte Berichte aus „Dokumente“ einmal in den Standardordner holen
@@ -147,6 +149,13 @@ public sealed partial class MainViewModel
             _oldReportsMoved = true;
             try { ReportFiles.MoveOld(ReportWriter.OldDocumentsFolder, ReportWriter.DefaultFolder); }
             catch (Exception ex) { Debug.WriteLine(ex); }
+        }
+        if (!_folderRefusedTold && ReportWriter.FolderRefused(Settings))
+        {
+            _folderRefusedTold = true;
+            Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Berichtsordner nicht nutzbar", "Reports folder not usable"),
+                L.T($"In {ReportWriter.Friendly(Settings.ReportFolder!)} dürfen nur Administratoren schreiben. Berichte liegen deshalb im Standardordner; unter „Berichte“ lässt sich ein anderer wählen.",
+                    $"Only administrators may write to {ReportWriter.Friendly(Settings.ReportFolder!)}. Reports are therefore in the default folder; you can choose another one under “Reports”.")));
         }
         ReportDrive ??= Selected ?? Drives.FirstOrDefault();
         Reports.Clear();

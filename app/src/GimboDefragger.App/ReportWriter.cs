@@ -31,6 +31,9 @@ public static class ReportWriter
     public static string ConfiguredFolder(AppSettings s) =>
         string.IsNullOrWhiteSpace(s.ReportFolder) || !MayWrite(s.ReportFolder) ? DefaultFolder : s.ReportFolder!;
 
+    /// <summary>Ein eigener Ordner ist eingestellt, gilt aber nicht, weil dort nur Administratoren schreiben dürfen.</summary>
+    public static bool FolderRefused(AppSettings s) => !string.IsNullOrWhiteSpace(s.ReportFolder) && !MayWrite(s.ReportFolder);
+
     private sealed record WriteCheck(string Folder, bool Ok);
     private static volatile WriteCheck? _lastCheck;
 
@@ -171,7 +174,11 @@ public static class ReportWriter
         string todoHint = unrated > 0 ? L.T($"{unrated} nicht analysiert", $"{unrated} not analysed")
             : todo == 0 ? L.T("alles in Ordnung", "all fine") : todo == 1 ? L.T("Laufwerk", "drive") : L.T("Laufwerke", "drives");
         Kpi(sb, L.T("Optimieren empfohlen", "Optimization advised"), Fmt.Number(todo), todoHint, todo > 0 ? "warn" : unrated > 0 ? "" : "ok");
-        Kpi(sb, L.T("Gesundheit auffällig", "Health issues"), Fmt.Number(warn), warn == 0 ? L.T("alle gesund", "all healthy") : L.T("bitte prüfen", "please check"), warn == 0 ? "ok" : "err");
+        // „alle gesund“ nur, wenn auch alle Werte liefern
+        int noHealth = drives.Count(d => d.Health is null or { State: HealthState.Unknown });
+        string healthHint = warn > 0 ? L.T("bitte prüfen", "please check")
+            : noHealth == 0 ? L.T("alle gesund", "all healthy") : L.T($"{noHealth} ohne Gesundheitswerte", $"{noHealth} without health data");
+        Kpi(sb, L.T("Gesundheit auffällig", "Health issues"), Fmt.Number(warn), healthHint, warn > 0 ? "err" : noHealth > 0 ? "" : "ok");
         Kpi(sb, L.T("Läufe (30 Tage)", "Runs (30 days)"), Fmt.Number(recent.Count),
             L.T($"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} verschoben", $"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} moved"));
         sb.Append("</div></div>");
