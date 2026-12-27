@@ -152,7 +152,7 @@ public static class ScheduleCheck
         }
     }
 
-    /// <summary>Vergleicht Häufigkeit, Uhrzeit, Tage und Programmpfad.</summary>
+    /// <summary>Vergleicht Häufigkeit, Uhrzeit, Tage und Programmpfad; eine in Windows deaktivierte, ohne Adminrechte oder mit anderen Argumenten passt nicht.</summary>
     public static bool Matches(string taskXml, AppSettings s, string exePath)
     {
         try
@@ -163,6 +163,10 @@ public static class ScheduleCheck
             if (trigger == null) return false;
             // ältere Aufgaben starteten im Akkubetrieb nicht (Termin verpasst); jetzt pausiert Gimbo selbst
             if (doc.Descendants(ns + "DisallowStartIfOnBatteries").Any(e => e.Value == "true")) return false;
+            // in der Aufgabenplanung deaktiviert (Aufräumprogramm): Gimbo zeigt den Zeitplan als an, er liefe aber nie; fehlt der Eintrag, gilt „an“
+            if (trigger.Element(ns + "Enabled")?.Value.Trim() is "false" or "0" || doc.Root?.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value.Trim() is "false" or "0") return false;
+            if (doc.Descendants(ns + "RunLevel").FirstOrDefault()?.Value.Trim() != "HighestAvailable") return false;
+            if (doc.Descendants(ns + "Arguments").FirstOrDefault()?.Value.Trim() != "--auto") return false;
             string start = trigger.Element(ns + "StartBoundary")?.Value ?? "";
             if (!DateTime.TryParse(start, CultureInfo.InvariantCulture, DateTimeStyles.None, out var st) || TimeOnly.FromDateTime(st) != TimeOf(s))
                 return false;

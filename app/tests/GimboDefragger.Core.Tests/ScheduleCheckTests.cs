@@ -65,6 +65,21 @@ public class ScheduleCheckTests
     }
 
     [Fact]
+    public void Task_disabled_or_changed_in_windows_is_not_accepted()
+    {
+        const string exe = @"C:\Tools\Gimbo Defragger.exe";
+        var s = new AppSettings { ScheduleEnabled = true, ScheduleFrequency = ScheduleFrequency.Daily };
+        string xml = WindowsTasks.ScheduleXml(s, exe), on = "<Enabled>true</Enabled>", off = "<Enabled>false</Enabled>";
+        int trigger = xml.IndexOf(on, StringComparison.Ordinal), task = xml.LastIndexOf(on, StringComparison.Ordinal);
+        Assert.True(trigger < task);
+        Assert.True(ScheduleCheck.Matches(xml.Remove(task, on.Length), s, exe)); // fehlt der Eintrag, gilt „an“
+        Assert.False(ScheduleCheck.Matches(xml.Remove(task, on.Length).Insert(task, off), s, exe));
+        Assert.False(ScheduleCheck.Matches(xml.Remove(trigger, on.Length).Insert(trigger, off), s, exe));
+        Assert.False(ScheduleCheck.Matches(xml.Replace("HighestAvailable", "LeastPrivilege"), s, exe));
+        Assert.False(ScheduleCheck.Matches(xml.Replace("--auto", "--tray"), s, exe));
+    }
+
+    [Fact]
     public void Task_and_check_read_the_same_time()
     {
         const string exe = @"C:\Tools\Gimbo Defragger.exe";
