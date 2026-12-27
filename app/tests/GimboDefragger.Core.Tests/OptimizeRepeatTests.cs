@@ -15,9 +15,11 @@ public class OptimizeRepeatTests
     // Fast voll: was erst die Nacharbeit zusammenfügte, hinterließ Löcher, die der nächste Lauf mit der Kette dahinter füllte
     [InlineData(5, 0.95)]
     [InlineData(11, 0.95)]
-    public void Optimizing_again_moves_nothing_with_default_settings(int seed, double fill)
+    // Überwiegend große alte Dateien: der zweite Lauf tauschte noch zwei neuere Videos
+    [InlineData(1, 0.5, 0.6)]
+    public void Optimizing_again_moves_nothing_with_default_settings(int seed, double fill, double large = 0)
     {
-        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 3000, Seed = seed, Fill = fill, Root = @"T:\" });
+        var vol = SimDemo.Create(new SimDemo.Options { TotalClusters = 400_000, Files = 3000, Seed = seed, Fill = fill, LargeShare = large, Root = @"T:\" });
         var s = new AppSettings();
         long Optimize()
         {
