@@ -13,14 +13,7 @@ public static class Palette
         return b;
     }
 
-    // Abzeichen mit weißem Symbol (Hinweisfenster, Bild der Windows-Benachrichtigung): mindestens 4,5:1 gegen Weiß.
-    public static readonly SolidColorBrush BadgeGreen = B("#238636");
-    public static readonly SolidColorBrush BadgeBlue = B("#1F6FEB");
-    public static readonly SolidColorBrush BadgeAmber = B("#9A6700");
-    public static readonly SolidColorBrush BadgeRed = B("#CF222E");
-
-
-    public static bool Light => ThemeBrushes.IsLight;
+    public static bool Light => Design.IsLight;
 
     public static Color Of(ClusterKind k) => Of(k, Light);
 
@@ -31,8 +24,8 @@ public static class Palette
 
     private static Color Accessible(ClusterKind k, bool light) => (k, light) switch
     {
-        (ClusterKind.Free, false) => Color.FromRgb(0x3A, 0x3D, 0x45),
-        (ClusterKind.Free, true) => Color.FromRgb(0xC9, 0xCE, 0xD7),
+        (ClusterKind.Free, false) => Color.FromRgb(0x23, 0x26, 0x2F),
+        (ClusterKind.Free, true) => Color.FromRgb(0xDD, 0xE1, 0xE8),
         (ClusterKind.MftZone, false) => Color.FromRgb(0x4A, 0x45, 0x60),
         (ClusterKind.MftZone, true) => Color.FromRgb(0xDC, 0xD6, 0xEC),
         (ClusterKind.File, false) => Color.FromRgb(0x3D, 0x8F, 0xD6),
@@ -55,8 +48,8 @@ public static class Palette
 
     private static Color Standard(ClusterKind k, bool light) => (k, light) switch
     {
-        (ClusterKind.Free, false) => Color.FromRgb(0x3A, 0x3D, 0x45),
-        (ClusterKind.Free, true) => Color.FromRgb(0xC9, 0xCE, 0xD7),
+        (ClusterKind.Free, false) => Color.FromRgb(0x23, 0x26, 0x2F),
+        (ClusterKind.Free, true) => Color.FromRgb(0xDD, 0xE1, 0xE8),
         (ClusterKind.MftZone, false) => Color.FromRgb(0x4A, 0x3F, 0x6B),
         (ClusterKind.MftZone, true) => Color.FromRgb(0xD9, 0xD0, 0xF2),
         (ClusterKind.File, false) => Color.FromRgb(0x4C, 0x8D, 0xF0),

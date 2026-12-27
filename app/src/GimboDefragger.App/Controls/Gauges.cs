@@ -3,13 +3,22 @@ using System.Windows.Media;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Fortschrittsring (0–100) mit runden Enden. Inhalt in der Mitte setzt die Seite per Grid darüber.</summary>
+/// <summary>Fortschrittsring (0–100) mit runden Enden, unten ein Viertel offen. Inhalt in der Mitte setzt die Seite per Grid darüber.</summary>
 public sealed class RingGauge : FrameworkElement
 {
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(double), typeof(RingGauge), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty ThicknessProperty = DependencyProperty.Register(nameof(Thickness), typeof(double), typeof(RingGauge), new FrameworkPropertyMetadata(10d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty BrushProperty = DependencyProperty.Register(nameof(Brush), typeof(Brush), typeof(RingGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty TrackBrushProperty = DependencyProperty.Register(nameof(TrackBrush), typeof(Brush), typeof(RingGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    // Winkel ab oben im Uhrzeigersinn
+    private const double Start = 225, Sweep = 270;
+
+    public RingGauge()
+    {
+        Loaded += (_, _) => { ThemeBrushes.Changed -= InvalidateVisual; ThemeBrushes.Changed += InvalidateVisual; };
+        Unloaded += (_, _) => ThemeBrushes.Changed -= InvalidateVisual;
+    }
 
     public double Value { get => (double)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public double Thickness { get => (double)GetValue(ThicknessProperty); set => SetValue(ThicknessProperty, value); }
@@ -20,21 +29,14 @@ public sealed class RingGauge : FrameworkElement
     {
         var size = Math.Min(ActualWidth, ActualHeight);
         if (size <= Thickness) return;
-        var brush = Brush ?? Tones.Accent;
         var r = (size - Thickness) / 2;
         var c = new Point(ActualWidth / 2, ActualHeight / 2);
-        var track = new Pen(TrackBrush ?? Tones.Tint(brush, 0.18), Thickness);
-        dc.DrawEllipse(null, track, c, r, r);
-        var v = double.IsNaN(Value) ? 0 : Math.Clamp(Value, 0, 100);
-        if (v <= 0) return;
-        var pen = new Pen(brush, Thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        if (v >= 99.95)
-        {
-            dc.DrawEllipse(null, pen, c, r, r);
-            return;
-        }
-        dc.DrawGeometry(null, pen, Arc(c, r, 0, v / 100 * 360));
+        dc.DrawGeometry(null, Round(TrackBrush ?? Design.Brush("Track")), Arc(c, r, Start, Start + Sweep));
+        var v = double.IsNaN(Value) ? 0 : Math.Clamp(Value, 0, 100) / 100;
+        if (v > 0.001) dc.DrawGeometry(null, Round(Brush ?? Design.Brush("AccentHi")), Arc(c, r, Start, Start + Sweep * v));
     }
+
+    private Pen Round(Brush brush) => new(brush, Thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
 
     internal static Point On(Point c, double r, double deg)
     {

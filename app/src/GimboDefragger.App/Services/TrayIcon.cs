@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls.Primitives;
@@ -109,7 +110,55 @@ public sealed class TrayIcon : IDisposable
         _iconImage = fresh;
         _iconPx = px;
         _shell.SetIcon(fresh.Handle);
+        _drawn = null;
+        FreeRing();
         old.Dispose(); // erst nach dem Umstellen, damit der Explorer nie ein freigegebenes Bild bekommt
+    }
+
+    private IntPtr _ring;
+    private (int Percent, bool Paused)? _drawn;
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+
+    private void FreeRing()
+    {
+        if (_ring != IntPtr.Zero) DestroyIcon(_ring);
+        _ring = IntPtr.Zero;
+    }
+
+    /// <summary>Während eines Laufs das Symbol mit Fortschrittsring zeigen, danach wieder das normale.</summary>
+    private void UpdateRing(TrayState s)
+    {
+        // in Zwanzigsteln: feinere Schritte sieht man bei 16 bis 32 Pixeln nicht
+        (int, bool)? want = s.Active ? ((int)(double.IsNaN(s.ListPercent) ? 0 : Math.Clamp(s.ListPercent, 0, 100)) / 5 * 5, s.Phase == TrayPhase.Paused) : null;
+        if (want == _drawn) return;
+        IntPtr old = _ring;
+        _ring = IntPtr.Zero;
+        if (want is { } w)
+            using (var bmp = Draw(_iconPx, w.Item1, w.Item2)) _ring = bmp.GetHicon();
+        _shell.SetIcon(_ring != IntPtr.Zero ? _ring : _iconImage.Handle);
+        _drawn = want;
+        if (old != IntPtr.Zero) DestroyIcon(old); // erst nach dem Umstellen
+    }
+
+    /// <summary>Kleines Logo im Ring, blau beim Laufen, gelb in der Pause; auf heller und dunkler Taskleiste lesbar.</summary>
+    internal static System.Drawing.Bitmap Draw(int px, int percent, bool paused)
+    {
+        var bmp = new System.Drawing.Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = System.Drawing.Graphics.FromImage(bmp);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        float width = Math.Max(2f, px / 8f), inner = width + Math.Max(1f, px / 16f);
+        var ring = new System.Drawing.RectangleF(width / 2, width / 2, px - width, px - width);
+        using (var track = new System.Drawing.Pen(System.Drawing.Color.FromArgb(110, 128, 136, 152), width)) g.DrawEllipse(track, ring);
+        using (var fill = new System.Drawing.Pen(paused ? System.Drawing.Color.FromArgb(0xE0, 0x9A, 0x1A) : System.Drawing.Color.FromArgb(0x4F, 0x8B, 0xEF), width))
+            g.DrawArc(fill, ring, -90, 3.6f * Math.Max(2, percent));
+        using var logo = LoadIcon(32);
+        using var image = logo.ToBitmap();
+        g.DrawImage(image, new System.Drawing.RectangleF(inner, inner, px - 2 * inner, px - 2 * inner));
+        return bmp;
     }
 
     private void OnMessage(int msg, int x, int y)
@@ -173,10 +222,10 @@ public sealed class TrayIcon : IDisposable
             if (_card is null)
             {
                 _card = new FlyoutWindow { Title = App.Title };
-                _card.MouseLeftButtonUp += (_, _) => { HideCard(); _host.Open(); };
+                _card.MouseLeftButtonUp += (_, e) => { if (Controls.TrayUi.InButton(e.OriginalSource as DependencyObject)) return; HideCard(); _host.Open(); };
                 _card.Closed += (_, _) => _card = null;
             }
-            _card.SetCard(TrayCard.Build(_host.State(), DateTime.Now));
+            _card.SetCard(BuildCard());
             _card.ShowAt(_shell.Bounds() ?? IconRect(), corner: false);
             _awaySince = 0;
             _buttonWasDown = true; // der Klick, der die Karte geöffnet hat, zählt nicht als Klick daneben
@@ -189,6 +238,13 @@ public sealed class TrayIcon : IDisposable
             HideCard();
         }
     }
+
+    private System.Windows.Controls.Border BuildCard() => TrayCard.Build(_host.State(), DateTime.Now, _host, (action, close) =>
+    {
+        if (close) HideCard();
+        action();
+        if (!close) _card?.SetCard(BuildCard());
+    });
 
     private void HideCard()
     {
@@ -214,9 +270,10 @@ public sealed class TrayIcon : IDisposable
         if (near || MovedRecently(1500)) _awaySince = 0;
         else if (_awaySince == 0) _awaySince = now;
         else if (now - _awaySince > AwayMs) { HideCard(); return; }
-        if (++_ticks % 7 == 0)
+        // nicht während die Maustaste gedrückt ist: der Knopf darunter würde ausgetauscht, der Klick ginge verloren
+        if (++_ticks % 7 == 0 && !down)
         {
-            try { card.SetCard(TrayCard.Build(_host.State(), DateTime.Now)); }
+            try { card.SetCard(BuildCard()); }
             catch { HideCard(); }
         }
     }
@@ -261,6 +318,7 @@ public sealed class TrayIcon : IDisposable
                 if (s.Slots.Count > 1) tip += " · " + L.T($"{s.Slots.Count} Laufwerke", $"{s.Slots.Count} drives");
             }
             _shell.Tip = tip;
+            UpdateRing(s);
         }
         catch
         {
@@ -278,6 +336,7 @@ public sealed class TrayIcon : IDisposable
         HideCard();
         if (_menu is { IsOpen: true } m) m.IsOpen = false;
         _shell.Dispose();
+        FreeRing();
         _iconImage.Dispose();
     }
 }

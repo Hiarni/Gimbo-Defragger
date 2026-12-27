@@ -1,3 +1,4 @@
+using GimboDefragger.App.Controls;
 using GimboDefragger.App.ViewModels;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
@@ -26,17 +27,17 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
             Stage = running.Count == 1 ? running[0].Phase.Split("  (")[0] : L.T("Pflege", "Maintenance"),
             AutoPaused = paused && vm.AutoPaused,
             BatteryPaused = paused && vm.BatteryPaused,
-            Profile = running.Count == 0 && !busy ? DriveCount(vm.Drives.Count(d => d.Supported)) : "",
             ListPercent = vm.OverallProgress * 100,
             Done = done,
             Total = total,
             // Wartende Laufwerke haben noch nicht begonnen: keine Werte aus ihrem vorigen Lauf zeigen
             Slots = running.Select(d => d.State == DriveState.Queued
-                ? new TraySlot($"{d.Name} · {L.T("wartet", "queued")}", 0, true, "", 0)
-                : new TraySlot($"{d.Name} · {d.Phase.Split("  (")[0]}", d.Progress * 100, false, d.SpeedText, d.RemainingSeconds)).ToList(),
+                ? new TraySlot(d.Name, L.T("wartet", "queued"), 0, true, "", 0)
+                : new TraySlot(d.Name, d.Phase.Split("  (")[0], d.Progress * 100, false, d.SpeedText, d.RemainingSeconds)).ToList(),
+            Drives = phase != TrayPhase.Ready ? [] : vm.Drives.Where(d => d.Supported).Select(d => Row(d, vm.Settings)).ToList(),
             RemainingSeconds = running.Count == 0 ? null : running.Max(d => d.State == DriveState.Queued ? 0 : d.RemainingSeconds),
             Status = vm.StatusLine,
-            LastRun = last == null ? "" : $"{last.Time} · {last.Drive} · {last.Job}",
+            LastRun = last == null ? "" : $"{last.Time} · {last.Drive} · {last.Job}" + (last.FragBefore.Length > 0 ? " · " + $"{last.FragBefore} {last.FragAfter}".Replace(' ', '\u00A0') : ""),
             Update = vm.UpdateAvailable ? vm.UpdateStatus : "",
             CanStart = vm.CanWork && running.Count == 0 && !busy,
             // dieselbe Entscheidung wie „Alle pausieren“ im Fenster (TRIM und Windows-Optimierung lassen sich nicht anhalten)
@@ -90,5 +91,14 @@ internal sealed class AppTrayHost(App app, MainViewModel vm) : ITrayHost
 
     public void Exit() => app.ExitApp();
 
-    private static string DriveCount(int n) => n == 1 ? L.T("1 Laufwerk", "1 drive") : L.T($"{n} Laufwerke", $"{n} drives");
+    /// <summary>Wert dieser Sitzung, sonst der letzte bekannte; Ton wie das Urteil auf der Laufwerksseite.</summary>
+    private static TrayDrive Row(DriveViewModel d, AppSettings settings)
+    {
+        double? frag = d.FragUnknown ? null : d.Stats?.Fragmentation ?? d.Known?.Fragmentation;
+        double? limit = d.FragUnknown ? null : d.Stats?.ActionableFragmentation ?? d.Known?.ForLimit;
+        var tone = limit is not { } f ? UiTone.Neutral
+            : d.IsSsd ? f < 0.02 ? UiTone.Ok : UiTone.Info
+            : MainViewModel.FragLevel(f, settings.AutoMinFragmentation) switch { 0 => UiTone.Ok, 1 => UiTone.Warn, _ => UiTone.Error };
+        return new TrayDrive(d.Name, frag, tone);
+    }
 }

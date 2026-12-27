@@ -3,7 +3,7 @@ using System.Windows.Media;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Flächenfarben, mindestens 3:1 auf hellem und dunklem Grund; wechseln beim Designwechsel selbst. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".</summary>
+/// <summary>Flächenfarben, auf beiden Designs mindestens 3:1; die Pinsel kommen aus <see cref="ThemeBrushes"/> und folgen dem Design. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".</summary>
 public static class Tones
 {
     static Tones()
@@ -13,14 +13,11 @@ public static class Tones
             foreach (var name in new[] { nameof(Accent), nameof(Purple), nameof(Amber), nameof(Pink), nameof(Green), nameof(Teal), nameof(Slate), nameof(Red), nameof(Neutral) })
                 StaticPropertyChanged?.Invoke(null, new PropertyChangedEventArgs(name));
         };
-        ThemeBrushes.Ensure();
     }
 
     public static event EventHandler<PropertyChangedEventArgs>? StaticPropertyChanged;
 
-    public static bool IsLight => ThemeBrushes.IsLight;
-
-    /// <summary>Akzentfarbe der App (folgt Design und Windows-Akzent), als Fläche/Symbol mindestens 3:1.</summary>
+    /// <summary>Hauptfarbe für Balken und Diagramme (Blau), als Fläche/Symbol mindestens 3:1.</summary>
     public static SolidColorBrush Accent => ThemeBrushes.Series[0];
 
     public static SolidColorBrush Purple => ThemeBrushes.Series[1];

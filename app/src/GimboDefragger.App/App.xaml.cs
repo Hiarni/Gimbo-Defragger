@@ -10,7 +10,6 @@ using GimboDefragger.App.ViewModels;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
-using Wpf.Ui.Appearance;
 
 namespace GimboDefragger.App;
 
@@ -120,6 +119,7 @@ public partial class App
     }
     private AppRelease? _release;
     private bool _mapStyles;
+    private bool _checkShots;
     /// <summary>Screenshots: Laufwerke wie nach dem Start ohne Analyse fotografieren (nur zwei Bilder).</summary>
     private bool _noAnalysis;
 
@@ -151,6 +151,7 @@ public partial class App
         bool tray = Has(args, "--tray");
         bool restart = Has(args, "--restart");
         _mapStyles = Has(args, "--map-styles");
+        _checkShots = Has(args, "--kontrolle");
         _noAnalysis = Has(args, "--ohne-analyse");
         string? lang = null;
         for (int i = 0; i < args.Length - 1; i++)
@@ -235,7 +236,6 @@ public partial class App
             Dialog.Info(ex.Exception.Message, DialogKind.Warning);
         };
 
-        ThemeBrushes.Ensure();
         Controls.Palette.ColorBlind = _settings.ColorBlindMap;
         ApplyTheme();
 
@@ -260,10 +260,11 @@ public partial class App
             ExitRequested = ExitApp,
         };
         MainWindow = _win;
-        // „Wie Windows“: den Systemwechsel erst jetzt mit Fenster beobachten (ApplyTheme lief oben noch ohne Fenster)
-        if (_settings.Theme == ThemeChoice.System) SystemThemeWatcher.Watch(_win);
-        // der Watcher hört erst ab Loaded zu: im Infobereich gestartet, verpasste er einen Wechsel bis zum ersten Öffnen
-        _win.Loaded += (_, _) => { if (_settings.Theme == ThemeChoice.System) ApplySystemTheme(onlyIfChanged: true); };
+        // „Wie Windows“: Wechsel zwischen hell und dunkel sofort übernehmen, auch im Infobereich
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_settings.Theme == ThemeChoice.System && Design.IsLight != SystemIsLight()) ApplyTheme();
+        });
         // Legende nach jedem Designwechsel neu einhängen, auch wenn Windows selbst hell/dunkel umstellt
         ThemeBrushes.Changed += () => _vm?.ThemeChanged();
         _vm.ApplyTheme = ApplyTheme;
@@ -488,8 +489,9 @@ public partial class App
         // auch eine Analyse oder Vorbereitung zählt: sonst könnten während des Beendens noch Läufe starten
         if (_vm != null && _vm.AnyRunning && ScreenshotFolder == null && !_stopConfirmed)
         {
-            if (!Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und beenden?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
-                                "Optimizations are still running. Stop safely and exit?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
+            if (!Dialog.Ask(L.T("Sicher anhalten und beenden?\n\nEs laufen noch Optimierungen. Jede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
+                                "Stop safely and exit?\n\nOptimizations are still running. Every file stays valid; the rest will be done next time."),
+                            L.T("Anhalten und beenden", "Stop and exit"), L.T("Weiterlaufen lassen", "Keep running")))
                 return;
             if (_exiting) return; // während der Frage beendet schon ein anderer Weg
         }
@@ -577,8 +579,9 @@ public partial class App
             if (_exiting) return false;
             if (exe.Length == 0
                 || (_vm != null && _vm.AnyRunning && !_stopConfirmed
-                    && !Dialog.Ask(L.T("Es laufen noch Optimierungen. Sicher anhalten und neu starten?\n\nJede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
-                                       "Optimizations are still running. Stop safely and restart?\n\nEvery file stays valid; the rest will be done next time."), DialogKind.Question))
+                    && !Dialog.Ask(L.T("Sicher anhalten und neu starten?\n\nEs laufen noch Optimierungen. Jede Datei bleibt gültig, der Rest wird beim nächsten Mal erledigt.",
+                                       "Stop safely and restart?\n\nOptimizations are still running. Every file stays valid; the rest will be done next time."),
+                                   L.T("Anhalten und neu starten", "Stop and restart"), L.T("Weiterlaufen lassen", "Keep running")))
                 || _exiting) // während der Frage kam Beenden oder Deinstallieren
             {
                 SettingsArchive.DiscardPending(); // eine bereitgelegte Wiederherstellung käme sonst irgendwann später überraschend
@@ -662,35 +665,14 @@ public partial class App
         }
     }
 
-    private void ApplyTheme()
-    {
-        var window = MainWindow;
-        if (_settings.Theme == ThemeChoice.System)
-        {
-            if (window != null) SystemThemeWatcher.Watch(window);
-            ApplySystemTheme(onlyIfChanged: false);
-        }
-        else
-        {
-            if (window != null) SystemThemeWatcher.UnWatch(window);
-            ApplicationThemeManager.Apply(_settings.Theme == ThemeChoice.Light ? ApplicationTheme.Light : ApplicationTheme.Dark);
-        }
-        // kein eigenes ThemeBrushes.Refresh: Apply meldet Changed, darüber frischt ThemeBrushes auf und hängt die Legende neu ein
-    }
+    private void ApplyTheme() => Design.Apply(_settings.Theme == ThemeChoice.System ? SystemIsLight() : _settings.Theme == ThemeChoice.Light);
 
-    /// <summary>Wie der Watcher von Wpf.Ui: Glow und Captured Motion sind dunkel, Kontrastdesigns Hochkontrast. GetSystemTheme liest nur einen
-    /// Zwischenspeicher, den ohne beobachtetes Fenster (Start im Infobereich) niemand auffrischt.</summary>
-    private static void ApplySystemTheme(bool onlyIfChanged)
+    /// <summary>App-Modus von Windows; bei Kontrastdesigns zählt deren Fensterfarbe („Kontrast Weiß“ ist hell).</summary>
+    private static bool SystemIsLight()
     {
-        SystemThemeManager.UpdateSystemThemeCache();
-        var want = ApplicationThemeManager.GetSystemTheme() switch
-        {
-            SystemTheme.Dark or SystemTheme.Glow or SystemTheme.CapturedMotion => ApplicationTheme.Dark,
-            // „Kontrast Weiß“ hell: die eigenen Farben (ThemeBrushes) kennen nur hell und dunkel, auf Weiß wären die dunklen unlesbar
-            SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack => ApplicationTheme.HighContrast,
-            _ => ApplicationTheme.Light,
-        };
-        if (!onlyIfChanged || ApplicationThemeManager.GetAppTheme() != want) ApplicationThemeManager.Apply(want);
+        if (SystemParameters.HighContrast) return Contrast.Luminance(SystemColors.WindowColor) > 0.5;
+        try { return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is not 0; }
+        catch { return true; }
     }
 
     /// <summary>Aufgabenplanung der Reihe nach im Hintergrund: schtasks kann Sekunden dauern, die feste Reihenfolge verhindert, dass schnelles Umschalten Anlegen und Löschen vertauscht.</summary>
@@ -739,6 +721,15 @@ public partial class App
             case Notifier.ActionUpdate:
                 ShowMainWindow();
                 _win?.ShowPage("settings");
+                break;
+            case Notifier.ActionReports:
+                ShowMainWindow();
+                _win?.ShowPage("reports");
+                break;
+            case not null when action.StartsWith(Notifier.ActionSmart, StringComparison.Ordinal):
+                ShowMainWindow();
+                _win?.ShowPage("drives");
+                _vm?.ShowSmartOf(action[Notifier.ActionSmart.Length..]);
                 break;
             case Notifier.ActionInstall:
                 _ = InstallUpdateAsync();
@@ -1468,8 +1459,9 @@ public partial class App
                             "Please wait until the running optimizations are finished.\n\nOr turn on “Continue after a restart” in the settings, then they carry on by themselves after the update."));
             return false;
         }
-        if (!Dialog.Ask(L.T($"Die laufenden Optimierungen werden sicher angehalten, Gimbo wird auf Version {release.VersionText} aktualisiert, und danach geht es von selbst weiter.\n\nSchon Erledigtes bleibt erledigt. Jetzt aktualisieren?",
-                            $"The running optimizations are stopped safely, Gimbo is updated to version {release.VersionText}, and afterwards they carry on by themselves.\n\nWhat is done stays done. Update now?"), DialogKind.Question))
+        if (!Dialog.Ask(L.T($"Jetzt auf Version {release.VersionText} aktualisieren?\n\nDie laufenden Optimierungen werden sicher angehalten und gehen nach dem Update von selbst weiter. Schon Erledigtes bleibt erledigt.",
+                            $"Update to version {release.VersionText} now?\n\nThe running optimizations are stopped safely and carry on by themselves after the update. What is done stays done."),
+                        L.T("Jetzt aktualisieren", "Update now"), L.T("Später", "Later")))
             return false;
         _stopConfirmed = true;
         return true;
@@ -1517,6 +1509,14 @@ public partial class App
                 await Task.Delay(ms);
                 for (int i = 0; i < 300 && vm.Drives.Any(d => d.State == DriveState.Analyzing); i++) await Task.Delay(100);
                 await Task.Delay(500);
+            }
+
+            if (_checkShots)
+            {
+                vm.Selected = vm.Drives.First(d => d.Letter == "D:");
+                await Settle(1500);
+                await CheckShotsAsync(win, vm, folder);
+                return;
             }
 
             if (_mapStyles)
@@ -1687,8 +1687,8 @@ public partial class App
                 }
                 catch (Exception ex) { Debug.WriteLine(ex); }
             }
-            win.Width = 1040;
-            win.Height = 800;
+            win.Width = win.MinWidth;
+            win.Height = win.MinHeight;
             await Task.Delay(700);
             Save(win, Path.Combine(folder, "berichte-schmal.png"));
             win.Width = 1440;
@@ -1723,8 +1723,8 @@ public partial class App
             Save(win, Path.Combine(folder, "ueber-update.png"));
             vm.UpdateAvailable = false;
             win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = false;
-            win.Width = 1040;
-            win.Height = 800;
+            win.Width = win.MinWidth;
+            win.Height = win.MinHeight;
             win.SettingsPage.ShowTab(1);
             await Task.Delay(700);
             Save(win, Path.Combine(folder, "einstellungen-schmal.png"));
@@ -1767,18 +1767,7 @@ public partial class App
             vm.UpdateAvailable = false;
             win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = false;
             win.SettingsPage.ShowTab(0);
-            var rwLight = new Views.DriveRulesWindow(_settings, vm.Drives.First(d => d.Letter == "D:"))
-            {
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                Left = -32000,
-                Top = -32000,
-                ShowActivated = false,
-                ShowInTaskbar = false,
-            };
-            rwLight.Show();
-            await Task.Delay(700);
-            Save(rwLight, Path.Combine(folder, "regeln-hell.png"));
-            rwLight.Close();
+            await CheckShotsAsync(win, vm, folder);
         }
         catch (Exception ex)
         {
@@ -1792,18 +1781,70 @@ public partial class App
         }
     }
 
+    /// <summary>Kontrollbilder (nicht für die README): jede Seite, jedes Nebenfenster, Karten und Meldungen in beiden Designs, auch klein und mit schmaler Leiste.</summary>
+    private async Task CheckShotsAsync(MainWindow win, MainViewModel vm, string folder)
+    {
+        async Task Aside(Window w, string name)
+        {
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Left = w.Top = -32000;
+            w.ShowActivated = w.ShowInTaskbar = false;
+            w.Show();
+            await Task.Delay(500);
+            Save(w, Path.Combine(folder, name));
+            w.Close();
+        }
+        var drive = vm.Drives.First(d => d.Letter == "D:");
+        foreach (var light in new[] { true, false })
+        {
+            string end = light ? "hell" : "dunkel";
+            _settings.Theme = light ? ThemeChoice.Light : ThemeChoice.Dark;
+            ApplyTheme();
+            foreach (var small in new[] { false, true })
+            {
+                win.Width = small ? win.MinWidth : 1440;
+                win.Height = small ? win.MinHeight : 900;
+                vm.SidebarLabels = !small;
+                foreach (var page in new[] { "drives", "schedule", "history", "reports" })
+                {
+                    win.ShowPage(page);
+                    await Task.Delay(page == "drives" ? 1200 : 450);
+                    Save(win, Path.Combine(folder, $"pruef-{page}-{(small ? "klein-" : "")}{end}.png"));
+                }
+                win.ShowPage("settings");
+                for (int i = 0; i < 5; i++)
+                {
+                    win.SettingsPage.ShowTab(i);
+                    await Task.Delay(350);
+                    Save(win, Path.Combine(folder, $"pruef-settings{i}-{(small ? "klein-" : "")}{end}.png"));
+                }
+            }
+            await Aside(new Views.DriveRulesWindow(_settings, drive), $"pruef-regeln-{end}.png");
+            await Aside(new Views.SmartWindow(vm.Drives.First(d => d.Letter == "E:")), $"pruef-smart-{end}.png");
+            await Aside(new Views.LicensesWindow(), $"pruef-lizenzen-{end}.png");
+            await Aside(new DialogWindow(L.T("Alle Laufwerke stoppen?\n\nBereits verschobene Dateien bleiben an ihrem neuen Platz.", "Stop all drives?\n\nFiles already moved stay in their new place."), DialogKind.Question, L.T("Alle stoppen", "Stop all"), L.T("Weiterlaufen lassen", "Keep running"), true, false), $"pruef-frage-{end}.png");
+            await Aside(new DialogWindow(L.T("Verlauf löschen?\n\nDie Einträge lassen sich nicht wiederherstellen.", "Delete the history?\n\nThe entries cannot be restored."), DialogKind.Warning, L.T("Verlauf löschen", "Delete history"), L.T("Behalten", "Keep"), true, true), $"pruef-loeschen-{end}.png");
+            SaveElement(TrayCard.Build(AppTrayHost.Snapshot(vm), DateTime.Now), Path.Combine(folder, $"pruef-tray-bereit-{end}.png"));
+            foreach (var kind in Enum.GetValues<NoticeKind>())
+                SaveElement(NoticeCard.Build(new Notice(kind, L.T("Pflege fertig", "Maintenance done"), L.T("D: Daten: 1 816 Dateien verschoben\nE: Archiv: nichts zu tun", "D: Data: 1,816 files moved\nE: Archive: nothing to do"))
+                {
+                    CanInstallUpdate = true,
+                    Extra = kind == NoticeKind.Warning ? (L.T("SMART-Werte", "SMART values"), "") : null,
+                    Counts = kind == NoticeKind.Done ? new RunCounts(2, 1, 1, 1, "D: 24 % → 0 %") : null,
+                }, _ => { }, () => { }), Path.Combine(folder, $"pruef-hinweis-{kind}-{end}.png"));
+        }
+    }
+
     public static void Save(Window win, string file)
     {
         var root = (FrameworkElement)win.Content;
         root.UpdateLayout();
-        var dpi = VisualTreeHelper.GetDpi(win);
-        int w = (int)Math.Ceiling(root.ActualWidth * dpi.DpiScaleX), h = (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY);
-        var rtb = new RenderTargetBitmap(w, h, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
-        // Grund wie Mica (das Fenster selbst wird nicht mitgerendert)
+        var rtb = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * 2), (int)Math.Ceiling(root.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+        // Grund des Fensters (das Fenster selbst wird nicht mitgerendert)
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            var back = Current.TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black;
+            var back = Design.Brush("Bg0");
             dc.DrawRectangle(back, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
         }
         rtb.Render(dv);
@@ -1816,7 +1857,7 @@ public partial class App
         var host = new System.Windows.Controls.Border
         {
             Padding = new Thickness(24),
-            Background = Current.TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black,
+            Background = Design.Brush("Bg0"),
             Child = e,
         };
         host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

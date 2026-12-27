@@ -16,10 +16,13 @@ public partial class SmartWindow
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };
         var h = drive.Health ?? new DriveHealth();
         Title = $"SMART · {drive.Name}";
-        Bar.Title = Title;
-        Head.Title = L.T("Alle SMART-Werte", "All SMART values");
-        Head.Subtitle = $"{drive.Name} · {drive.Info.Model} · {h.Summary}";
-        Head.Tone = h.State switch { HealthState.Good => UiTone.Ok, HealthState.Warning => UiTone.Warn, HealthState.Bad => UiTone.Error, _ => UiTone.Neutral };
+        Bar.Text = Title.ToUpper(L.Culture);
+        Head.Kicker = $"{drive.Name} · {drive.KindText}";
+        Head.Subtitle = drive.Info.Model;
+        var tone = h.State switch { HealthState.Good => UiTone.Ok, HealthState.Warning => UiTone.Warn, HealthState.Bad => UiTone.Error, _ => UiTone.Neutral };
+        Head.SetResourceReference(UiPageHeader.KickerBrushProperty, UiTheme.Key(tone));
+        State.Text = h.Summary;
+        State.Tone = tone;
         if (h.NvmeValues.Count > 0)
         {
             NvmeList.ItemsSource = h.NvmeValues;

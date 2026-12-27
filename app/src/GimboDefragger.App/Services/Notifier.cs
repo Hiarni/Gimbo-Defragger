@@ -21,6 +21,9 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
 {
     public RunCounts? Counts { get; init; }
     public bool CanInstallUpdate { get; init; }
+
+    /// <summary>Zusätzlicher Knopf vor „Öffnen“ (Beschriftung, Aktion).</summary>
+    public (string Label, string Action)? Extra { get; init; }
     public DateTime Time { get; init; } = DateTime.Now;
 
     /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter; leer: eigener Eintrag.</summary>
@@ -35,7 +38,7 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
 /// </summary>
 public sealed class Notifier : IDisposable
 {
-    public const string ActionOpen = "open", ActionUpdate = "update", ActionInstall = "install";
+    public const string ActionOpen = "open", ActionUpdate = "update", ActionInstall = "install", ActionReports = "reports", ActionSmart = "smart:";
 
     private readonly Action<string> _activated;
     private readonly Dispatcher _dispatcher;
@@ -116,7 +119,7 @@ public sealed class Notifier : IDisposable
         if (!shown && (!userDisabled || n.Kind is NoticeKind.Warning or NoticeKind.Error)) ShowWindow(n);
     }
 
-    /// <summary>Knöpfe eines Hinweises (Beschriftung, Aktion). Der erste ist der Hauptknopf.</summary>
+    /// <summary>Knöpfe eines Hinweises (Beschriftung, Aktion), der Hauptknopf zuerst.</summary>
     public static List<(string Label, string Action)> Buttons(Notice n)
     {
         var list = new List<(string, string)>();
@@ -128,6 +131,7 @@ public sealed class Notifier : IDisposable
                 break;
             case NoticeKind.Done or NoticeKind.Warning or NoticeKind.Error:
                 list.Add((L.T("Öffnen", "Open"), ActionOpen));
+                if (n.Extra is { } extra) list.Add(extra);
                 break;
         }
         return list;
@@ -233,7 +237,8 @@ public sealed class Notifier : IDisposable
 
     private static string StatusLogo(string folder, NoticeKind kind)
     {
-        var file = Path.Combine(folder, $"status-{kind.ToString().ToLowerInvariant()}-v1.png");
+        var file = Path.Combine(folder, $"status-{kind.ToString().ToLowerInvariant()}-v2.png");
+        try { File.Delete(file.Replace("-v2", "-v1")); } catch { }
         if (!File.Exists(file)) ToastImages.SavePng(ToastImages.StatusLogo(kind), 48, 48, file);
         return file;
     }

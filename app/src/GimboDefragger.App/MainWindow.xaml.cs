@@ -3,7 +3,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using GimboDefragger.App.Controls;
+using GimboDefragger.App.Services;
 using GimboDefragger.App.ViewModels;
+using GimboDefragger.Core.Util;
+using Wpf.Ui.Controls;
 
 namespace GimboDefragger.App;
 
@@ -16,6 +20,8 @@ public partial class MainWindow
         Vm = vm;
         vm.NavigateRequested += ShowPage;
         vm.ResetWindowRequested += ResetPlacement;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.SidebarLabels)) ShowSidebar(); };
+        ShowSidebar();
         IsVisibleChanged += (_, _) => vm.WindowVisible = IsVisible && WindowState != WindowState.Minimized;
         StateChanged += (_, _) =>
         {
@@ -64,6 +70,41 @@ public partial class MainWindow
         else if (sender == NavReports) ShowPage("reports");
         else if (sender == NavSettings) ShowPage("settings");
     }
+
+    private void OnSidebarToggle(object sender, RoutedEventArgs e) => Vm.SidebarLabels = !Vm.SidebarLabels;
+
+    /// <summary>Seitenleiste mit Namen (92 breit) oder schmal nur mit Symbolen (64).</summary>
+    private void ShowSidebar()
+    {
+        bool labels = Vm.SidebarLabels;
+        Nav.SetLabels(Sidebar, labels);
+        Sidebar.Width = labels ? 92 : 64;
+        SidebarToggle.Icon = new SymbolIcon(labels ? SymbolRegular.PanelLeftContract24 : SymbolRegular.PanelLeftExpand24);
+        string name = labels ? L.T("Nur Symbole zeigen", "Show icons only") : L.T("Namen unter den Symbolen zeigen", "Show names below the icons");
+        SidebarToggle.ToolTip = name;
+        System.Windows.Automation.AutomationProperties.SetName(SidebarToggle, name);
+        FitSidebar(Sidebar.ActualHeight);
+    }
+
+    private void OnSidebarSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged) FitSidebar(e.NewSize.Height);
+    }
+
+    private void FitSidebar(double height)
+    {
+        if (height <= 0) return;
+        bool labels = Nav.GetLabels(Sidebar);
+        var (item, logo, tight) = SidebarLayout.For(height, labels);
+        Logo.Height = logo;
+        LogoImage.Width = LogoImage.Height = logo < 60 ? 28 : labels ? 34 : 30;
+        Nav.SetTight(Sidebar, tight);
+        Nav.SetItemHeight(Sidebar, item);
+    }
+
+    /// <summary>Schmales Fenster: neben Danach, Pause und Stopp bleibt der Stand als Text, der Balken fällt weg.</summary>
+    private void OnTitleAreaSizeChanged(object sender, SizeChangedEventArgs e) =>
+        RunBar.Visibility = e.NewSize.Width >= 1180 ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnExit(object sender, RoutedEventArgs e)
     {

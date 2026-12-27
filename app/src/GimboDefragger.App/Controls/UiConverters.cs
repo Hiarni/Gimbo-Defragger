@@ -29,7 +29,7 @@ public static class UiConverters
         UiTone.Info => ThemeBrushes.Info,
         UiTone.Purple => ThemeBrushes.Purple,
         UiTone.Orange => ThemeBrushes.Orange,
-        UiTone.Accent => ThemeBrushes.AccentText,
+        UiTone.Teal => ThemeBrushes.Teal,
         _ => ThemeBrushes.TextPrimary,
     });
 
@@ -56,7 +56,7 @@ public static class UiConverters
         DriveState.Idle => UiTone.Neutral,
         DriveState.Analyzing => UiTone.Info,
         DriveState.Queued => UiTone.Purple,
-        DriveState.Running => UiTone.Accent,
+        DriveState.Running => UiTone.Info,
         DriveState.Paused => UiTone.Warn,
         DriveState.Done => UiTone.Ok,
         DriveState.Failed => UiTone.Error,
@@ -64,7 +64,7 @@ public static class UiConverters
         HealthState.Warning => UiTone.Warn,
         HealthState.Bad => UiTone.Error,
         HealthState.Unknown => UiTone.Neutral,
-        MediaKind.Hdd => UiTone.Accent,
+        MediaKind.Hdd => UiTone.Teal,
         MediaKind.Ssd => UiTone.Info,
         MediaKind.Unknown => UiTone.Neutral,
         bool b when parameter is not null => Enum.TryParse<UiTone>(parameter.Split('|')[b ? 0 : 1], out var t) ? t : UiTone.Neutral,

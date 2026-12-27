@@ -83,9 +83,10 @@ public static class ReportWriter
         var h = d.Health;
         var sb = new StringBuilder();
         Head(sb, ReportKind.Drive, d.Name, L.T("Laufwerksbericht", "Drive report"), d.Name,
-            $"{d.LongDetail} · {Fmt.Bytes(i.TotalBytes)}");
+            $"{d.KindText} · {d.LongDetail}",
+            h == null ? "" : $"<span class=\"pill {HealthClass(h.State)}\">{E(h.Summary)}</span>");
 
-        sb.Append($"<div class=\"card\"><h2>{E(L.T("Zustand", "Status"))}</h2><div class=\"grid\">");
+        sb.Append("<div class=\"grid\">");
         if (s == null && d.Supported)
         {
             // in dieser Sitzung nicht analysiert: den letzten bekannten Stand zeigen, sonst ausdrücklich „nicht analysiert“
@@ -112,12 +113,11 @@ public static class ReportWriter
         Kpi(sb, L.T("Frei", "Free"), Fmt.Bytes(i.FreeBytes), Fmt.Percent((double)i.FreeBytes / Math.Max(1, i.TotalBytes), 0));
         if (h != null) Kpi(sb, L.T("Gesundheit", "Health"), h.Summary, h.Temperature is { } t ? $"{t} °C" : "", HealthClass(h.State));
         sb.Append("</div>");
-        if (d.Blocked) sb.Append($"<p class=\"sub\">{E(d.BlockedText)}</p>");
-        sb.Append("</div>");
+        if (d.Blocked) sb.Append($"<div class=\"card sub\">{E(d.BlockedText)}</div>");
 
         if (model?.Map is { } map)
         {
-            sb.Append($"<div class=\"card\"><h2>{E(L.T("Karte", "Map"))}</h2><img class=\"map\" src=\"data:image/png;base64,{MapBase64(map, 100, 40, 9)}\" alt=\"\">");
+            sb.Append($"<div class=\"card\"><h2>{E(L.T("Karte", "Map"))}</h2>{MapTag(map, 100, 40, 9)}");
             Legend(sb, map);
             sb.Append("</div>");
         }
@@ -159,7 +159,7 @@ public static class ReportWriter
         int todo = verdicts.Count(v => v == true);
         int unrated = verdicts.Count(v => v == null);
 
-        sb.Append($"<div class=\"card\"><h2>{E(L.T("Auf einen Blick", "At a glance"))}</h2><div class=\"grid\">");
+        sb.Append("<div class=\"grid\">");
         int hddCount = drives.Count(d => d.IsHdd), ssdCount = drives.Count(d => d.IsSsd);
         Kpi(sb, L.T("Laufwerke", "Drives"), Fmt.Number(drives.Count),
             L.T($"{hddCount} HDD · {ssdCount} SSD", $"{hddCount} HDD · {ssdCount} SSD"));
@@ -181,7 +181,7 @@ public static class ReportWriter
         Kpi(sb, L.T("Gesundheit auffällig", "Health issues"), Fmt.Number(warn), healthHint, warn > 0 ? "err" : noHealth > 0 ? "" : "ok");
         Kpi(sb, L.T("Läufe (30 Tage)", "Runs (30 days)"), Fmt.Number(recent.Count),
             L.T($"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} verschoben", $"{Fmt.Bytes(recent.Sum(e => e.BytesMoved))} moved"));
-        sb.Append("</div></div>");
+        sb.Append("</div>");
 
         sb.Append($"<div class=\"card\"><h2>{E(L.T("Laufwerke", "Drives"))}</h2><table><tr><th>{E(L.T("Laufwerk", "Drive"))}</th><th>{E(L.T("Art", "Type"))}</th><th class=\"r\">{E(L.T("Größe", "Size"))}</th><th class=\"r\">{E(L.T("Frei", "Free"))}</th><th class=\"r\">{E(L.T("Fragmentierung", "Fragmentation"))}</th><th>{E(L.T("Gesundheit", "Health"))}</th><th>{E(L.T("Letzter Lauf", "Last run"))}</th><th>{E(L.T("Empfehlung", "Advice"))}</th></tr>");
         foreach (var d in drives)
@@ -206,7 +206,7 @@ public static class ReportWriter
         {
             sb.Append($"<div class=\"card\"><h2>{E(L.T("Karten", "Maps"))}</h2><div class=\"maps\">");
             foreach (var d in withMap)
-                sb.Append($"<figure><img class=\"map\" src=\"data:image/png;base64,{MapBase64(d.Model!.Map!, 60, 22, 6)}\" alt=\"\"><figcaption><b>{E(d.Name)}</b> · {E(d.Stats is { } st ? Fmt.Percent(st.Fragmentation) : "")}</figcaption></figure>");
+                sb.Append($"<figure>{MapTag(d.Model!.Map!, 60, 22, 6)}<figcaption><b>{E(d.Name)}</b> · {E(d.Stats is { } st ? Fmt.Percent(st.Fragmentation) : "")}</figcaption></figure>");
             sb.Append("</div>");
             Legend(sb, withMap[0].Model!.Map!, all: true);
             sb.Append("</div>");
@@ -248,7 +248,7 @@ public static class ReportWriter
         Head(sb, ReportKind.Runs, L.T($"Läufe, {range}", $"Runs, {range}"), L.T("Laufbericht", "Run report"), L.T($"Läufe: {range}", $"Runs: {range}"),
             runs.Count > 0 ? $"{Time(runs[^1].Time)} – {Time(runs[0].Time)}" : L.T("keine Läufe im Zeitraum", "no runs in this period"));
 
-        sb.Append($"<div class=\"card\"><h2>{E(L.T("Zusammenfassung", "Summary"))}</h2><div class=\"grid\">");
+        sb.Append("<div class=\"grid\">");
         Kpi(sb, L.T("Läufe", "Runs"), Fmt.Number(runs.Count), L.T($"{runs.Count(e => e.Automatic)} automatisch", $"{runs.Count(e => e.Automatic)} automatic"));
         Kpi(sb, L.T("Dateien verschoben", "Files moved"), Fmt.Number(real.Sum(e => e.FilesMoved)), Fmt.Bytes(real.Sum(e => e.BytesMoved)));
         Kpi(sb, L.T("Laufzeit gesamt", "Total time"), Fmt.Duration(TimeSpan.FromTicks(runs.Sum(e => e.Duration.Ticks))));
@@ -259,7 +259,7 @@ public static class ReportWriter
         Kpi(sb, "TRIM", Fmt.Number(real.Count(e => e.Job == JobKind.Retrim && !e.Cancelled)), L.T("Läufe", "runs"));
         int problems = runs.Count(e => e.Failed) + runs.Count(e => e.Cancelled);
         Kpi(sb, L.T("Fehler / gestoppt", "Errors / stopped"), $"{runs.Count(e => e.Failed)} / {runs.Count(e => e.Cancelled)}", "", problems == 0 ? "ok" : "warn");
-        sb.Append("</div></div>");
+        sb.Append("</div>");
 
         var byDrive = runs.GroupBy(e => e.Drive).OrderBy(g => g.Key).ToList();
         if (byDrive.Count > 0)
@@ -344,12 +344,13 @@ public static class ReportWriter
         return null;
     }
 
-    private static void Kpi(StringBuilder sb, string label, string value, string hint = "", string cls = "") =>
-        sb.Append($"<div class=\"kpi\"><div class=\"l\">{E(label)}</div><div class=\"v {cls}\">{E(value)}</div><div class=\"h\">{E(hint)}</div></div>");
+    private static string Hex(string key, bool light) => Design.Color(key, light) is var c && c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
 
-    private static void Head(StringBuilder sb, ReportKind kind, string subject, string kindText, string title, string sub)
+    private static void Kpi(StringBuilder sb, string label, string value, string hint = "", string cls = "") =>
+        sb.Append($"<div class=\"kpi\"><div class=\"l\">{E(label)}</div><div class=\"v {cls}{(value.Length > 14 ? " long" : "")}\">{E(value)}</div><div class=\"h\">{E(hint)}</div></div>");
+
+    private static void Head(StringBuilder sb, ReportKind kind, string subject, string kindText, string title, string sub, string pill = "")
     {
-        string icon = IconBase64();
         sb.Append($$"""
             <!DOCTYPE html>
             <html lang="{{(L.German ? "de" : "en")}}"><head><meta charset="utf-8">
@@ -357,42 +358,56 @@ public static class ReportWriter
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>Gimbo Defragger – {{E(kindText)}}: {{E(title)}}</title>
             <style>
-            :root { color-scheme: light dark; --bg:#f3f3f3; --card:#fff; --text:#1b1b1b; --muted:#5f6368; --line:#e3e3e3; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --info:{{ThemeBrushes.InfoHex.Light}}; --accent:#0b7a75; }
-            @media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#f3f3f3; --muted:#b4b4b4; --line:#3a3a3a; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --info:{{ThemeBrushes.InfoHex.Dark}}; --accent:#4fd1c5; } }
-            body { font-family: "Segoe UI Variable", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 32px; }
-            .wrap { max-width: 1100px; margin: 0 auto; }
-            header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
-            header img { width: 56px; height: 56px; }
-            .kind { color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-            h1 { font-size: 26px; margin: 2px 0; font-weight: 600; } h2 { font-size: 16px; margin: 0 0 12px; font-weight: 600; }
-            .sub { color: var(--muted); font-size: 13px; }
-            .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin-bottom: 14px; break-inside: avoid; }
-            .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-            .kpi { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
-            .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 18px; font-weight: 600; } .kpi .h { color: var(--muted); font-size: 11px; }
+            :root { color-scheme: light dark; --bg:{{Hex("Bg0", true)}}; --bg1:{{Hex("Bg1", true)}}; --card:{{Hex("Bg2", true)}}; --line:{{Hex("Stroke", true)}}; --text:{{Hex("Text1", true)}}; --muted:{{Hex("Text2", true)}}; --faint:{{Hex("Text3", true)}}; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --info:{{ThemeBrushes.InfoHex.Light}}; --teal:{{ThemeBrushes.TealHex.Light}}; --purple:{{ThemeBrushes.PurpleHex.Light}}; --amber:{{ThemeBrushes.OrangeHex.Light}}; }
+            @media (prefers-color-scheme: dark) { :root { --bg:{{Hex("Bg0", false)}}; --bg1:{{Hex("Bg1", false)}}; --card:{{Hex("Bg2", false)}}; --line:{{Hex("Stroke", false)}}; --text:{{Hex("Text1", false)}}; --muted:{{Hex("Text2", false)}}; --faint:{{Hex("Text3", false)}}; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --info:{{ThemeBrushes.InfoHex.Dark}}; --teal:{{ThemeBrushes.TealHex.Dark}}; --purple:{{ThemeBrushes.PurpleHex.Dark}}; --amber:{{ThemeBrushes.OrangeHex.Dark}}; } }
+            * { box-sizing: border-box; }
+            body { font: 13.5px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 32px 40px; }
+            .wrap { max-width: 1180px; margin: 0 auto; }
+            header { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; } header > div { flex: 1; min-width: 0; }
+            .caps, .kind, th, .kpi .l { font: 600 11.5px/1.4 Bahnschrift, "DIN Alternate", sans-serif; letter-spacing: .2px; text-transform: uppercase; color: var(--faint); }
+            .kind.overall { color: var(--purple); } .kind.drive { color: var(--teal); } .kind.runs { color: var(--info); }
+            h1 { font: 600 30px/1.25 "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 2px 0 3px; }
+            h2 { font: 600 16px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0 0 14px; }
+            .sub { color: var(--muted); font-size: 12.5px; }
+            .pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 4px 11px; font-size: 12.5px; white-space: nowrap; }
+            .pill::before, .kpi .l::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+            .pill.ok::before { background: var(--ok); } .pill.warn::before { background: var(--warn); } .pill.err::before { background: var(--err); }
+            .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+            .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(210px, 22%), 1fr)); gap: 16px; margin-bottom: 16px; }
+            .grid:has(> :nth-child(6):last-child) { grid-template-columns: repeat(auto-fit, minmax(max(210px, 30%), 1fr)); }
+            .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; break-inside: avoid; }
+            .kpi .l { display: flex; align-items: center; gap: 8px; }
+            .kpi:nth-child(4n+1) .l::before { background: var(--teal); } .kpi:nth-child(4n+2) .l::before { background: var(--info); }
+            .kpi:nth-child(4n+3) .l::before { background: var(--purple); } .kpi:nth-child(4n) .l::before { background: var(--amber); }
+            .kpi .v { font: 600 26px/1.3 Bahnschrift, "DIN Alternate", sans-serif; margin-top: 4px; } .kpi .v.long { font-size: 18px; line-height: 1.9; }
+            .kpi .h { color: var(--muted); font-size: 12px; min-height: 18px; }
             table { width: 100%; border-collapse: collapse; font-size: 13px; }
-            th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 8px; }
-            td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; } td.r, th.r { text-align: right; white-space: nowrap; }
+            th { text-align: left; padding: 0 10px 8px; }
+            td { border-top: 1px solid var(--line); padding: 8px 10px; vertical-align: top; } td.r, th.r { text-align: right; white-space: nowrap; }
+            td.r { padding-top: 10px; padding-bottom: 6px; font-family: Bahnschrift, "DIN Alternate", sans-serif; font-weight: 600; }
+            tr { break-inside: avoid; }
             td.path { word-break: break-all; }
-            .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; } .err { color: var(--err); font-weight: 600; } .info { color: var(--info); }
-            .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; margin-top: 10px; }
-            .legend span i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-            .map { width: 100%; image-rendering: pixelated; border-radius: 6px; }
-            .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
-            figure { margin: 0; } figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
-            footer { color: var(--muted); font-size: 12px; margin-top: 18px; }
-            @media print { body { padding: 0; background: #fff; } .card { border-color: #ccc; } }
+            .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); } .info { color: var(--info); } td.ok, td.warn, td.err { font-weight: 600; }
+            .pill.ok, .pill.warn, .pill.err { color: var(--text); }
+            .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin-top: 14px; }
+            .legend span i { background: var(--hell); display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+            @media (prefers-color-scheme: dark) { .legend span i { background: var(--dunkel); } }
+            .map { width: 100%; image-rendering: pixelated; border-radius: 6px; display: block; }
+            .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+            figure { margin: 0; } figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+            footer { display: flex; align-items: center; gap: 9px; color: var(--faint); font-size: 12px; margin-top: 22px; } footer img { width: 20px; height: 20px; }
+            @media print { body { padding: 0; background: #fff; } .card, .kpi { border-color: #ccc; } }
             </style></head><body><div class="wrap">
-            <header><img src="data:image/png;base64,{{icon}}" alt=""><div>
-            <div class="kind">{{E(kindText)}}</div>
+            <header><div>
+            <div class="kind {{kind.ToString().ToLowerInvariant()}}">{{E(kindText)}}</div>
             <h1>{{E(title)}}</h1>
             <div class="sub">{{E(sub)}} · {{E(L.T("erstellt", "created"))}} {{Time(DateTime.Now)}}</div>
-            </div></header>
+            </div>{{pill}}</header>
             """);
     }
 
     private static void Foot(StringBuilder sb, string? extra) =>
-        sb.Append($"<footer>Gimbo Defragger {E(MainViewModel.AppVersion)}{(string.IsNullOrEmpty(extra) ? "" : " · " + E(extra))}</footer></div></body></html>");
+        sb.Append($"<footer><img src=\"data:image/png;base64,{IconBase64()}\" alt=\"\">Gimbo Defragger {E(MainViewModel.AppVersion)}{(string.IsNullOrEmpty(extra) ? "" : " · " + E(extra))}</footer></div></body></html>");
 
     private static void Legend(StringBuilder sb, ClusterMap map, bool all = false)
     {
@@ -401,9 +416,9 @@ public static class ReportWriter
         foreach (var k in Palette.Legend)
         {
             if (!all && totals[(int)k] == 0) continue;
-            var c = Palette.Of(k, false);
+            Color c = Palette.Of(k, true), dark = Palette.Of(k, false);
             string share = all ? "" : " " + Fmt.Percent((double)totals[(int)k] / Math.Max(1, map.TotalClusters));
-            sb.Append($"<span><i style=\"background:#{c.R:X2}{c.G:X2}{c.B:X2}\"></i>{E(ClusterKinds.Name(k))}{E(share)}</span>");
+            sb.Append($"<span><i style=\"--hell:#{c.R:X2}{c.G:X2}{c.B:X2};--dunkel:#{dark.R:X2}{dark.G:X2}{dark.B:X2}\"></i>{E(ClusterKinds.Name(k))}{E(share)}</span>");
         }
         sb.Append("</div>");
     }
@@ -450,7 +465,7 @@ public static class ReportWriter
     {
         try
         {
-            var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/icon-256.png"));
+            var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboDefragger;component/Assets/tray-64.png"));
             using var ms = new MemoryStream();
             info!.Stream.CopyTo(ms);
             return Convert.ToBase64String(ms.ToArray());
@@ -462,7 +477,12 @@ public static class ReportWriter
     }
 
     /// <summary>Karte als flaches Bild in kräftigen Farben (lesbar auf hellem und dunklem Grund), höchstens <paramref name="cols"/> × <paramref name="maxRows"/> Kacheln; je Kachel die häufigste Art, Fragmentiertes gewinnt schon ab einem Viertel, damit es nicht verschwindet.</summary>
-    private static string MapBase64(ClusterMap map, int cols, int maxRows, int cell)
+    /// <summary>Karte in beiden Designs: freie Kästchen wären sonst im hellen Bericht fast schwarz.</summary>
+    private static string MapTag(ClusterMap map, int cols, int maxRows, int cell) =>
+        $"<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, false)}\">" +
+        $"<img class=\"map\" src=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, true)}\" alt=\"\"></picture>";
+
+    private static string MapBase64(ClusterMap map, int cols, int maxRows, int cell, bool light)
     {
         const int gap = 1;
         int cells = Math.Max(1, map.Cells);
@@ -482,7 +502,7 @@ public static class ReportWriter
                 int n = to - from, best = 0;
                 for (int k = 1; k < count.Length; k++) if (count[k] > count[best]) best = k;
                 if (count[(int)ClusterKind.Fragmented] * 4 >= n && count[(int)ClusterKind.Fragmented] > 0) best = (int)ClusterKind.Fragmented;
-                var col = Palette.Of((ClusterKind)best, false);
+                var col = Palette.Of((ClusterKind)best, light);
                 int argb = unchecked((int)(0xFF000000 | (uint)(col.R << 16 | col.G << 8 | col.B)));
                 int x0 = idx % cols * (cell + gap), y0 = idx / cols * (cell + gap);
                 for (int y = 0; y < cell; y++)

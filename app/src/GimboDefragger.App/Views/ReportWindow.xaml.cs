@@ -7,14 +7,13 @@ using System.Windows.Threading;
 using GimboDefragger.Core.Automation;
 using GimboDefragger.Core.Util;
 using Microsoft.Web.WebView2.Core;
-using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace GimboDefragger.App.Views;
 
 /// <summary>Bericht im eigenen Fenster (WebView2) mit Suche, Zoom, Druck, PDF. Der Bericht darf nur sich selbst anzeigen: Links nach außen
 /// gehen in den Browser, Entwicklerwerkzeuge sind aus. Hell/Dunkel folgt der App (prefers-color-scheme).</summary>
-public partial class ReportWindow : FluentWindow
+public partial class ReportWindow : Controls.AppWindow
 {
     private static readonly Dictionary<string, ReportWindow> OpenWindows = new(StringComparer.OrdinalIgnoreCase);
     private static Task<CoreWebView2Environment>? _environment;
@@ -153,8 +152,7 @@ public partial class ReportWindow : FluentWindow
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            var back = Application.Current.TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black;
-            dc.DrawRectangle(back, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+            dc.DrawRectangle(Controls.Design.Brush("Bg0"), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
             dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
             dc.PushClip(new RectangleGeometry(area, 7, 7));
             dc.DrawImage(web, area);
@@ -183,7 +181,6 @@ public partial class ReportWindow : FluentWindow
         InitializeComponent();
         string subject = meta?.Subject ?? Path.GetFileNameWithoutExtension(path);
         Title = L.T("Bericht · ", "Report · ") + subject;
-        Bar.Title = Title;
         Head.Text = subject;
         Head.ToolTip = path;
         if (meta != null)
@@ -191,6 +188,7 @@ public partial class ReportWindow : FluentWindow
             // Art und Symbol wie in der Liste der Berichte
             var row = new ViewModels.ReportRow(meta);
             Badge.Symbol = row.Symbol;
+            Badge.Tone = row.Tone;
             Sub.Text = $"{row.KindText} · {meta.Created.ToString(L.German ? "dd.MM.yyyy · HH:mm" : "yyyy-MM-dd · HH:mm", L.Culture)}";
         }
         else Sub.Text = Path.GetFileName(path);
@@ -204,17 +202,18 @@ public partial class ReportWindow : FluentWindow
         SizeChanged += (_, e) => Narrow(e.NewSize.Width < NarrowBelow);
         Loaded += async (_, _) => await InitAsync();
         PreviewKeyDown += OnKeys;
-        ApplicationThemeManager.Changed += OnThemeChanged;
+        Controls.ThemeBrushes.Changed += OnThemeChanged;
         Closed += (_, _) =>
         {
             _closed = true;
-            ApplicationThemeManager.Changed -= OnThemeChanged;
+            Controls.ThemeBrushes.Changed -= OnThemeChanged;
             _statusTimer.Stop();
             try { Web.Dispose(); } catch { }
         };
     }
 
-    private static bool Dark => !Controls.ThemeBrushes.IsLight; // auch dunkle Kontrastdesigns (HighContrast)
+    /// <summary>Grund der Seite wie im Bericht: kein Aufblitzen, bevor er gezeichnet ist.</summary>
+    private static System.Drawing.Color Back => Controls.Design.Color("Bg0") is var c ? System.Drawing.Color.FromArgb(c.R, c.G, c.B) : default;
 
     private async Task InitAsync()
     {
@@ -225,8 +224,7 @@ public partial class ReportWindow : FluentWindow
             _environment ??= CoreWebView2Environment.CreateAsync(null, data,
                 new CoreWebView2EnvironmentOptions { Language = L.German ? "de-DE" : "en-US" });
             var env = await _environment;
-            // Hintergrund wie die App: kein weißes Aufblitzen im dunklen Design, bevor der Bericht gezeichnet ist
-            Web.DefaultBackgroundColor = Dark ? System.Drawing.Color.FromArgb(32, 32, 32) : System.Drawing.Color.FromArgb(243, 243, 243);
+            Web.DefaultBackgroundColor = Back;
             await Web.EnsureCoreWebView2Async(env);
             var core = Web.CoreWebView2;
             var s = core.Settings;
@@ -323,18 +321,18 @@ public partial class ReportWindow : FluentWindow
     private void ApplyTheme()
     {
         if (Web.CoreWebView2 is not { } core) return;
-        Web.DefaultBackgroundColor = Dark ? System.Drawing.Color.FromArgb(32, 32, 32) : System.Drawing.Color.FromArgb(243, 243, 243);
-        core.Profile.PreferredColorScheme = Dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
+        Web.DefaultBackgroundColor = Back;
+        core.Profile.PreferredColorScheme = Controls.Design.IsLight ? CoreWebView2PreferredColorScheme.Light : CoreWebView2PreferredColorScheme.Dark;
     }
 
-    private void OnThemeChanged(ApplicationTheme theme, Color accent)
+    private void OnThemeChanged()
     {
         try { ApplyTheme(); }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
-    /// <summary>Darunter passt die volle Leiste nicht (etwa 830 DIP); ein halber 1920er-Bildschirm bei 125 % hat 768.</summary>
-    private const double NarrowBelow = 1000;
+    /// <summary>Darunter passt die volle Leiste nicht (rund 860 DIP und der Name); ein halber 1920er-Bildschirm bei 125 % hat 768.</summary>
+    private const double NarrowBelow = 1120;
 
     private bool? _narrow;
 
@@ -352,8 +350,6 @@ public partial class ReportWindow : FluentWindow
         foreach (var (b, text) in new[] { (BtnPrint, L.T("Drucken", "Print")), (BtnPdf, "PDF") })
         {
             b.Content = on ? null : text;
-            if (on) b.Padding = new Thickness(7);
-            else b.ClearValue(PaddingProperty);
         }
     }
 

@@ -200,6 +200,9 @@ public sealed class AppSettings
     /// <summary>0 kompakt (nur Name), 1 normal, 2 ausführlich.</summary>
     public int DriveListMode { get; set; } = 1;
 
+    /// <summary>Seitenleiste mit Namen unter den Symbolen (sonst schmal, nur Symbole).</summary>
+    public bool SidebarLabels { get; set; } = true;
+
     /// <summary>Ab dieser Größe wandert eine Datei bei HDDs nach hinten.</summary>
     public int LargeFileMb { get; set; } = 256;
 

@@ -1,7 +1,8 @@
-<ui:FluentWindow
+<c:AppWindow
     x:Class="GimboDefragger.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="clr-namespace:GimboDefragger.App.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:l="clr-namespace:GimboDefragger.App"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -14,95 +15,129 @@
     MinWidth="1120"
     MinHeight="680"
     d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-    ExtendsContentIntoTitleBar="True"
+    CaptionHeight="52"
     Icon="pack://application:,,,/Assets/GimboDefragger.ico"
-    TextOptions.TextFormattingMode="Display"
-    WindowBackdropType="Mica"
-    WindowCornerPreference="Round"
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
-    <ui:FluentWindow.Resources>
-        <Style x:Key="Nav" TargetType="RadioButton">
-            <Setter Property="Width" Value="68" />
-            <Setter Property="Height" Value="58" />
-            <Setter Property="Margin" Value="0,0,0,4" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Grid>
-                            <Border x:Name="Bd" Margin="4,0" Background="Transparent" CornerRadius="6" />
-                            <Border x:Name="Pill" Width="3" Height="18" Margin="4,0,0,0" HorizontalAlignment="Left" Background="{DynamicResource AccentFillColorDefaultBrush}" CornerRadius="1.5" Visibility="Collapsed" />
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <ui:SymbolIcon x:Name="Ico" HorizontalAlignment="Center" FontSize="20" Foreground="{TemplateBinding Foreground}" Symbol="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
-                                <TextBlock Margin="0,3,0,0" HorizontalAlignment="Center" FontSize="10.5" Foreground="{TemplateBinding Foreground}" Text="{TemplateBinding Content}" />
-                            </StackPanel>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                                <Setter TargetName="Ico" Property="Filled" Value="True" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </ui:FluentWindow.Resources>
-
     <Grid x:Name="Root">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="Gimbo Defragger">
-            <ui:TitleBar.Icon>
-                <ui:ImageIcon Source="pack://application:,,,/Assets/icon-32.png" />
-            </ui:TitleBar.Icon>
-        </ui:TitleBar>
+        <!-- Hintergrund: Punktraster und zwei Lichtscheine -->
+        <Canvas Grid.Column="1" ClipToBounds="True" IsHitTestVisible="False">
+            <Rectangle Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Canvas}}" Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Canvas}}" Fill="{DynamicResource DotGrid}" />
+            <Ellipse Canvas.Top="-420" Canvas.Right="-320" Width="1100" Height="760" Fill="{DynamicResource Glow1}" />
+            <Ellipse Canvas.Bottom="-380" Canvas.Left="-200" Width="900" Height="600" Fill="{DynamicResource Glow2}" />
+        </Canvas>
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="76" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <DockPanel Margin="4,4,4,12">
-                <StackPanel DockPanel.Dock="Bottom">
-                    <RadioButton x:Name="NavSettings" Content="{l:T 'Optionen', 'Settings'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.Settings24}" ToolTip="{l:T 'Einstellungen', 'Settings'}" Checked="OnNav" />
-                    <RadioButton Content="{l:T 'Beenden', 'Exit'}" GroupName="exit" IsChecked="False" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.Power24}" ToolTip="{l:T 'Programm beenden', 'Exit the program'}" Click="OnExit" />
+        <Border x:Name="Sidebar" Width="92" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0" SizeChanged="OnSidebarSizeChanged">
+            <DockPanel>
+                <Grid x:Name="Logo" Height="76" DockPanel.Dock="Top">
+                    <Image x:Name="LogoImage" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Assets/tray-256.png" />
+                </Grid>
+                <StackPanel Margin="0,0,0,8" DockPanel.Dock="Bottom">
+                    <ui:Button x:Name="SidebarToggle" Margin="0,4" HorizontalAlignment="Center" Appearance="Transparent" Click="OnSidebarToggle" Icon="{ui:SymbolIcon PanelLeftContract24}" />
+                    <RadioButton x:Name="NavSettings" Checked="OnNav" Content="{l:T 'Einstellungen', 'Settings'}" Style="{StaticResource NavItem}" Tag="{x:Static ui:SymbolRegular.Settings24}" ToolTip="{l:T 'Einstellungen', 'Settings'}" />
+                    <RadioButton Click="OnExit" Content="{l:T 'Beenden', 'Exit'}" GroupName="exit" Style="{StaticResource NavItem}" Tag="{x:Static ui:SymbolRegular.Power24}" ToolTip="{l:T 'Programm beenden', 'Exit the program'}" />
                 </StackPanel>
                 <StackPanel>
-                    <RadioButton x:Name="NavDrives" Content="{l:T 'Laufwerke', 'Drives'}" GroupName="nav" IsChecked="True" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.Storage24}" ToolTip="{l:T 'Laufwerke: Karte, Zustand, Optimieren', 'Drives: map, status, optimize'}" Checked="OnNav" />
-                    <RadioButton x:Name="NavSchedule" Content="{l:T 'Zeitplan', 'Schedule'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.CalendarClock24}" ToolTip="{l:T 'Zeitplan und Automatik', 'Schedule and automation'}" Checked="OnNav" />
-                    <RadioButton x:Name="NavHistory" Content="{l:T 'Verlauf', 'History'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.History24}" ToolTip="{l:T 'Verlauf aller Läufe', 'History of all runs'}" Checked="OnNav" />
-                    <RadioButton x:Name="NavReports" Content="{l:T 'Berichte', 'Reports'}" GroupName="nav" Style="{StaticResource Nav}" Tag="{x:Static ui:SymbolRegular.DocumentBulletList24}" ToolTip="{l:T 'Berichte erstellen und ansehen', 'Create and view reports'}" Checked="OnNav" />
+                    <RadioButton x:Name="NavDrives" Checked="OnNav" Content="{l:T 'Laufwerke', 'Drives'}" IsChecked="True" Style="{StaticResource NavItem}" Tag="{x:Static ui:SymbolRegular.HardDrive20}" ToolTip="{l:T 'Laufwerke: Karte, Zustand, Optimieren', 'Drives: map, status, optimize'}" />
+                    <RadioButton x:Name="NavSchedule" Checked="OnNav" Content="{l:T 'Zeitplan', 'Schedule'}" Style="{StaticResource NavItem}" Tag="{x:Static ui:SymbolRegular.CalendarClock24}" ToolTip="{l:T 'Zeitplan und Automatik', 'Schedule and automation'}" />
+                    <RadioButton x:Name="NavHistory" Checked="OnNav" Content="{l:T 'Verlauf', 'History'}" Style="{StaticResource NavItem}" Tag="{x:Static ui:SymbolRegular.History24}" ToolTip="{l:T 'Verlauf aller Läufe', 'History of all runs'}" />
+                    <RadioButton x:Name="NavReports" Checked="OnNav" Content="{l:T 'Berichte', 'Reports'}" Style="{StaticResource NavItem}" Tag="{x:Static ui:SymbolRegular.DocumentText24}" ToolTip="{l:T 'Berichte erstellen und ansehen', 'Create and view reports'}" />
                 </StackPanel>
             </DockPanel>
+        </Border>
 
-            <Grid Grid.Column="1" Margin="8,4,0,0">
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Titelleiste: bereit = Überblick, sonst Stand aller Läufe mit Danach, Pause und Stopp -->
+            <DockPanel x:Name="TitleArea" SizeChanged="OnTitleAreaSizeChanged">
+                <c:CaptionButtons DockPanel.Dock="Right" />
+                <StackPanel Margin="0,0,10,0" VerticalAlignment="Center" DockPanel.Dock="Right" Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding AfterVisible, Converter={StaticResource NotVis}}">
+                        <Button Command="{Binding NavigateCommand}" CommandParameter="drives" Style="{StaticResource TitleChip}">
+                            <StackPanel Orientation="Horizontal">
+                                <c:UiDot Width="6" Height="6" Margin="0,0,7,0" Tone="Teal" />
+                                <TextBlock Margin="0,0,7,0" VerticalAlignment="Center" Padding="0" Style="{StaticResource Caps}" Text="{l:T 'LAUFWERKE', 'DRIVES'}" />
+                                <TextBlock VerticalAlignment="Center" Padding="0" Style="{StaticResource Num}" Text="{Binding Drives.Count, Mode=OneWay}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ShowFlaggedCommand}" Style="{StaticResource TitleChip}" ToolTip="{l:T 'Laufwerke mit auffälligen Gesundheitswerten zeigen', 'Show drives with health warnings'}" Visibility="{Binding HasFlagged, Converter={StaticResource Vis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <c:UiDot Width="6" Height="6" Margin="0,0,7,0" Tone="{Binding FlaggedTone}" />
+                                <TextBlock Margin="0,0,7,0" VerticalAlignment="Center" Padding="0" Style="{StaticResource Caps}" Text="{l:T 'AUFFÄLLIG', 'WARNINGS'}" />
+                                <TextBlock VerticalAlignment="Center" Padding="0" Style="{StaticResource Num}" Text="{Binding FlaggedCount, Mode=OneWay}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding NavigateCommand}" CommandParameter="schedule" Style="{StaticResource TitleChip}" ToolTip="{Binding NextRunTip}">
+                            <StackPanel Orientation="Horizontal">
+                                <c:UiDot Width="6" Height="6" Margin="0,0,7,0" Tone="Info" />
+                                <TextBlock Margin="0,0,7,0" VerticalAlignment="Center" Padding="0" Style="{StaticResource Caps}" Text="{l:T 'ZEITPLAN', 'SCHEDULE'}" />
+                                <TextBlock VerticalAlignment="Center" Padding="0" Style="{StaticResource Num}" Text="{Binding NextRunShort}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <Border Margin="0,0,8,0" Padding="10,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Pill}" ToolTip="{Binding AfterTip}" Visibility="{Binding AfterVisible, Converter={StaticResource Vis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource Caps}" Text="{l:T 'DANACH', 'AFTERWARDS'}" />
+                            <ComboBox MinWidth="0" MinHeight="0" Padding="8,4,4,5" Background="Transparent" BorderThickness="0" SelectedIndex="{Binding AfterThisRunIndex}" AutomationProperties.Name="{l:T 'Danach', 'Afterwards'}">
+                                <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
+                                <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
+                                <ComboBoxItem Content="{l:T 'Energie sparen', 'Sleep'}" />
+                                <ComboBoxItem Content="{l:T 'Ruhezustand', 'Hibernate'}" />
+                                <ComboBoxItem Content="{l:T 'Herunterfahren', 'Shut down'}" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding AnyRunning, Converter={StaticResource Vis}}">
+                        <ui:Button Margin="0,0,8,0" Command="{Binding PauseAllCommand}" Content="{Binding PauseAllLabel}" IsEnabled="{Binding CanPauseAll}">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="{Binding PauseAllSymbol}" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                        <ui:Button Margin="0,0,8,0" Appearance="Danger" Command="{Binding StopAllCommand}" Content="{l:T 'Alle stoppen', 'Stop all'}" Icon="{ui:SymbolIcon Stop24}" />
+                    </StackPanel>
+                    <Button Command="{Binding RefreshDrivesCommand}" Style="{StaticResource TitleChip}" ToolTip="{l:T 'Laufwerke neu einlesen', 'Reload drives'}" AutomationProperties.Name="{l:T 'Laufwerke neu einlesen', 'Reload drives'}">
+                        <ui:SymbolIcon FontSize="14" Foreground="{DynamicResource Text2}" Symbol="ArrowClockwise24" />
+                    </Button>
+                </StackPanel>
+
+                <Grid Margin="40,0,12,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding AfterVisible, Converter={StaticResource NotVis}}">
+                        <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource Text2}" Style="{StaticResource Caps}" Text="GIMBO DEFRAGGER" />
+                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Caps}" Text="{x:Static vm:MainViewModel.AppVersion}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding AfterVisible, Converter={StaticResource Vis}}">
+                        <c:UiDot Width="7" Height="7" Margin="0,0,9,0" Tone="Ok" />
+                        <TextBlock x:Name="RunTitle" Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding RunTitle}" Visibility="{Binding RunTitle, Converter={StaticResource TextVis}}" />
+                        <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding RunningText}" />
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding AnyRunning, Converter={StaticResource Vis}}">
+                            <TextBlock MinWidth="34" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="14" Style="{StaticResource Num}" Text="{Binding RunPercent}" />
+                            <ProgressBar x:Name="RunBar" Width="150" VerticalAlignment="Center" Value="{Binding OverallProgress, Mode=OneWay}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+
+            <Grid Grid.Row="1">
                 <views:DrivesView x:Name="DrivesPage" />
                 <views:ScheduleView x:Name="SchedulePage" Visibility="Collapsed" />
                 <views:HistoryView x:Name="HistoryPage" Visibility="Collapsed" />
                 <views:ReportsView x:Name="ReportsPage" Visibility="Collapsed" />
                 <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />
 
-                <ui:InfoBar
-                    Margin="0,0,24,16"
-                    VerticalAlignment="Bottom"
-                    IsClosable="False"
-                    IsOpen="{Binding CanWork, Converter={StaticResource Not}}"
-                    Message="{l:T 'Gimbo Defragger braucht Administratorrechte, um Laufwerke zu lesen und zu ordnen. Bitte über die EXE starten und die Rückfrage bestätigen.', 'Gimbo Defragger needs administrator rights to read and organize drives. Please start it via the EXE and confirm the prompt.'}"
-                    Severity="Warning"
-                    Title="{l:T 'Keine Administratorrechte', 'No administrator rights'}" />
+                <!-- deckender Grund unter der getönten Meldung, sie liegt über der Seite -->
+                <Border Margin="40,0,40,20" VerticalAlignment="Bottom" Background="{DynamicResource Bg1}" CornerRadius="10" Visibility="{Binding CanWork, Converter={StaticResource NotVis}}">
+                    <c:UiInfoBar Text="{l:T 'Keine Administratorrechte: Gimbo Defragger braucht sie, um Laufwerke zu lesen und zu ordnen. Bitte über die EXE starten und die Rückfrage bestätigen.', 'No administrator rights: Gimbo Defragger needs them to read and organize drives. Please start it via the EXE and confirm the prompt.'}" Tone="Warn" />
+                </Border>
             </Grid>
         </Grid>
     </Grid>
-</ui:FluentWindow>
+</c:AppWindow>

@@ -5,7 +5,7 @@ using System.Windows.Input;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Fokusrahmen nur an Bedienelementen (Knöpfe, Felder, Listeneinträge), dort im runden Stil von WPF-UI; sonst keiner (kein gestrichelter Rahmen nach Alt+Tab).</summary>
+/// <summary>Fokusrahmen nur an Bedienelementen (Knöpfe, Felder, Listeneinträge), dort im runden Stil der App; sonst keiner (kein gestrichelter Rahmen nach Alt+Tab).</summary>
 public static class FocusFrames
 {
     private static Style? _rounded;
@@ -32,7 +32,7 @@ public static class FocusFrames
             return;
         }
         // eigene Vorlagen (Navigation, Segmente, Wochentage, Listen) hätten sonst den alten gestrichelten Rahmen
-        _rounded ??= Application.Current?.TryFindResource("DefaultControlFocusVisualStyle") as Style;
+        _rounded ??= Application.Current?.TryFindResource("RoundFocus") as Style;
         if (_rounded != null && fe.FocusVisualStyle != _rounded && IsSystemDefault(fe)) fe.FocusVisualStyle = _rounded;
     }
 

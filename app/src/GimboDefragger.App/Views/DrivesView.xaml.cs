@@ -78,7 +78,7 @@ public partial class DrivesView : UserControl
         return true;
     }
 
-    /// <summary>Menü „Weitere Aktionen“ unter dem Knopf.</summary>
+    /// <summary>Menü „Mehr“ unter dem Knopf.</summary>
     private void OnMore(object sender, RoutedEventArgs e)
     {
         if (_vm?.Selected is not { } d) return;
@@ -122,7 +122,7 @@ public partial class DrivesView : UserControl
         menu.IsOpen = true;
     }
 
-    /// <summary>Gesundheits-Chip beim Ring: zur SMART-Karte rollen.</summary>
+    /// <summary>Gesundheits-Chip im Kopf: zur SMART-Karte rollen.</summary>
     private void OnHealthChip(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         HealthCard.BringIntoView();

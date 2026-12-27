@@ -1,7 +1,12 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using GimboDefragger.App.Controls;
 using GimboDefragger.Core.Util;
+using Wpf.Ui.Controls;
+using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace GimboDefragger.App;
 
@@ -12,18 +17,17 @@ public enum DialogKind
     Warning,
 }
 
-/// <summary>Statt MessageBox: deren Knöpfe folgen der Windows-Sprache statt der App-Sprache, und sie bleibt bei dunkler App hell. Texte kommen übersetzt (L.T).</summary>
+/// <summary>Statt MessageBox: deren Knöpfe folgen der Windows-Sprache, und sie bleibt bei dunkler App hell. Texte kommen übersetzt (L.T).</summary>
 internal static class Dialog
 {
-    /// <summary>Ja/Nein. <paramref name="defaultNo"/>: Enter wählt „Nein“ (für Löschen und Ähnliches).</summary>
-    public static bool Ask(string text, DialogKind kind = DialogKind.Question, bool defaultNo = false) =>
-        Show(text, kind, L.T("Ja", "Yes"), L.T("Nein", "No"), defaultNo);
+    /// <summary>Rückfrage; die Knöpfe sagen, was passiert. <paramref name="defaultNo"/>: Enter wählt den ungefährlichen. <paramref name="danger"/>: löscht oder ersetzt etwas, roter Knopf.</summary>
+    public static bool Ask(string text, string yes, string no, DialogKind kind = DialogKind.Question, bool defaultNo = false, bool danger = false) =>
+        Show(new DialogWindow(text, kind, yes, no, defaultNo || danger, danger));
 
-    public static void Info(string text, DialogKind kind = DialogKind.Info) => Show(text, kind, "OK", null, false);
+    public static void Info(string text, DialogKind kind = DialogKind.Info) => Show(new DialogWindow(text, kind, L.T("Schließen", "Close"), null, false, false));
 
-    private static bool Show(string text, DialogKind kind, string yes, string? no, bool defaultNo)
+    private static bool Show(DialogWindow window)
     {
-        var window = new DialogWindow(text, kind, yes, no, defaultNo);
         if (FindOwner() is { } owner)
         {
             // Während des Schließens (Rückfrage beim Beenden) ist das Hauptfenster noch gültig; scheitert es doch, ohne Besitzer.
@@ -42,101 +46,70 @@ internal static class Dialog
     }
 }
 
-internal sealed class DialogWindow : Window
+internal sealed class DialogWindow : AppWindow
 {
-    private readonly System.Windows.Controls.Button _default;
-
-    public DialogWindow(string text, DialogKind kind, string yes, string? no, bool defaultNo)
+    public DialogWindow(string text, DialogKind kind, string yes, string? no, bool defaultNo, bool danger)
     {
         Title = App.Title;
         Icon = Application.Current?.MainWindow?.Icon;
-        SizeToContent = SizeToContent.WidthAndHeight;
+        SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
-        MinWidth = 420;
-        Controls.UiTheme.Ensure();
-        UseLayoutRounding = true;
-        SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
-        SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
+        WindowStyle = WindowStyle.None;
+        CaptionHeight = 0;
+        Width = 480;
+        SetResourceReference(BackgroundProperty, "Bg1");
 
-        var (heading, body) = Split(text, kind);
-        var badge = new Controls.UiIconBadge
+        var (tone, symbol) = danger ? (UiTone.Error, SymbolRegular.Delete24) : kind switch
         {
-            Size = 44,
-            Margin = new Thickness(0, 0, 16, 0),
-            VerticalAlignment = VerticalAlignment.Top,
-            Filled = true,
-            Symbol = kind switch
-            {
-                DialogKind.Warning => Wpf.Ui.Controls.SymbolRegular.Warning24,
-                DialogKind.Question => Wpf.Ui.Controls.SymbolRegular.QuestionCircle24,
-                _ => Wpf.Ui.Controls.SymbolRegular.Info24,
-            },
-            Tone = kind switch
-            {
-                DialogKind.Warning => Controls.UiTone.Warn,
-                DialogKind.Question => Controls.UiTone.Accent,
-                _ => Controls.UiTone.Info,
-            },
+            DialogKind.Warning => (UiTone.Warn, SymbolRegular.Warning24),
+            DialogKind.Question => (UiTone.Info, SymbolRegular.QuestionCircle24),
+            _ => (UiTone.Info, SymbolRegular.Info24),
         };
-        var title = new TextBlock { Text = heading, TextWrapping = TextWrapping.Wrap, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
-        title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
-        var message = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 20, Margin = new Thickness(0, 8, 0, 0) };
-        message.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
-        var texts = new StackPanel { MaxWidth = 480 };
-        texts.Children.Add(title);
-        if (body.Length > 0) texts.Children.Add(message);
-        // Lange Texte (z. B. die Ordnerliste beim Löschen) scrollen, statt über den Bildschirm hinauszuwachsen.
+        var (heading, body) = Split(text, kind);
+        var title = TrayUi.Styled(heading, "H2", 17);
+        title.TextWrapping = TextWrapping.Wrap;
+        var head = TrayUi.TintedHead(tone, TrayUi.Tile(symbol, tone, round: false), title);
+        head.Padding = new Thickness(22, 20, 22, 20);
+        head.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
+
+        var message = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, FontSize = 13.5, LineHeight = 21 };
+        message.SetResourceReference(TextBlock.ForegroundProperty, "Text2");
+        // Lange Texte (z. B. viele Hinweise zur Gesundheit) scrollen, statt über den Bildschirm hinauszuwachsen.
         var scroll = new ScrollViewer
         {
-            Content = texts,
+            Content = message,
+            Margin = new Thickness(22, 16, 14, 0),
+            Padding = new Thickness(0, 0, 8, 0),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height * 0.6),
             Focusable = false,
+            Visibility = body.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
         };
-        var top = new DockPanel { Margin = new Thickness(24, 24, 28, 24) };
-        DockPanel.SetDock(badge, Dock.Left);
-        top.Children.Add(badge);
-        top.Children.Add(scroll);
 
-        var yesButton = NewButton(yes, true);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(yesButton);
-        if (no is null)
-        {
-            yesButton.IsCancel = true;
-            _default = yesButton;
-        }
+        var yesButton = NewButton(yes, true, danger ? ControlAppearance.Danger : ControlAppearance.Primary);
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 14, 22, 20) };
+        var first = yesButton;
+        if (no is null) yesButton.IsCancel = true;
         else
         {
-            var noButton = NewButton(no, false);
-            noButton.Margin = new Thickness(8, 0, 0, 0);
+            var noButton = NewButton(no, false, ControlAppearance.Secondary);
             noButton.IsCancel = true;
             buttons.Children.Add(noButton);
-            _default = defaultNo ? noButton : yesButton;
+            if (defaultNo) first = noButton;
         }
-        _default.IsDefault = true;
-        if (_default is Wpf.Ui.Controls.Button primary) primary.Appearance = Wpf.Ui.Controls.ControlAppearance.Primary;
+        buttons.Children.Add(yesButton);
+        first.IsDefault = true;
 
-        var footer = new Border { Padding = new Thickness(24, 16, 24, 16), BorderThickness = new Thickness(0, 1, 0, 0), Child = buttons };
-        footer.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
-        footer.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
-        var root = new DockPanel();
-        DockPanel.SetDock(footer, Dock.Bottom);
-        root.Children.Add(footer);
-        root.Children.Add(top);
+        var root = new StackPanel();
+        root.Children.Add(head);
+        root.Children.Add(scroll);
+        root.Children.Add(buttons);
         Content = root;
-
-        SourceInitialized += (_, _) =>
-        {
-            // Titelleiste passend zum App-Design (Windows zeichnet sie sonst nach dem Windows-Design).
-            if (!Controls.ThemeBrushes.IsLight) // auch dunkle Kontrastdesigns
-                Wpf.Ui.Appearance.WindowBackgroundManager.ApplyDarkThemeToWindow(this);
-        };
-        Loaded += (_, _) => _default.Focus();
+        Loaded += (_, _) => first.Focus();
     }
 
-    /// <summary>Ist der erste Absatz kurz und folgt mehr, wird er zur Überschrift, sonst eine Überschrift passend zur Art.</summary>
+    /// <summary>Kurzer erster Absatz mit weiterem Text: Überschrift; sonst eine Überschrift passend zur Art.</summary>
     internal static (string Heading, string Body) Split(string text, DialogKind kind)
     {
         text = text.Trim();
@@ -152,10 +125,10 @@ internal sealed class DialogWindow : Window
         return (heading, text);
     }
 
-    private System.Windows.Controls.Button NewButton(string text, bool result)
+    private Wpf.Ui.Controls.Button NewButton(string text, bool result, ControlAppearance look)
     {
         // Als TextBlock, damit ein Unterstrich im Text nicht als Zugriffstaste verschluckt wird.
-        var b = new Wpf.Ui.Controls.Button { Content = new TextBlock { Text = text }, MinWidth = 110, Padding = new Thickness(18, 7, 18, 7) };
+        var b = new Wpf.Ui.Controls.Button { Content = new TextBlock { Text = text }, MinWidth = 100, Margin = new Thickness(10, 10, 0, 0), Appearance = look };
         AutomationProperties.SetName(b, text);
         b.Click += (_, _) => DialogResult = result;
         return b;

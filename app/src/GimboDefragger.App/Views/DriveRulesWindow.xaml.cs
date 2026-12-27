@@ -18,8 +18,8 @@ public partial class DriveRulesWindow
         _s = settings;
         _letter = drive.Letter;
         Title = L.T($"Regeln · {drive.Name}", $"Rules · {drive.Name}");
-        Bar.Title = Title;
-        Head.Title = L.T($"Regeln für {drive.Name}", $"Rules for {drive.Name}");
+        Bar.Text = Title.ToUpper(L.Culture);
+        Head.Title = drive.Name;
         Head.Subtitle = L.T("Was hier anders sein soll als in den allgemeinen Einstellungen. Gilt für Optimieren, Zeitplan und Leerlauf.",
                             "What should differ here from the general settings. Applies to optimizing, schedule and idle.");
         var r = settings.DriveRules.GetValueOrDefault(_letter) ?? new DriveRule();
@@ -35,7 +35,7 @@ public partial class DriveRulesWindow
                 : "";
     }
 
-    private static void Fill(ComboBox box, bool general, bool? value)
+    private static void Fill(ListBox box, bool general, bool? value)
     {
         box.Items.Clear();
         box.Items.Add(L.T($"Wie allgemein ({(general ? "an" : "aus")})", $"Like general ({(general ? "on" : "off")})"));
@@ -44,7 +44,7 @@ public partial class DriveRulesWindow
         box.SelectedIndex = value switch { true => 1, false => 2, _ => 0 };
     }
 
-    private static bool? Read(ComboBox box) => box.SelectedIndex switch { 1 => true, 2 => false, _ => null };
+    private static bool? Read(ListBox box) => box.SelectedIndex switch { 1 => true, 2 => false, _ => null };
 
     private void OnReset(object sender, RoutedEventArgs e)
     {

@@ -13,13 +13,13 @@ public partial class LicensesWindow
         // Esc schließt wie bei anderen Dialogen
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };
         Title = L.T("Lizenzen", "Licenses");
-        Bar.Title = Title;
+        Bar.Text = Title.ToUpper(L.Culture);
         Head.Title = L.T("Lizenzen und Hinweise", "Licenses and notices");
         Head.Subtitle = L.T("Gimbo Defragger steht unter der MIT-Lizenz und wird ohne Gewähr bereitgestellt.",
             "Gimbo Defragger is licensed under the MIT License and provided without warranty.");
         BtnNotices.Content = L.T("Drittanbieter", "Third parties");
         BtnLicense.Content = L.T("Lizenz", "License");
-        OnNotices(null, null);
+        BtnNotices.IsChecked = true;
     }
 
     public static string Read(string name)
@@ -34,14 +34,12 @@ public partial class LicensesWindow
         catch { return ""; }
     }
 
-    private void Show(string name, bool primaryNotices)
+    private void Show(string name)
     {
         Body.Text = Read(name);
         Body.ScrollToHome();
-        BtnNotices.Appearance = primaryNotices ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
-        BtnLicense.Appearance = primaryNotices ? Wpf.Ui.Controls.ControlAppearance.Secondary : Wpf.Ui.Controls.ControlAppearance.Primary;
     }
 
-    private void OnNotices(object? sender, RoutedEventArgs? e) => Show("THIRD-PARTY-NOTICES.txt", true);
-    private void OnLicense(object sender, RoutedEventArgs e) => Show("LICENSE.txt", false);
+    private void OnNotices(object sender, RoutedEventArgs e) => Show("THIRD-PARTY-NOTICES.txt");
+    private void OnLicense(object sender, RoutedEventArgs e) => Show("LICENSE.txt");
 }

@@ -49,7 +49,7 @@ public static class PageLayout
             layout.HorizontalAlignment = avail > MaxContentWidth ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             if (current == wide) return;
             current = wide;
-            gap.Width = new GridLength(wide ? 20 : 0);
+            gap.Width = new GridLength(wide ? 24 : 0);
             right.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Grid.SetRow(rightCol, wide ? 1 : 2);
             Grid.SetColumn(rightCol, wide ? 2 : 0);

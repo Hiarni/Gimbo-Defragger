@@ -3,10 +3,10 @@ using System.Windows.Media;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Farbton eines Bausteins: Akzent der App, Status (ok, Info, Warnung, Fehler), neutral oder eine Zusatzfarbe.</summary>
+/// <summary>Farbton eines Bausteins: Status (ok, Info, Warnung, Fehler), neutral oder eine Zusatzfarbe (Türkis steht für HDD, Info-Blau für SSD).</summary>
 public enum UiTone
 {
-    Accent,
+    Teal,
     Ok,
     Info,
     Warn,
@@ -16,8 +16,7 @@ public enum UiTone
     Orange,
 }
 
-/// <summary>Farben der Ui-Bausteine als Anwendungs-Ressourcen: „Ui.{Ton}“ (Text, Symbol; mindestens 4,5:1 auch auf „Ui.{Ton}.Fill“), „Ui.{Ton}.Fill“
-/// (getönter Grund), „Ui.{Ton}.Stroke“ (Rahmen), „Ui.Overlay“/„Ui.OverlayText“. In XAML per DynamicResource; <see cref="Apply"/> stellt sie beim Designwechsel neu ein.</summary>
+/// <summary>Farben der Ui-Bausteine als Ressourcen: „Ui.{Ton}“ (Text, auf Karte, Seitengrund und „Ui.{Ton}.Fill“ mindestens 4,5:1), „Ui.{Ton}.Fill“ (Tönung), „Ui.{Ton}.Stroke“ (Rahmen), „Ui.Overlay“. Nutzung per DynamicResource, damit der Designwechsel nachzieht.</summary>
 public static class UiTheme
 {
     public static string Key(UiTone tone) => "Ui." + tone;
@@ -26,13 +25,10 @@ public static class UiTheme
 
     public static string StrokeKey(UiTone tone) => "Ui." + tone + ".Stroke";
 
-    /// <summary>Legt die Pinsel an (einmal) und hält sie beim Wechsel von Design oder Akzentfarbe aktuell.</summary>
-    public static void Ensure() => ThemeBrushes.Ensure();
-
     /// <summary>Textfarbe des Tons im aktuellen Design.</summary>
     public static Color ToneColor(UiTone tone) => tone switch
     {
-        UiTone.Accent => ThemeBrushes.AccentText.Color,
+        UiTone.Teal => ThemeBrushes.Teal.Color,
         UiTone.Ok => ThemeBrushes.Ok.Color,
         UiTone.Info => ThemeBrushes.Info.Color,
         UiTone.Warn => ThemeBrushes.Warn.Color,
@@ -49,28 +45,19 @@ public static class UiTheme
         return b;
     }
 
-    /// <summary>Von <see cref="ThemeBrushes.Refresh"/> aufgerufen, nachdem die Grundfarben umgestellt sind.</summary>
-    internal static void Apply()
+    /// <summary>Trägt die Farben des Designs in das Wörterbuch von <see cref="Design"/> ein.</summary>
+    internal static void Fill(ResourceDictionary d, bool light)
     {
-        if (Application.Current is not { } app) return;
-        var light = ThemeBrushes.IsLight;
         // Getönter Grund: im Hellen etwas kräftiger (sonst kaum vom Weiß der Karte zu unterscheiden), Rahmen deutlich sichtbar.
         var fill = (byte)Math.Round(255 * (light ? 0.13 : 0.16));
         var stroke = light ? (byte)0x66 : (byte)0x5C;
         foreach (var tone in Enum.GetValues<UiTone>())
         {
             var c = ToneColor(tone);
-            app.Resources[Key(tone)] = Brush(c, 0xFF);
-            app.Resources[FillKey(tone)] = Brush(c, fill);
-            app.Resources[StrokeKey(tone)] = Brush(c, stroke);
+            d[Key(tone)] = Brush(c, 0xFF);
+            d[FillKey(tone)] = Brush(c, fill);
+            d[StrokeKey(tone)] = Brush(c, stroke);
         }
-        // Roter Knopf („Abbrechen“): WPF-UI nimmt für Appearance="Danger" #F44336, weiße Schrift darauf nur 3,7:1.
-        // Windows-Rot #C42B1C erreicht 5,7:1, beim Darüberfahren/Drücken etwas heller bzw. dunkler (weiterhin über 4,5:1).
-        app.Resources["Ui.DangerButton"] = Brush(Color.FromRgb(0xC4, 0x2B, 0x1C), 0xFF);
-        app.Resources["Ui.DangerButtonHover"] = Brush(Color.FromRgb(0xB7, 0x28, 0x1A), 0xFF);
-        app.Resources["Ui.DangerButtonPressed"] = Brush(Color.FromRgb(0xA4, 0x24, 0x18), 0xFF);
-        app.Resources["Ui.Overlay"] = Brush(light ? Color.FromRgb(0xF7, 0xF9, 0xFB) : Color.FromRgb(0x1B, 0x1F, 0x27), 0xE6);
-        app.Resources["Ui.OverlayText"] = Brush(light ? Color.FromRgb(0x1F, 0x23, 0x28) : Color.FromRgb(0xF0, 0xF3, 0xF6), 0xFF);
-        app.Resources["Ui.OverlaySubtext"] = Brush(light ? Color.FromRgb(0x4B, 0x53, 0x5D) : Color.FromRgb(0xC9, 0xD1, 0xD9), 0xFF);
+        d["Ui.Overlay"] = Brush(Design.Color("Bg1", light), 0xEB);
     }
 }

@@ -25,7 +25,7 @@ public sealed record ReportRow(ReportFile File)
 
     public UiTone Tone => File.Kind switch
     {
-        ReportKind.Drive => UiTone.Accent,
+        ReportKind.Drive => UiTone.Teal,
         ReportKind.Overall => UiTone.Purple,
         ReportKind.Runs => UiTone.Info,
         _ => UiTone.Neutral,
@@ -113,8 +113,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Welche Laufwerke der Gesamtbericht enthält.</summary>
-    public string ReportOverallHint =>
-        string.Join(" ", Drives.Select(d => d.Letter)) + " · " + (Drives.Count == 1 ? L.T("1 Laufwerk", "1 drive") : L.T($"{Drives.Count} Laufwerke", $"{Drives.Count} drives"));
+    public string ReportOverallHint => string.Join(" ", Drives.Select(d => d.Letter));
 
     public string ReportSummary
     {

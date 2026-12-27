@@ -12,10 +12,9 @@ public static class ThemeColors
     {
         Controls.ThemeBrushes.Changed += () =>
         {
-            foreach (var name in new[] { nameof(Ok), nameof(Warn), nameof(Err), nameof(Info), nameof(Purple), nameof(Neutral), nameof(Accent) })
+            foreach (var name in new[] { nameof(Ok), nameof(Warn), nameof(Err), nameof(Info), nameof(Purple), nameof(Neutral) })
                 StaticPropertyChanged?.Invoke(null, new System.ComponentModel.PropertyChangedEventArgs(name));
         };
-        Controls.ThemeBrushes.Ensure();
     }
 
     public static event EventHandler<System.ComponentModel.PropertyChangedEventArgs>? StaticPropertyChanged;
@@ -26,7 +25,6 @@ public static class ThemeColors
     public static SolidColorBrush Info => Controls.ThemeBrushes.Info;
     public static SolidColorBrush Purple => Controls.ThemeBrushes.Purple;
     public static SolidColorBrush Neutral => Controls.ThemeBrushes.Neutral;
-    public static SolidColorBrush Accent => Controls.ThemeBrushes.AccentText;
 }
 
 public sealed class BoolVisConverter : IValueConverter
@@ -61,6 +59,14 @@ public sealed class TextVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
         value is string s && s.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Kleine Zeile über dem Seitentitel in Großbuchstaben.</summary>
+public sealed class UpperConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => (value as string)?.ToUpper(Core.Util.L.Culture) ?? "";
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }

@@ -257,6 +257,40 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Seitenleiste mit Namen unter den Symbolen; umschaltbar in der Leiste und in den Einstellungen.</summary>
+    public bool SidebarLabels
+    {
+        get => Settings.SidebarLabels;
+        set
+        {
+            if (Settings.SidebarLabels == value) return;
+            Settings.SidebarLabels = value;
+            Settings.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SidebarIndex));
+        }
+    }
+
+    public int SidebarIndex
+    {
+        get => SidebarLabels ? 0 : 1;
+        set => SidebarLabels = value != 1;
+    }
+
+    /// <summary>Updates: 0 automatisch installieren, 1 nur Bescheid geben, 2 nur von Hand.</summary>
+    public int UpdateModeIndex
+    {
+        get => !Settings.UpdateCheck ? 2 : Settings.AutoUpdate ? 0 : 1;
+        set
+        {
+            if (value is < 0 or > 2) return;
+            Settings.UpdateCheck = value != 2;
+            Settings.AutoUpdate = value == 0;
+            Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     public int LanguageIndex
     {
         get => (int)Settings.Language;
@@ -353,6 +387,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(AfterVisible));
         OnPropertyChanged(nameof(AfterTip));
         OnPropertyChanged(nameof(RunningText));
+        OnPropertyChanged(nameof(RunTitle));
     }
 
     /// <summary>Pfadliste (eine je Zeile) vereinheitlichen, damit die Oberfläche die wirksame Form zeigt; „D:\“ behält den „\“.</summary>
@@ -1013,7 +1048,8 @@ public sealed partial class MainViewModel
         Settings.ScheduleEnabled = false;
         Settings.Save();
         OnPropertyChanged(nameof(ScheduleEnabled));
-        OnPropertyChanged(nameof(NextRunText));
+        OnPropertyChanged(nameof(NextRunShort));
+        OnPropertyChanged(nameof(NextRunTip));
     }
 
     /// <summary>Windows-Aufgabe mit den Einstellungen abgleichen und bei Abweichung (Häufigkeit, Uhrzeit, alter Programmpfad) neu eintragen.</summary>
@@ -1153,6 +1189,9 @@ public sealed partial class MainViewModel
     /// <summary>Zweite Zeile im Leerzustand: nur ohne jeden Lauf der Hinweis aufs erste Optimieren, bei Filtern ein Tipp.</summary>
     [ObservableProperty] private string _historyEmptyHint = "";
 
+    // Summen über die angezeigten Läufe
+    [ObservableProperty] private string _historyRuns = "", _historyDone = "", _historyMoved = "", _historyTime = "";
+
     /// <summary>Neuester Lauf unabhängig vom gewählten Zeitraum des Verlaufs (für den Infobereich).</summary>
     public HistoryRow? LastRun { get; private set; }
 
@@ -1208,6 +1247,10 @@ public sealed partial class MainViewModel
             if (HistoryKindIndex == 2 && !row.IsProblem) continue;
             History.Add(row);
         }
+        HistoryRuns = Fmt.Number(History.Count);
+        HistoryDone = Fmt.Number(History.Count(r => !r.IsProblem));
+        HistoryMoved = Fmt.Bytes(History.Sum(r => r.Entry.BytesMoved));
+        HistoryTime = History.Count == 0 ? "0\u00A0s" : Fmt.Duration(TimeSpan.FromTicks(History.Sum(r => r.Entry.Duration.Ticks)));
         LastRun = all.Count > 0 ? new HistoryRow(all[0], Settings.AutoMinFragmentation) : null;
         bool filtered = drive != null || HistoryKindIndex != 0;
         HistoryEmptyText = all.Count == 0 ? L.T("Noch keine Läufe", "No runs yet")
@@ -1220,7 +1263,10 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void ClearHistory()
     {
-        if (!Dialog.Ask(L.T("Den ganzen Verlauf löschen?", "Delete the whole history?"), DialogKind.Question, defaultNo: true)) return;
+        int n = RunHistory.Load().Count;
+        if (!Dialog.Ask(L.T($"Den ganzen Verlauf löschen?\n\n{(n == 1 ? "1 Lauf wird" : $"{n} Läufe werden")} entfernt. Das lässt sich nicht rückgängig machen.",
+                            $"Delete the whole history?\n\n{(n == 1 ? "1 run is" : $"{n} runs are")} removed. This cannot be undone."),
+                        L.T("Löschen", "Delete"), L.T("Abbrechen", "Cancel"), danger: true)) return;
         RunHistory.Clear();
         LoadHistory();
     }
@@ -1267,8 +1313,9 @@ public sealed partial class MainViewModel
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog() != true) return;
-        if (!Dialog.Ask(L.T("Alle Einstellungen und der Verlauf werden durch die Sicherung ersetzt. Gimbo startet dafür neu. Fortfahren?",
-                            "All settings and the history are replaced by the backup. Gimbo restarts for this. Continue?"), DialogKind.Question, defaultNo: true)) return;
+        if (!Dialog.Ask(L.T("Sicherung wiederherstellen?\n\nAlle Einstellungen und der Verlauf werden durch die Sicherung ersetzt. Gimbo startet dafür neu.",
+                            "Restore this backup?\n\nAll settings and the history are replaced by the backup. Gimbo restarts for this."),
+                        L.T("Ersetzen und neu starten", "Replace and restart"), L.T("Abbrechen", "Cancel"), DialogKind.Warning, defaultNo: true)) return;
         try
         {
             SettingsArchive.Stage(dlg.FileName);

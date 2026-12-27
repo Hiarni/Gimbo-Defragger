@@ -1,3 +1,4 @@
+using GimboDefragger.App.Controls;
 using GimboDefragger.Core.Settings;
 using GimboDefragger.Core.Util;
 
@@ -10,7 +11,10 @@ public enum TrayPhase
     Paused,
 }
 
-public sealed record TraySlot(string File, double Percent, bool Indeterminate, string Fps, double EtaSeconds)
+/// <summary>Laufwerk in der Karte „Bereit“: Fragmentierung (null = unbekannt) und Ton des Urteils.</summary>
+public sealed record TrayDrive(string Name, double? Fragmentation, UiTone Tone);
+
+public sealed record TraySlot(string Drive, string Job, double Percent, bool Indeterminate, string Fps, double EtaSeconds)
 {
     public string PercentText => Indeterminate ? "" : Math.Floor(Math.Clamp(Percent, 0, 100)).ToString("0", L.Culture) + "\u00A0%";
 
@@ -41,7 +45,6 @@ public sealed record TrayState
 
     /// <summary>Wegen Akkubetrieb pausiert: geht am Netz von selbst weiter (hat Vorrang vor <see cref="AutoPaused"/>).</summary>
     public bool BatteryPaused { get; init; }
-    public string Profile { get; init; } = "";
     public double ListPercent { get; init; }
 
     /// <summary>Ganze Prozent für Karte, Menü und Tooltip (auch bei ungültigem Wert).</summary>
@@ -50,6 +53,9 @@ public sealed record TrayState
     public int Total { get; init; }
     public double? RemainingSeconds { get; init; }
     public IReadOnlyList<TraySlot> Slots { get; init; } = [];
+
+    /// <summary>Alle Laufwerke, nur wenn nichts läuft.</summary>
+    public IReadOnlyList<TrayDrive> Drives { get; init; } = [];
 
     public string Status { get; init; } = "";
     public string LastRun { get; init; } = "";
@@ -70,7 +76,7 @@ public sealed record TrayState
     {
         TrayPhase.Paused => BatteryPaused ? L.T("Pausiert · Akkubetrieb", "Paused · on battery")
             : AutoPaused ? L.T("Pausiert · PC in Benutzung", "Paused · PC in use") : L.T("Pausiert", "Paused"),
-        TrayPhase.Running => (Stage.Length > 0 ? Stage : L.T("Läuft", "Running")) + (Profile.Length > 0 ? " · " + Profile : ""),
+        TrayPhase.Running => Stage.Length > 0 ? Stage : L.T("Läuft", "Running"),
         _ => L.T("Bereit", "Ready"),
     };
 
@@ -80,10 +86,11 @@ public sealed record TrayState
         {
             var files = L.T($"{N(Done)} von {N(Total)} {(Total == 1 ? "Laufwerk" : "Laufwerken")}", $"{N(Done)} of {N(Total)} {(Total == 1 ? "drive" : "drives")}");
             if (Total <= 0) files = L.T($"{N(Done)} erledigt", $"{N(Done)} done");
-            var busy = Slots.Count;
-            return busy > 1 ? files + " · " + L.T($"{busy} gleichzeitig", $"{busy} at once") : files;
+            return files;
         }
     }
+
+    public string BusyText => Slots.Count > 1 ? L.T($"{Slots.Count} gleichzeitig", $"{Slots.Count} at once") : "";
 
     public string RemainingText(DateTime now)
     {
@@ -97,7 +104,7 @@ public sealed record TrayState
 
     public string MenuStatus => Phase switch
     {
-        TrayPhase.Ready => L.T("Bereit", "Ready") + (Profile.Length > 0 ? " · " + Profile : ""),
+        TrayPhase.Ready => L.T("Bereit", "Ready"),
         TrayPhase.Paused => L.T($"Pausiert · {N(Done)} / {N(Total)}", $"Paused · {N(Done)} / {N(Total)}"),
         _ => (Stage.Length > 0 ? Stage : L.T("Läuft", "Running")) + $" · {N(Done)} / {N(Total)}",
     };

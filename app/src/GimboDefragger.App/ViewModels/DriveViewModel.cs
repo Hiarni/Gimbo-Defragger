@@ -125,15 +125,18 @@ public sealed partial class DriveViewModel : ObservableObject
         }
     }
 
+    /// <summary>„HDD · SATA“, kleine Zeile über dem Namen.</summary>
+    public string KindText => string.IsNullOrEmpty(Info.Bus) ? Info.MediaText : Info.MediaText + " · " + Info.Bus;
+
     public string LongDetail
     {
         get
         {
-            var parts = new List<string> { Info.MediaText };
-            if (!string.IsNullOrEmpty(Info.Model)) parts.Add(Info.Model);
-            if (!string.IsNullOrEmpty(Info.Bus)) parts.Add(Info.Bus);
+            var parts = new List<string>();
+            if (!string.IsNullOrEmpty(Info.Model)) parts.Add(Info.Model.Trim());
             parts.Add(Info.FileSystem);
             parts.Add(L.T($"Cluster {Fmt.Bytes(Info.ClusterSize)}", $"cluster {Fmt.Bytes(Info.ClusterSize)}"));
+            parts.Add(Fmt.Bytes(Info.TotalBytes));
             if (Info.Media == MediaKind.Ssd) parts.Add(Info.Trim ? "TRIM" : L.T("ohne TRIM", "no TRIM"));
             return string.Join(" · ", parts);
         }
@@ -1089,6 +1092,7 @@ public sealed partial class DriveViewModel : ObservableObject
         Info = info;
         OnPropertyChanged(nameof(Detail));
         OnPropertyChanged(nameof(LongDetail));
+        OnPropertyChanged(nameof(KindText));
         OnPropertyChanged(nameof(SpaceText));
         OnPropertyChanged(nameof(UsedFraction));
         OnPropertyChanged(nameof(UsedText));

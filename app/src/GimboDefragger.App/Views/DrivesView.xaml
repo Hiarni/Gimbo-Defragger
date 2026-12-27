@@ -10,102 +10,146 @@
     xmlns:vm="clr-namespace:GimboDefragger.App.ViewModels"
     d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
     mc:Ignorable="d">
-    <DockPanel MaxWidth="{StaticResource PageWidth.Wide}" Margin="0,0,18,16">
-    <c:UiPageHeader DockPanel.Dock="Top" Subtitle="{Binding RunningText}" Symbol="Storage24" Title="{l:T 'Laufwerke', 'Drives'}" Tone="Accent">
-        <StackPanel Orientation="Horizontal">
-            <ProgressBar Width="120" Height="4" Margin="0,0,14,0" VerticalAlignment="Center" Maximum="1" Value="{Binding OverallProgress, Mode=OneWay}" Visibility="{Binding AnyRunning, Converter={StaticResource Vis}}" />
-            <StackPanel Orientation="Horizontal" Visibility="{Binding AfterVisible, Converter={StaticResource Vis}}">
-                <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Danach:', 'Afterwards:'}" />
-                <ComboBox Width="190" Margin="0,0,10,0" SelectedIndex="{Binding AfterThisRunIndex}" ToolTip="{Binding AfterTip}">
-                    <ComboBoxItem Content="{l:T 'Nichts', 'Nothing'}" />
-                    <ComboBoxItem Content="{l:T 'Programm beenden', 'Exit program'}" />
-                    <ComboBoxItem Content="{l:T 'Energie sparen', 'Sleep'}" />
-                    <ComboBoxItem Content="{l:T 'Ruhezustand', 'Hibernate'}" />
-                    <ComboBoxItem Content="{l:T 'Herunterfahren', 'Shut down'}" />
-                </ComboBox>
+    <DockPanel MaxWidth="{StaticResource PageFull}" Margin="40,8,40,24">
+        <Grid Margin="0,0,0,18" DockPanel.Dock="Top">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Selected.KindText}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caps}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Selected.IsHdd}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Ui.Teal}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Selected.IsSsd}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Ui.Info}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <!-- Gesundheit gleich hier sichtbar; Klick rollt zu den SMART-Werten -->
+                    <Border
+                        Margin="10,0,0,0"
+                        Background="Transparent"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="OnHealthChip"
+                        ToolTip="{l:T 'Gesundheit (SMART) – klicken, um die Werte zu sehen', 'Health (SMART) – click to see the values'}"
+                        Visibility="{Binding Selected, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                        <c:UiChip Text="{Binding HealthSummary}" Tone="{Binding HealthTone}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock Style="{StaticResource PageTitle}" Text="{Binding SelectedTitle}" />
+                <TextBlock Margin="0,3,0,0" Style="{StaticResource Muted}"><Run Text="{Binding Selected.LongDetail, Mode=OneWay}" /><Run Text="{Binding MapInfo, Mode=OneWay}" /></TextBlock>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Visibility="{Binding AnyRunning, Converter={StaticResource Vis}}">
-                <ui:Button MinWidth="150" Command="{Binding PauseAllCommand}" Content="{Binding PauseAllLabel}" IsEnabled="{Binding CanPauseAll}">
-                    <ui:Button.Icon>
-                        <ui:SymbolIcon Symbol="{Binding PauseAllSymbol}" />
-                    </ui:Button.Icon>
-                </ui:Button>
-                <ui:Button
-                    Margin="6,0,0,0"
-                    Background="{DynamicResource Ui.DangerButton}"
-                    Command="{Binding StopAllCommand}"
-                    Content="{l:T 'Alle stoppen', 'Stop all'}"
-                    Foreground="White"
-                    Icon="{ui:SymbolIcon Stop24}"
-                    MouseOverBackground="{DynamicResource Ui.DangerButtonHover}"
-                    PressedBackground="{DynamicResource Ui.DangerButtonPressed}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Visibility="{Binding AnyRunning, Converter={StaticResource NotVis}}">
-                <ui:Button
-                    Margin="0,0,6,0"
-                    Command="{Binding ShowFlaggedCommand}"
-                    ToolTip="{l:T 'Laufwerke mit auffälligen Gesundheitswerten zeigen', 'Show drives with health warnings'}"
-                    Visibility="{Binding HasFlagged, Converter={StaticResource Vis}}">
-                    <StackPanel Orientation="Horizontal">
-                        <c:UiDot Margin="0,0,8,0" Tone="{Binding FlaggedTone}" />
-                        <TextBlock VerticalAlignment="Center" Foreground="{Binding FlaggedTone, Converter={x:Static c:UiConverters.ToneBrush}}" Text="{Binding FlaggedText}" />
+            <Border Grid.Column="1" Margin="16,0,0,0" Padding="12,9,16,9" VerticalAlignment="Center" CornerRadius="12" Style="{StaticResource Card}" ToolTip="{Binding Recommendation}">
+                <StackPanel Orientation="Horizontal">
+                    <c:RingGauge Width="42" Height="42" Margin="0,0,14,0" Brush="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" Thickness="5" Value="{Binding FragmentationPercent}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontSize="22" Style="{StaticResource Num}" Text="{Binding FragmentationText}" />
+                            <TextBlock Margin="7,0,0,3" VerticalAlignment="Bottom" Style="{StaticResource Caps}" Text="{l:T 'FRAGMENTIERT', 'FRAGMENTED'}" />
+                        </StackPanel>
+                        <TextBlock Foreground="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" FontSize="12" Text="{Binding FragmentationVerdict}" />
                     </StackPanel>
-                </ui:Button>
-                <ui:Button
-                    Command="{Binding NavigateCommand}"
-                    CommandParameter="schedule"
-                    Content="{Binding NextRunText}"
-                    Icon="{ui:SymbolIcon CalendarClock24}"
-                    ToolTip="{l:T 'Zeitplan öffnen', 'Open the schedule'}" />
-            </StackPanel>
-            <ui:Button Margin="6,0,0,0" Command="{Binding RefreshDrivesCommand}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Laufwerke neu einlesen', 'Reload drives'}" AutomationProperties.Name="{l:T 'Laufwerke neu einlesen', 'Reload drives'}" />
-        </StackPanel>
-    </c:UiPageHeader>
+                </StackPanel>
+            </Border>
+            <Grid Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center">
+                <Grid Visibility="{Binding Selected.IsWorking, Converter={StaticResource NotVis}, FallbackValue=Visible}">
+                    <ui:Button
+                        Command="{Binding OptimizeCommand}"
+                        Content="{l:T 'Optimieren', 'Optimize'}"
+                        Icon="{ui:SymbolIcon Flash24}"
+                        IsEnabled="{Binding CanStartSelected}"
+                        Style="{StaticResource GoButton}"
+                        ToolTip="{l:T 'Defragmentieren, Startdateien und Ordner nach vorn, große selten genutzte Dateien nach hinten, Lücken schließen', 'Defragment, boot files and folders to the front, large rarely used files to the end, close gaps'}"
+                        Visibility="{Binding PrimaryIsTrim, Converter={StaticResource NotVis}}" />
+                    <ui:Button
+                        Command="{Binding TrimCommand}"
+                        Content="{l:T 'TRIM ausführen', 'Run TRIM'}"
+                        Icon="{ui:SymbolIcon Flash24}"
+                        IsEnabled="{Binding CanStartSelected}"
+                        Style="{StaticResource GoButton}"
+                        ToolTip="{l:T 'Meldet der SSD alle freien Bereiche, damit sie schnell bleibt', 'Tells the SSD about all free areas so it stays fast'}"
+                        Visibility="{Binding PrimaryIsTrim, Converter={StaticResource Vis}}" />
+                </Grid>
+                <!-- Stopp auch beim Warten auf die Platte (nimmt es aus der Warteschlange) oder bei der Analyse; Pause erst im Lauf -->
+                <StackPanel Orientation="Horizontal">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Analyzing}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Queued}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Running}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Paused}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <ui:Button
+                        Margin="0,0,8,0"
+                        Command="{Binding PauseSelectedCommand}"
+                        Content="{Binding Selected.PauseLabel}"
+                        IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
+                        ToolTip="{Binding Selected.PauseTip}"
+                        ToolTipService.ShowOnDisabled="True"
+                        Visibility="{Binding SelectedRunning, Converter={StaticResource Vis}}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="{Binding Selected.PauseSymbol}" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Danger" Command="{Binding StopSelectedCommand}" Content="{l:T 'Stopp', 'Stop'}" Icon="{ui:SymbolIcon Stop24}" ToolTip="{l:T 'Sicher anhalten: jede Datei bleibt gültig', 'Stop safely: every file stays valid'}" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="272" />
+            <ColumnDefinition Width="268" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="352" />
+            <ColumnDefinition Width="348" />
         </Grid.ColumnDefinitions>
 
-        <Border Margin="0,0,12,0" Padding="10,12,10,10" Style="{StaticResource Card}">
+        <Border Margin="0,0,16,0" Padding="12,12,6,12" Style="{StaticResource Card}">
             <DockPanel>
-                <Grid Margin="6,0,0,10" DockPanel.Dock="Top">
+                <Grid Margin="6,0,6,8" DockPanel.Dock="Top">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock VerticalAlignment="Center" Style="{StaticResource H2}" Text="{Binding DrivesCountText}" />
-                    <Border Grid.Column="1" Padding="2" VerticalAlignment="Center" Style="{StaticResource Inset}">
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=0}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Kompakt: nur Name', 'Compact: name only'}" AutomationProperties.Name="{l:T 'Kompakt: nur Name', 'Compact: name only'}">
-                                <ui:SymbolIcon FontSize="14" Symbol="List24" />
-                            </RadioButton>
-                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=1}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}" AutomationProperties.Name="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}">
-                                <ui:SymbolIcon FontSize="14" Symbol="AppsListDetail24" />
-                            </RadioButton>
-                            <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=2}" Style="{StaticResource IconSegment}" ToolTip="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}" AutomationProperties.Name="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}">
-                                <ui:SymbolIcon FontSize="14" Symbol="TextDescription24" />
-                            </RadioButton>
-                        </StackPanel>
-                    </Border>
-                    <CheckBox
-                        Grid.Column="2"
-                        MinWidth="0"
-                        Margin="10,0,0,0"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        IsChecked="{Binding AllChecked}"
-                        AutomationProperties.Name="{l:T 'Alle auswählen', 'Select all'}"
-                        IsThreeState="False"
-                        ToolTip="{l:T 'Alle auswählen', 'Select all'}" />
+                    <TextBlock VerticalAlignment="Center" FontSize="15" Style="{StaticResource H2}" Text="{Binding DrivesCountText}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=0}" Padding="8,0" Style="{StaticResource Segment}" ToolTip="{l:T 'Kompakt: nur Name', 'Compact: name only'}" AutomationProperties.Name="{l:T 'Kompakt: nur Name', 'Compact: name only'}">
+                            <ui:SymbolIcon FontSize="16" Symbol="TextAlignLeft24" />
+                        </RadioButton>
+                        <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=1}" Padding="8,0" Style="{StaticResource Segment}" ToolTip="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}" AutomationProperties.Name="{l:T 'Normal: mit Details und Belegung', 'Normal: with details and usage'}">
+                            <ui:SymbolIcon FontSize="16" Symbol="AppsList24" />
+                        </RadioButton>
+                        <RadioButton GroupName="lm" IsChecked="{Binding DriveListMode, Converter={StaticResource Eq}, ConverterParameter=2}" Padding="8,0" Style="{StaticResource Segment}" ToolTip="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}" AutomationProperties.Name="{l:T 'Ausführlich: dazu Modell, Gesundheit, Temperatur', 'Detailed: plus model, health, temperature'}">
+                            <ui:SymbolIcon FontSize="16" Symbol="AppsListDetail24" />
+                        </RadioButton>
+                    </StackPanel>
+                    <CheckBox Grid.Column="2" MinWidth="0" Margin="4,0,6,0" Padding="0" VerticalAlignment="Center" IsChecked="{Binding AllChecked}" AutomationProperties.Name="{l:T 'Alle auswählen', 'Select all'}" IsThreeState="False" ToolTip="{l:T 'Alle auswählen', 'Select all'}" />
                 </Grid>
 
                 <!-- Mehrfach-Aktion: ohne Auswahl „Alle analysieren“, mit Auswahl „Ausgewählte (n) pflegen / analysieren“ -->
-                <StackPanel Margin="0,8,0,0" DockPanel.Dock="Bottom" ToolTip="{l:T 'Laufwerke ankreuzen, um mehrere auf einmal zu pflegen', 'Tick drives to maintain several at once'}">
+                <StackPanel Margin="4,10,10,0" DockPanel.Dock="Bottom" ToolTip="{l:T 'Laufwerke ankreuzen, um mehrere auf einmal zu pflegen', 'Tick drives to maintain several at once'}">
                     <ui:Button
-                        Margin="0,0,0,6"
+                        Margin="0,0,0,8"
                         HorizontalAlignment="Stretch"
                         Appearance="Primary"
                         Command="{Binding MaintainCheckedCommand}"
@@ -117,17 +161,11 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding AnalyzeCheckedCommand}"
                         Content="{Binding AnalyzeCheckedLabel}"
-                        Icon="{ui:SymbolIcon DataBarVertical24}"
+                        Icon="{ui:SymbolIcon DataHistogram24}"
                         ToolTip="{l:T 'Laufwerke neu einlesen: die angekreuzten, sonst alle (nur lesen, nichts wird verschoben)', 'Read drives again: the ticked ones, otherwise all (read only, nothing is moved)'}" />
                 </StackPanel>
 
-                <ListBox
-                    x:Name="DriveList"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ItemsSource="{Binding Drives}"
-                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                    SelectedItem="{Binding Selected}">
+                <ListBox x:Name="DriveList" Padding="0" Background="Transparent" BorderThickness="0" ItemsSource="{Binding Drives}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItem="{Binding Selected}">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -135,33 +173,19 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Grid Margin="0,0,8,4">
-                                            <Border
-                                                x:Name="Bd"
-                                                Padding="10,9"
-                                                Background="Transparent"
-                                                BorderBrush="Transparent"
-                                                BorderThickness="1"
-                                                CornerRadius="6">
-                                                <ContentPresenter />
-                                            </Border>
-                                            <Border
-                                                x:Name="Pill"
-                                                Width="3"
-                                                Height="22"
-                                                HorizontalAlignment="Left"
-                                                Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                                CornerRadius="1.5"
-                                                Visibility="Collapsed" />
-                                        </Grid>
+                                        <Border x:Name="Bd" Margin="0,0,8,6" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="10">
+                                            <ContentPresenter />
+                                        </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-                                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectFill}" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectStroke}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentHi}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -172,66 +196,42 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:DriveViewModel}">
                             <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Grid x:Name="Glyph" Grid.RowSpan="2" Width="34" Height="34" Margin="0,0,10,0" VerticalAlignment="Top" Background="Transparent" ToolTipService.IsEnabled="{Binding HasHealthDot}">
-                                    <Ellipse x:Name="Disc" Fill="{DynamicResource Ui.Accent.Fill}" />
-                                    <Grid x:Name="HddGlyph" Visibility="Collapsed">
-                                        <Ellipse Width="17" Height="17" Stroke="{DynamicResource Ui.Accent}" StrokeThickness="1.8" />
-                                        <Ellipse Width="4" Height="4" Fill="{DynamicResource Ui.Accent}" />
-                                        <Line Stroke="{DynamicResource Ui.Accent}" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeThickness="1.8" X1="24" X2="19" Y1="24" Y2="19" />
-                                    </Grid>
-                                    <Grid x:Name="SsdGlyph" Visibility="Collapsed">
-                                        <Border Width="18" Height="12" BorderBrush="{DynamicResource Ui.Info}" BorderThickness="1.8" CornerRadius="2.5" />
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal">
-                                            <Rectangle Width="2.5" Height="3.5" Margin="0.8,0" Fill="{DynamicResource Ui.Info}" />
-                                            <Rectangle Width="2.5" Height="3.5" Margin="0.8,0" Fill="{DynamicResource Ui.Info}" />
-                                            <Rectangle Width="2.5" Height="3.5" Margin="0.8,0" Fill="{DynamicResource Ui.Info}" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <TextBlock x:Name="Other" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Ui.Neutral}" Text="?" />
-                                    <!-- Gesundheit als Punkt am Symbol (grün, gelb, rot; unbekannt: keiner) -->
-                                    <Ellipse
-                                        Width="11"
-                                        Height="11"
-                                        Margin="0,0,-2,-2"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Bottom"
-                                        Fill="{Binding HealthStateValue, Converter={x:Static c:UiConverters.HealthBrush}}"
-                                        Stroke="{DynamicResource ApplicationBackgroundBrush}"
-                                        StrokeThickness="2"
-                                        Visibility="{Binding HasHealthDot, Converter={StaticResource Vis}}" />
-                                    <Grid.ToolTip>
-                                        <ToolTip>
-                                            <TextBlock Text="{Binding HealthTip}" />
-                                        </ToolTip>
-                                    </Grid.ToolTip>
-                                </Grid>
-                                <TextBlock x:Name="NameText" Grid.Column="1" Style="{StaticResource Body}">
-                                    <Run FontWeight="SemiBold" Text="{Binding Letter, Mode=OneWay}" />
-                                    <Run Text="{Binding Title, Mode=OneWay}" />
-                                </TextBlock>
-                                <CheckBox
-                                    x:Name="Tick"
-                                    Grid.Column="2"
-                                    MinWidth="0"
-                                    Margin="6,-4,0,0"
-                                    Padding="0"
-                                    VerticalAlignment="Top"
-                                    IsChecked="{Binding IsChecked}"
-                                    AutomationProperties.Name="{Binding Name}"
-                                    IsEnabled="{Binding Supported}"
-                                    ToolTip="{l:T 'Für Mehrfach-Pflege auswählen', 'Select for maintaining several'}" />
-                                <TextBlock x:Name="DetailText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,1,0,0" Style="{StaticResource Faint}" Text="{Binding Detail}" />
+                                <!-- Farbe links: SSD blau, HDD türkis -->
+                                <Border x:Name="Kind" Width="3" Margin="0,10" HorizontalAlignment="Left" Background="{DynamicResource Ui.Neutral}" CornerRadius="1.5" />
+                                <Grid Margin="13,10,11,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="NameText" VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Name}" />
+                                    <!-- Gesundheit (grün, gelb, rot; unbekannt: keiner) -->
+                                    <Border Grid.Column="1" Padding="5" Background="Transparent" Visibility="{Binding HasHealthDot, Converter={StaticResource Vis}}">
+                                        <Ellipse Width="7" Height="7" Fill="{Binding HealthStateValue, Converter={x:Static c:UiConverters.HealthBrush}}" />
+                                        <Border.ToolTip>
+                                            <ToolTip>
+                                                <TextBlock Text="{Binding HealthTip}" />
+                                            </ToolTip>
+                                        </Border.ToolTip>
+                                    </Border>
+                                    <CheckBox
+                                        Grid.Column="2"
+                                        MinWidth="0"
+                                        MinHeight="0"
+                                        Margin="4,0,0,0"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding IsChecked}"
+                                        AutomationProperties.Name="{Binding Name}"
+                                        IsEnabled="{Binding Supported}"
+                                        ToolTip="{l:T 'Für Mehrfach-Pflege auswählen', 'Select for maintaining several'}" />
+                                    <TextBlock x:Name="DetailText" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,2,0,0" Style="{StaticResource Faint}" Text="{Binding Detail}" />
 
                                 <!-- lange Texte brechen um statt abgeschnitten zu werden; der Gesundheits-Chip steht rechts oben daneben -->
                                 <StackPanel x:Name="Extra" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Visibility="Collapsed">
@@ -243,47 +243,40 @@
                                     </TextBlock>
                                 </StackPanel>
 
-                                <StackPanel x:Name="Lower" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0">
-                                    <DockPanel>
-                                    <TextBlock x:Name="UsedLabel" Margin="8,-6,0,-6" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding UsedText}" />
-                                    <Grid x:Name="Bar" Height="4" VerticalAlignment="Center" ToolTip="{Binding SpaceText}">
-                                        <Border Background="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="2" />
-                                        <Border x:Name="Fill" HorizontalAlignment="Left" Background="{DynamicResource Ui.Neutral}" CornerRadius="2">
-                                            <Border.Width>
-                                                <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                    <Binding Path="UsedFraction" />
-                                                    <Binding ElementName="Bar" Path="ActualWidth" />
-                                                </MultiBinding>
-                                            </Border.Width>
-                                        </Border>
-                                        <Border x:Name="Prog" HorizontalAlignment="Left" Background="{DynamicResource AccentFillColorDefaultBrush}" CornerRadius="2" Visibility="Collapsed">
-                                            <Border.Width>
-                                                <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                    <Binding Path="Progress" />
-                                                    <Binding ElementName="Bar" Path="ActualWidth" />
-                                                </MultiBinding>
-                                            </Border.Width>
-                                        </Border>
-                                    </Grid>
-                                    </DockPanel>
-                                    <DockPanel Margin="0,5,0,0">
-                                        <Border x:Name="StateChip" DockPanel.Dock="Right" Visibility="Collapsed">
-                                            <c:UiChip Text="{Binding State, Converter={x:Static c:UiConverters.Text}}" Tone="{Binding State, Converter={x:Static c:UiConverters.Tone}}" />
-                                        </Border>
-                                        <TextBlock x:Name="Sub" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding FragText}" />
-                                    </DockPanel>
-                                </StackPanel>
+                                    <StackPanel x:Name="Lower" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0">
+                                        <Grid x:Name="Bar" Height="5" ToolTip="{Binding SpaceText}">
+                                            <Border Background="{DynamicResource Track}" CornerRadius="2.5" />
+                                            <Border x:Name="Fill" HorizontalAlignment="Left" Background="{DynamicResource Ui.Neutral}" CornerRadius="2.5">
+                                                <Border.Width>
+                                                    <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                        <Binding Path="UsedFraction" />
+                                                        <Binding ElementName="Bar" Path="ActualWidth" />
+                                                    </MultiBinding>
+                                                </Border.Width>
+                                            </Border>
+                                            <Border x:Name="Prog" HorizontalAlignment="Left" Background="{DynamicResource BarFill}" CornerRadius="2.5" Visibility="Collapsed">
+                                                <Border.Width>
+                                                    <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                        <Binding Path="Progress" />
+                                                        <Binding ElementName="Bar" Path="ActualWidth" />
+                                                    </MultiBinding>
+                                                </Border.Width>
+                                            </Border>
+                                        </Grid>
+                                        <DockPanel MinHeight="22" Margin="0,5,0,-2">
+                                            <Border x:Name="StateChip" Margin="8,0,0,0" DockPanel.Dock="Right" Visibility="Collapsed">
+                                                <c:UiChip Text="{Binding State, Converter={x:Static c:UiConverters.Text}}" Tone="{Binding State, Converter={x:Static c:UiConverters.Tone}}" />
+                                            </Border>
+                                            <TextBlock x:Name="UsedLabel" Margin="8,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" Style="{StaticResource Faint}" Text="{Binding UsedText}" />
+                                            <TextBlock x:Name="Sub" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding FragText}" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Grid>
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding DataContext.DriveListMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="0">
                                     <Setter TargetName="DetailText" Property="Visibility" Value="Collapsed" />
                                     <Setter TargetName="Lower" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Glyph" Property="Width" Value="26" />
-                                    <Setter TargetName="Glyph" Property="Height" Value="26" />
-                                    <Setter TargetName="Glyph" Property="Grid.RowSpan" Value="1" />
-                                    <Setter TargetName="Glyph" Property="VerticalAlignment" Value="Center" />
-                                    <Setter TargetName="Tick" Property="Margin" Value="6,0,0,0" />
-                                    <Setter TargetName="Tick" Property="VerticalAlignment" Value="Center" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding DataContext.DriveListMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="2">
                                     <Setter TargetName="Extra" Property="Visibility" Value="Visible" />
@@ -296,13 +289,12 @@
                                     <Setter TargetName="Sub" Property="TextTrimming" Value="None" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsHdd}" Value="True">
-                                    <Setter TargetName="HddGlyph" Property="Visibility" Value="Visible" />
-                                    <Setter TargetName="Other" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Kind" Property="Background" Value="{DynamicResource Ui.Teal}" />
+                                    <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Ui.Teal}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsSsd}" Value="True">
-                                    <Setter TargetName="SsdGlyph" Property="Visibility" Value="Visible" />
-                                    <Setter TargetName="Other" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Disc" Property="Fill" Value="{DynamicResource Ui.Info.Fill}" />
+                                    <Setter TargetName="Kind" Property="Background" Value="{DynamicResource Ui.Info}" />
+                                    <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Ui.Info}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsWorking}" Value="True">
                                     <Setter TargetName="Lower" Property="Visibility" Value="Visible" />
@@ -314,9 +306,11 @@
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding State}" Value="Done">
                                     <Setter TargetName="StateChip" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="UsedLabel" Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding State}" Value="Failed">
                                     <Setter TargetName="StateChip" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="UsedLabel" Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
@@ -325,7 +319,7 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Column="1" Margin="0,0,12,0" Style="{StaticResource Card}">
+        <Border Grid.Column="1" Margin="0,0,16,0" Padding="16" Style="{StaticResource Card}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -334,20 +328,12 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,12">
-                    <Border Padding="2" VerticalAlignment="Center" DockPanel.Dock="Right" Style="{StaticResource Inset}">
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton Content="{l:T 'Klein', 'Small'}" GroupName="bs" IsChecked="{Binding BlockSize, Converter={StaticResource Eq}, ConverterParameter=7}" Style="{StaticResource Segment}" />
-                            <RadioButton Content="{l:T 'Mittel', 'Medium'}" GroupName="bs" IsChecked="{Binding BlockSize, Converter={StaticResource Eq}, ConverterParameter=10}" Style="{StaticResource Segment}" />
-                            <RadioButton Content="{l:T 'Groß', 'Large'}" GroupName="bs" IsChecked="{Binding BlockSize, Converter={StaticResource Eq}, ConverterParameter=15}" Style="{StaticResource Segment}" />
-                        </StackPanel>
-                    </Border>
-                    <StackPanel>
-                        <TextBlock FontSize="20" Style="{StaticResource H1}" Text="{Binding SelectedTitle}" />
-                        <TextBlock Margin="0,2,0,0" Style="{StaticResource Muted}">
-                            <Run Text="{Binding Selected.LongDetail, Mode=OneWay}" />
-                            <Run Text="{Binding MapInfo, Mode=OneWay}" />
-                        </TextBlock>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <RadioButton Content="{l:T 'Klein', 'Small'}" GroupName="bs" IsChecked="{Binding BlockSize, Converter={StaticResource Eq}, ConverterParameter=7}" Style="{StaticResource Segment}" />
+                        <RadioButton Content="{l:T 'Mittel', 'Medium'}" GroupName="bs" IsChecked="{Binding BlockSize, Converter={StaticResource Eq}, ConverterParameter=10}" Style="{StaticResource Segment}" />
+                        <RadioButton Content="{l:T 'Groß', 'Large'}" GroupName="bs" IsChecked="{Binding BlockSize, Converter={StaticResource Eq}, ConverterParameter=15}" Style="{StaticResource Segment}" />
                     </StackPanel>
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource H2}" Text="{l:T 'Laufwerkskarte', 'Drive map'}" />
                 </DockPanel>
 
                 <Border Grid.Row="1" Padding="8" Style="{StaticResource Inset}">
@@ -358,25 +344,27 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Background="{DynamicResource Ui.Overlay}"
-                            CornerRadius="8"
+                            CornerRadius="10"
                             Visibility="{Binding HasModel, Converter={StaticResource NotVis}}">
                             <StackPanel>
                                 <ui:ProgressRing Width="40" Height="40" IsIndeterminate="True" Visibility="{Binding SelectedAnalyzing, Converter={StaticResource Vis}}" />
-                                <TextBlock Margin="0,10,0,0" HorizontalAlignment="Center" FontSize="14" Foreground="{DynamicResource Ui.OverlayText}" Text="{Binding FragmentationVerdict}" />
+                                <TextBlock Margin="0,10,0,0" HorizontalAlignment="Center" FontSize="14" Foreground="{DynamicResource Text1}" Text="{Binding FragmentationVerdict}" />
                                 <!--  Noch nicht eingelesen: Analyse nur auf Knopfdruck  -->
                                 <StackPanel Visibility="{Binding AnalyzePrompt, Converter={StaticResource Vis}}">
-                                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource Ui.OverlayText}" Opacity="0.75" Text="{Binding Recommendation}" Visibility="{Binding Recommendation, Converter={StaticResource UiTextVis}}" />
-                                    <ui:Button Margin="0,14,0,0" HorizontalAlignment="Center" Appearance="Primary" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataBarVertical24}" ToolTip="{l:T 'Laufwerk einlesen: Karte, Fragmentierung und Empfehlung. Nur lesen, nichts wird verschoben.', 'Read the drive: map, fragmentation and advice. Read only, nothing is moved.'}" />
+                                    <TextBlock Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource Text2}" Text="{Binding Recommendation}" Visibility="{Binding Recommendation, Converter={StaticResource TextVis}}" />
+                                    <ui:Button Margin="0,14,0,0" HorizontalAlignment="Center" Appearance="Primary" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataHistogram24}" ToolTip="{l:T 'Laufwerk einlesen: Karte, Fragmentierung und Empfehlung. Nur lesen, nichts wird verschoben.', 'Read the drive: map, fragmentation and advice. Read only, nothing is moved.'}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
                     </Grid>
                 </Border>
 
-                <c:UiInfoBar Grid.Row="1" Margin="10" VerticalAlignment="Bottom" Symbol="Info24" Text="{Binding MapNote}" Tone="Info" />
+                <Border Grid.Row="1" Margin="10" VerticalAlignment="Bottom" Background="{DynamicResource Bg1}" CornerRadius="10" Visibility="{Binding MapNote, Converter={StaticResource TextVis}}">
+                    <c:UiInfoBar Symbol="Info24" Text="{Binding MapNote}" Tone="Info" />
+                </Border>
 
                 <!-- Legende: Maus darüber oder Tastaturfokus hebt die Kategorie in der Karte hervor, Klick/Enter hält sie fest -->
-                <Grid Grid.Row="2" Margin="0,8,0,0">
+                <Grid Grid.Row="2" Margin="0,10,0,0">
                     <Grid.Resources>
                         <DataTemplate x:Key="LegendTpl" DataType="{x:Type vm:LegendItem}">
                             <Border
@@ -388,7 +376,7 @@
                                 Background="Transparent"
                                 AutomationProperties.HelpText="{Binding Description}"
                                 AutomationProperties.Name="{Binding Name}"
-                                CornerRadius="4"
+                                CornerRadius="6"
                                 Cursor="Hand"
                                 Focusable="True"
                                 GotKeyboardFocus="OnLegendEnter"
@@ -400,14 +388,14 @@
                                 Tag="{Binding Kind}"
                                 ToolTip="{Binding Description}">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="11" Height="11" Margin="0,0,6,0" Background="{Binding Brush}" CornerRadius="2.5" />
-                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" />
-                                    <TextBlock Margin="5,0,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding Percent}" />
+                                    <Border Width="10" Height="10" Margin="0,0,6,0" Background="{Binding Brush}" CornerRadius="3" />
+                                    <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Text2}" Text="{Binding Name}" />
+                                    <TextBlock Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Text3}" Style="{StaticResource Num}" Text="{Binding Percent}" />
                                 </StackPanel>
                             </Border>
                             <DataTemplate.Triggers>
                                 <Trigger SourceName="Item" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Item" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                    <Setter TargetName="Item" Property="Background" Value="{DynamicResource Hover}" />
                                 </Trigger>
                                 <DataTrigger Value="True">
                                     <DataTrigger.Binding>
@@ -416,23 +404,20 @@
                                             <Binding Path="DataContext.LegendPin" RelativeSource="{RelativeSource AncestorType=UserControl}" />
                                         </MultiBinding>
                                     </DataTrigger.Binding>
-                                    <Setter TargetName="Item" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
-                                    <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                    <Setter TargetName="Item" Property="Background" Value="{DynamicResource SelectFill}" />
+                                    <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource SelectStroke}" />
                                 </DataTrigger>
                                 <Trigger SourceName="Item" Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+                                    <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource AccentHi}" />
                                 </Trigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
                         <ItemsPanelTemplate x:Key="LegendPanel">
                             <WrapPanel />
                         </ItemsPanelTemplate>
-                        <Style x:Key="LegendGroup" TargetType="TextBlock">
-                            <Setter Property="Margin" Value="0,4,10,0" />
-                            <Setter Property="VerticalAlignment" Value="Top" />
-                            <Setter Property="FontSize" Value="10.5" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
-                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <Style x:Key="LegendGroup" TargetType="TextBlock" BasedOn="{StaticResource Caps}">
+                            <Setter Property="Margin" Value="0,2,10,0" />
+                            <Setter Property="FontSize" Value="11" />
                         </Style>
                     </Grid.Resources>
                     <Grid.ColumnDefinitions>
@@ -452,77 +437,23 @@
                     <ItemsControl Grid.Row="2" Grid.Column="1" ItemTemplate="{StaticResource LegendTpl}" ItemsPanel="{StaticResource LegendPanel}" ItemsSource="{Binding LegendSpace}" />
                 </Grid>
 
-                <Border Grid.Row="3" Margin="0,10,0,0" Padding="12,10" Style="{StaticResource Inset}" Visibility="{Binding Selected.IsWorking, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Muted}">
-                                    <Run Text="{Binding Selected.SpeedText, Mode=OneWay}" />
-                                    <Run Text="   " />
-                                    <Run Text="{Binding Selected.ElapsedText, Mode=OneWay}" />
-                                    <Run Text="   " />
-                                    <Run FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Selected.ProgressText, Mode=OneWay}" />
-                                </TextBlock>
-                                <TextBlock Style="{StaticResource H2}" Text="{Binding Selected.Phase}" />
-                            </DockPanel>
-                            <ProgressBar Height="4" Margin="0,8,0,6" Maximum="1" Value="{Binding Selected.Progress, Mode=OneWay}" />
-                            <DockPanel>
-                                <TextBlock Margin="12,0,0,0" DockPanel.Dock="Right" Style="{StaticResource Muted}" Text="{Binding Selected.RemainingText}" />
-                                <TextBlock Style="{StaticResource Faint}" Text="{Binding Selected.CurrentFile}" />
-                            </DockPanel>
-                        </StackPanel>
-                        <!-- Stopp auch beim Warten auf die Platte (nimmt es aus der Warteschlange) oder bei der Analyse; Pause erst im Lauf -->
-                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Analyzing}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Queued}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Running}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Selected.State}" Value="{x:Static vm:DriveState.Paused}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <ui:Button
-                                MinWidth="118"
-                                Margin="0,0,6,0"
-                                Command="{Binding PauseSelectedCommand}"
-                                Content="{Binding Selected.PauseLabel}"
-                                IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
-                                ToolTip="{Binding Selected.PauseTip}"
-                                ToolTipService.ShowOnDisabled="True"
-                                Visibility="{Binding SelectedRunning, Converter={StaticResource Vis}}">
-                                <ui:Button.Icon>
-                                    <ui:SymbolIcon Symbol="{Binding Selected.PauseSymbol}" />
-                                </ui:Button.Icon>
-                            </ui:Button>
-                            <ui:Button
-                                Background="{DynamicResource Ui.DangerButton}"
-                                Command="{Binding StopSelectedCommand}"
-                                Content="{l:T 'Stopp', 'Stop'}"
-                                Foreground="White"
-                                Icon="{ui:SymbolIcon Stop24}"
-                                MouseOverBackground="{DynamicResource Ui.DangerButtonHover}"
-                                PressedBackground="{DynamicResource Ui.DangerButtonPressed}"
-                                ToolTip="{l:T 'Sicher anhalten: jede Datei bleibt gültig', 'Stop safely: every file stays valid'}" />
-                        </StackPanel>
-                    </Grid>
+                <Border Grid.Row="3" Margin="0,12,0,0" Style="{StaticResource Inset}" Visibility="{Binding Selected.IsWorking, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="16" Style="{StaticResource Num}" Text="{Binding Selected.ProgressText}" />
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" Style="{StaticResource Muted}" Text="{Binding Selected.RemainingText}" />
+                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Selected.Phase}" />
+                        </DockPanel>
+                        <ProgressBar Margin="0,9,0,8" Value="{Binding Selected.Progress, Mode=OneWay}" />
+                        <DockPanel>
+                            <TextBlock Margin="12,0,0,0" DockPanel.Dock="Right" Style="{StaticResource Faint}" Text="{Binding Selected.ElapsedText}" />
+                            <TextBlock Margin="12,0,0,0" DockPanel.Dock="Right" Style="{StaticResource Faint}" Text="{Binding Selected.SpeedText}" />
+                            <TextBlock Style="{StaticResource Faint}" Text="{Binding Selected.CurrentFile}" />
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
 
-                <Border Grid.Row="3" Margin="0,10,0,0" Visibility="{Binding Selected.IsWorking, Converter={StaticResource NotVis}, FallbackValue=Collapsed}">
+                <Border Grid.Row="3" Margin="0,12,0,0" Visibility="{Binding Selected.IsWorking, Converter={StaticResource NotVis}, FallbackValue=Collapsed}">
                     <!-- Ergebnis fett vorn, Zahlen als Chips (ohne Kurzform: der ganze Text); Kreuz schließt -->
                     <c:UiInfoBar
                         Padding="12,6,6,6"
@@ -533,11 +464,7 @@
                         Tone="{Binding Selected.ResultTone}"
                         ToolTip="{Binding Selected.ResultText}">
                         <ui:Button
-                            Width="28"
-                            Height="28"
-                            Padding="0"
                             Appearance="Transparent"
-                            BorderThickness="0"
                             Command="{Binding Selected.ClearResultCommand}"
                             Icon="{ui:SymbolIcon Dismiss16}"
                             ToolTip="{l:T 'Meldung schließen', 'Close message'}" AutomationProperties.Name="{l:T 'Meldung schließen', 'Close message'}" />
@@ -546,41 +473,11 @@
             </Grid>
         </Border>
 
-        <ScrollViewer x:Name="SideScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,10,0">
-                <Border Style="{StaticResource Card}">
+        <ScrollViewer x:Name="SideScroll" Grid.Column="2" Margin="0,0,-14,0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,14,0">
+                <Border Padding="16" Style="{StaticResource Card}">
                     <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid Width="86" Height="86">
-                                <c:RingGauge Brush="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" Thickness="8" Value="{Binding FragmentationPercent}" />
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock HorizontalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding FragmentationText}" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="10.5" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{l:T 'fragmentiert', 'fragmented'}" />
-                                </StackPanel>
-                            </Grid>
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Foreground="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" FontSize="15" FontWeight="SemiBold" Text="{Binding FragmentationVerdict}" TextWrapping="Wrap" />
-                                <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Recommendation}" TextWrapping="Wrap" />
-                                <!-- Gesundheit gleich hier sichtbar; Klick rollt zu den SMART-Werten -->
-                                <Border
-                                    Margin="0,7,0,0"
-                                    HorizontalAlignment="Left"
-                                    Background="Transparent"
-                                    Cursor="Hand"
-                                    MouseLeftButtonUp="OnHealthChip"
-                                    ToolTip="{l:T 'Gesundheit (SMART) – klicken, um die Werte zu sehen', 'Health (SMART) – click to see the values'}"
-                                    Visibility="{Binding Selected, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                                    <c:UiChip Symbol="HeartPulse24" Text="{Binding HealthSummary}" Tone="{Binding HealthTone}" />
-                                </Border>
-                            </StackPanel>
-                        </Grid>
-                        <!-- Wiederherstellungspunkte kurz; die ganze Erklärung im Tooltip -->
-                        <c:UiInfoBar Margin="0,12,0,0" Padding="10,4,10,4" Symbol="History24" Text="{Binding ShadowShort}" Tone="{Binding ShadowTone}" ToolTip="{Binding ShadowTip}" />
-                        <ItemsControl Margin="0,12,-6,-6" ItemsSource="{Binding StatRows}">
+                        <ItemsControl Margin="0,0,-8,-8" ItemsSource="{Binding StatRows}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <UniformGrid Columns="3" />
@@ -588,10 +485,10 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:StatRow}">
-                                    <Border Margin="0,0,6,6" Padding="9,6" Style="{StaticResource Inset}">
+                                    <Border Margin="0,0,8,8" Padding="10,8" Style="{StaticResource Inset}">
                                         <StackPanel>
-                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock x:Name="Value" Margin="0,1,0,0" FontSize="16" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Value}" />
+                                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding Label}" />
+                                            <TextBlock x:Name="Value" Margin="0,2" FontSize="17" Style="{StaticResource Num}" Text="{Binding Value}" />
                                             <TextBlock Style="{StaticResource Faint}" Text="{Binding Hint}" />
                                         </StackPanel>
                                     </Border>
@@ -603,132 +500,84 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <!-- Empfehlung, darunter die Wiederherstellungspunkte kurz (die ganze Erklärung im Tooltip) -->
+                        <DockPanel Margin="0,12,0,0" Visibility="{Binding Recommendation, Converter={StaticResource TextVis}}">
+                            <ui:SymbolIcon Margin="0,1,9,0" VerticalAlignment="Top" FontSize="16" Foreground="{Binding VerdictTone, Converter={x:Static c:UiConverters.ToneBrush}}" Symbol="Lightbulb24" />
+                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding Recommendation}" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <DockPanel Margin="0,10,0,0" Background="Transparent" ToolTip="{Binding ShadowTip}" Visibility="{Binding ShadowShort, Converter={StaticResource TextVis}}">
+                            <ui:SymbolIcon Margin="0,1,9,0" VerticalAlignment="Top" FontSize="16" Foreground="{Binding ShadowTone, Converter={x:Static c:UiConverters.ToneBrush}}" Symbol="History24" />
+                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding ShadowShort}" TextWrapping="Wrap" />
+                        </DockPanel>
                     </StackPanel>
                 </Border>
 
-                <Border Margin="0,10,0,0" Style="{StaticResource Card}">
+                <Border Margin="0,14,0,0" Padding="16" Style="{StaticResource Card}">
                     <StackPanel>
-                        <ui:Button
-                            Height="40"
-                            HorizontalAlignment="Stretch"
-                            Appearance="Primary"
-                            Command="{Binding OptimizeCommand}"
-                            Content="{l:T 'Optimieren', 'Optimize'}"
-                            FontSize="14"
-                            Icon="{ui:SymbolIcon Flash24}"
-                            IsEnabled="{Binding CanStartSelected}"
-                            ToolTip="{l:T 'Defragmentieren, Startdateien und Ordner nach vorn, große selten genutzte Dateien nach hinten, Lücken schließen', 'Defragment, boot files and folders to the front, large rarely used files to the end, close gaps'}"
-                            Visibility="{Binding PrimaryIsTrim, Converter={StaticResource NotVis}}" />
-                        <ui:Button
-                            Height="40"
-                            HorizontalAlignment="Stretch"
-                            Appearance="Primary"
-                            Command="{Binding TrimCommand}"
-                            Content="{l:T 'TRIM ausführen', 'Run TRIM'}"
-                            FontSize="14"
-                            Icon="{ui:SymbolIcon Flash24}"
-                            IsEnabled="{Binding CanStartSelected}"
-                            ToolTip="{l:T 'Meldet der SSD alle freien Bereiche, damit sie schnell bleibt', 'Tells the SSD about all free areas so it stays fast'}"
-                            Visibility="{Binding PrimaryIsTrim, Converter={StaticResource Vis}}" />
-                        <UniformGrid Margin="0,6,0,0" Columns="2">
-                            <ui:Button
-                                Margin="0,0,3,0"
-                                HorizontalAlignment="Stretch"
-                                Command="{Binding AnalyzeCommand}"
-                                Content="{l:T 'Analysieren', 'Analyse'}"
-                                Icon="{ui:SymbolIcon DataBarVertical24}"
-                                IsEnabled="{Binding CanStartSelected}"
-                                ToolTip="{l:T 'Laufwerk neu einlesen und die Karte zeichnen', 'Read the drive again and draw the map'}" />
-                            <ui:Button
-                                Margin="3,0,0,0"
-                                HorizontalAlignment="Stretch"
-                                Command="{Binding DefragmentCommand}"
-                                Content="{l:T 'Defragmentieren', 'Defragment'}"
-                                Icon="{ui:SymbolIcon PuzzlePiece24}"
-                                IsEnabled="{Binding CanStartSelected}"
-                                ToolTip="{l:T 'Nur zersplitterte Dateien zusammenfügen (schnell)', 'Only join split files (quick)'}" />
-                        </UniformGrid>
-                        <UniformGrid Margin="0,6,0,0" Columns="2">
+                        <UniformGrid Margin="0,0,-8,0" Columns="2">
+                            <ui:Button Margin="0,0,8,8" Padding="8,0" HorizontalAlignment="Stretch" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataHistogram24}" IsEnabled="{Binding CanStartSelected}" ToolTip="{l:T 'Laufwerk neu einlesen und die Karte zeichnen', 'Read the drive again and draw the map'}" />
+                            <ui:Button Margin="0,0,8,8" Padding="8,0" HorizontalAlignment="Stretch" Command="{Binding DefragmentCommand}" Content="{l:T 'Defragmentieren', 'Defragment'}" Icon="{ui:SymbolIcon PuzzlePiece24}" IsEnabled="{Binding CanStartSelected}" ToolTip="{l:T 'Nur zersplitterte Dateien zusammenfügen (schnell)', 'Only join split files (quick)'}" />
                             <ui:Button
                                 x:Name="MoreButton"
-                                Margin="0,0,3,0"
+                                Margin="0,0,8,0"
+                                Padding="8,0"
                                 HorizontalAlignment="Stretch"
                                 Click="OnMore"
                                 IsEnabled="{Binding CanStartSelected}"
+                                AutomationProperties.Name="{l:T 'Weitere Aktionen', 'More actions'}"
                                 ToolTip="{l:T 'Freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, Defragmentieren, TRIM (SSD), Laufwerk prüfen, Regeln für dieses Laufwerk', 'Consolidate free space, boot optimization, optimize the MFT, defragment, TRIM (SSD), check drive, rules for this drive'}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock VerticalAlignment="Center" Text="{l:T 'Weitere Aktionen', 'More actions'}" />
+                                    <TextBlock VerticalAlignment="Center" Text="{l:T 'Mehr', 'More'}" />
                                     <ui:SymbolIcon Margin="6,1,0,0" VerticalAlignment="Center" FontSize="12" Symbol="ChevronDown24" />
                                 </StackPanel>
                             </ui:Button>
-                            <ui:Button
-                                Margin="3,0,0,0"
-                                HorizontalAlignment="Stretch"
-                                Command="{Binding ReportCommand}"
-                                Content="{l:T 'Bericht', 'Report'}"
-                                Icon="{ui:SymbolIcon DocumentData24}"
-                                ToolTip="{l:T 'Bericht mit Karte, Kennzahlen, SMART und Verlauf als HTML speichern', 'Save a report with map, figures, SMART and history as HTML'}" />
+                            <ui:Button Margin="0,0,8,0" Padding="8,0" HorizontalAlignment="Stretch" Command="{Binding ReportCommand}" Content="{l:T 'Bericht', 'Report'}" Icon="{ui:SymbolIcon DocumentText24}" ToolTip="{l:T 'Bericht mit Karte, Kennzahlen, SMART und Verlauf als HTML speichern', 'Save a report with map, figures, SMART and history as HTML'}" />
                         </UniformGrid>
-                        <CheckBox
-                            Margin="0,8,0,0"
+                        <ui:ToggleSwitch
+                            Margin="0,12,0,0"
                             Content="{l:T 'Probelauf: nur planen und zeigen', 'Dry run: plan and show only'}"
                             IsChecked="{Binding DryRun}"
                             ToolTip="{l:T 'Zeigt auf der Karte, was passieren würde, ohne etwas zu verschieben. Gilt nur für Läufe von Hand, Zeitplan und Leerlauf pflegen wirklich.', 'Shows on the map what would happen without moving anything. Applies to manual runs only; schedule and idle maintenance really maintain.'}" />
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="HealthCard" Margin="0,10,0,0" Style="{StaticResource Card}">
+                <Border x:Name="HealthCard" Margin="0,14,0,0" Padding="16" Style="{StaticResource Card}">
                     <StackPanel>
-                        <DockPanel>
+                        <DockPanel Margin="0,0,0,8">
                             <c:UiChip DockPanel.Dock="Right" Text="{Binding HealthSummary}" Tone="{Binding HealthTone}" />
-                            <c:UiIconBadge Margin="0,0,10,0" Size="28" Symbol="HeartPulse24" Tone="{Binding HealthTone}" />
                             <TextBlock VerticalAlignment="Center" Style="{StaticResource H2}" Text="{l:T 'Gesundheit (SMART)', 'Health (SMART)'}" />
                         </DockPanel>
-                        <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding HealthRows}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="2" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
+                        <ItemsControl ItemsSource="{Binding HealthRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:HealthRow}">
-                                    <DockPanel Margin="0,3,10,3" Background="Transparent" ToolTip="{Binding Tip}">
-                                        <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{Binding Tone, Converter={x:Static c:UiConverters.ToneBrush}}" Style="{StaticResource Body}" Text="{Binding Value}" />
+                                    <DockPanel Margin="0,3" Background="Transparent" ToolTip="{Binding Tip}">
+                                        <TextBlock DockPanel.Dock="Right" Foreground="{Binding Tone, Converter={x:Static c:UiConverters.ToneBrush}}" FontSize="13.5" Style="{StaticResource Num}" Text="{Binding Value}" />
                                         <TextBlock Style="{StaticResource Muted}" Text="{Binding Label}" />
                                     </DockPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="{DynamicResource Ui.Warn}" Text="{Binding HealthNote}" TextWrapping="Wrap" Visibility="{Binding HealthNote, Converter={StaticResource Vis}}" />
-                        <ui:Button
-                            Margin="0,10,0,0"
-                            HorizontalAlignment="Stretch"
-                            Command="{Binding ShowSmartCommand}"
-                            Content="{l:T 'Alle SMART-Werte', 'All SMART values'}"
-                            Icon="{ui:SymbolIcon TableSimple24}"
-                            Visibility="{Binding HasSmartDetails, Converter={StaticResource Vis}}" />
+                        <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="{DynamicResource Ui.Warn}" Text="{Binding HealthNote}" TextWrapping="Wrap" Visibility="{Binding HealthNote, Converter={StaticResource TextVis}}" />
+                        <ui:Button Margin="0,12,0,0" HorizontalAlignment="Stretch" Command="{Binding ShowSmartCommand}" Content="{l:T 'Alle SMART-Werte', 'All SMART values'}" Icon="{ui:SymbolIcon Table24}" Visibility="{Binding HasSmartDetails, Converter={StaticResource Vis}}" />
                     </StackPanel>
                 </Border>
 
-                <Border Margin="0,10,0,0" Style="{StaticResource Card}" Visibility="{Binding Selected.IsHdd, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                <Border Margin="0,14,0,0" Padding="16" Style="{StaticResource Card}" Visibility="{Binding Selected.IsHdd, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
                     <StackPanel>
-                        <DockPanel>
-                            <c:UiIconBadge Margin="0,0,10,0" Size="28" Symbol="ArrowTrending24" Tone="Accent" />
-                            <TextBlock VerticalAlignment="Center" Style="{StaticResource H2}" Text="{l:T 'Fragmentierung im Verlauf', 'Fragmentation over time'}" />
-                        </DockPanel>
-                        <c:FragChart Height="118" Margin="0,10,0,0" Points="{Binding FragPoints}" Threshold="{Binding FragThreshold}" />
-                        <TextBlock Margin="0,8,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ForecastText}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource H2}" Text="{l:T 'Fragmentierung im Verlauf', 'Fragmentation over time'}" />
+                        <c:FragChart Height="118" Margin="0,12,0,0" Points="{Binding FragPoints}" Threshold="{Binding FragThreshold}" />
+                        <TextBlock Margin="0,10,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ForecastText}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
-                <Border Margin="0,10,0,0" Padding="14,12,6,8" Style="{StaticResource Card}">
+                <Border Margin="0,14,0,0" Padding="16,16,4,10" Style="{StaticResource Card}">
                     <DockPanel>
-                        <TextBlock Margin="2,0,0,6" DockPanel.Dock="Top" Style="{StaticResource H2}" Text="{l:T 'Am stärksten zersplittert', 'Most fragmented'}" />
+                        <TextBlock Margin="0,0,0,6" DockPanel.Dock="Top" Style="{StaticResource H2}" Text="{l:T 'Am stärksten zersplittert', 'Most fragmented'}" />
                         <Grid>
                             <Border Visibility="{Binding TopFragmented.Count, Converter={x:Static c:UiConverters.ZeroVisible}}">
                                 <Grid>
-                                    <TextBlock Margin="2,4,0,4" Style="{StaticResource Muted}" Text="{l:T 'Keine fragmentierten Dateien', 'No fragmented files'}" Visibility="{Binding HasModel, Converter={StaticResource Vis}}" />
-                                    <TextBlock Margin="2,4,0,4" Style="{StaticResource Muted}" Text="{l:T 'Erst nach der Analyse', 'Only after analysis'}" Visibility="{Binding HasModel, Converter={StaticResource NotVis}}" />
+                                    <TextBlock Margin="0,4" Style="{StaticResource Muted}" Text="{l:T 'Keine fragmentierten Dateien', 'No fragmented files'}" Visibility="{Binding HasModel, Converter={StaticResource Vis}}" />
+                                    <TextBlock Margin="0,4" Style="{StaticResource Muted}" Text="{l:T 'Erst nach der Analyse', 'Only after analysis'}" Visibility="{Binding HasModel, Converter={StaticResource NotVis}}" />
                                 </Grid>
                             </Border>
                             <ItemsControl MaxHeight="260" ItemsSource="{Binding TopFragmented}">
@@ -741,7 +590,7 @@
                                 </ItemsControl.Template>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:FragmentedRow}">
-                                        <Grid Margin="2,3,16,3" Background="Transparent" ToolTip="{Binding Folder}">
+                                        <Grid Margin="0,6,14,6" Background="Transparent" ToolTip="{Binding Folder}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -751,7 +600,7 @@
                                                 <TextBlock Style="{StaticResource Faint}" Text="{Binding Folder}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                <c:UiChip HorizontalAlignment="Right" Text="{Binding FragmentsText}" Tone="Error" />
+                                                <TextBlock HorizontalAlignment="Right" Foreground="{DynamicResource Ui.Error}" Style="{StaticResource Num}" Text="{Binding FragmentsText}" />
                                                 <TextBlock Margin="0,2,0,0" HorizontalAlignment="Right" Style="{StaticResource Faint}" Text="{Binding Size}" />
                                             </StackPanel>
                                         </Grid>

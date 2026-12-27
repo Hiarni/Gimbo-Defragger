@@ -5,17 +5,10 @@ using System.Windows.Threading;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Kasten mit Einstellungszeilen (SettingCards darin erben <see cref="GroupedProperty"/>). Beobachtet die Sichtbarkeit: die erste
+/// <summary>Kasten mit Einstellungszeilen. Beobachtet die Sichtbarkeit: die erste
 /// sichtbare Zeile bekommt keine Trennlinie, ohne sichtbare Zeile verschwindet der Rahmen.</summary>
 public sealed class SettingGroup : ItemsControl
 {
-    public static readonly DependencyProperty GroupedProperty =
-        DependencyProperty.RegisterAttached("Grouped", typeof(bool), typeof(SettingGroup),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
-
-    public static bool GetGrouped(DependencyObject o) => (bool)o.GetValue(GroupedProperty);
-    public static void SetGrouped(DependencyObject o, bool value) => o.SetValue(GroupedProperty, value);
-
     /// <summary>Erste sichtbare Zeile ihres Kastens (ohne Trennlinie darüber).</summary>
     public static readonly DependencyProperty IsFirstRowProperty =
         DependencyProperty.RegisterAttached("IsFirstRow", typeof(bool), typeof(SettingGroup), new PropertyMetadata(false));
@@ -42,7 +35,6 @@ public sealed class SettingGroup : ItemsControl
 
     public SettingGroup()
     {
-        SetValue(GroupedProperty, true);
         Loaded += (_, _) => Watch();
         Unloaded += (_, _) => Unwatch();
     }

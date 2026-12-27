@@ -8,7 +8,7 @@ using MenuItem = System.Windows.Controls.MenuItem;
 
 namespace GimboDefragger.App.Services;
 
-/// <summary>Rechtsklick-Menü am Infobereich im Stil des Programms (WPF-UI).</summary>
+/// <summary>Rechtsklick-Menü am Infobereich im Stil des Programms.</summary>
 internal static class TrayMenu
 {
     public static readonly (AfterRunAction Value, string De, string En)[] AfterRunTexts =
@@ -28,7 +28,7 @@ internal static class TrayMenu
 
     public static ContextMenu Build(TrayState s, ITrayHost host)
     {
-        var menu = new ContextMenu { MinWidth = 280 };
+        var menu = new ContextMenu { MinWidth = 310 };
         menu.Items.Add(StatusItem(s));
         menu.Items.Add(new Separator());
 
@@ -48,7 +48,11 @@ internal static class TrayMenu
             menu.Items.Add(Item(s.PauseIsResume ? L.T("Fortsetzen", "Resume") : "Pause",
                 s.PauseIsResume ? SymbolRegular.Play24 : SymbolRegular.Pause24, host.PauseResume, s.CanPause));
             var cancel = Item(L.T("Alle stoppen", "Stop all"), SymbolRegular.Stop24, host.Cancel, s.CanCancel);
-            if (s.CanCancel && cancel.Icon is SymbolIcon ci) ci.Foreground = ThemeColors.Err;
+            if (s.CanCancel)
+            {
+                cancel.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, UiTheme.Key(UiTone.Error));
+                ((SymbolIcon)cancel.Icon!).SetResourceReference(IconElement.ForegroundProperty, UiTheme.Key(UiTone.Error));
+            }
             menu.Items.Add(cancel);
         }
         menu.Items.Add(new Separator());
@@ -89,48 +93,22 @@ internal static class TrayMenu
         return item;
     }
 
-    /// <summary>Oberste Zeile: Zustand mit kleinem Fortschrittsbalken, nicht anklickbar.</summary>
+    /// <summary>Oberste Zeile: Zustand mit Fortschrittsbalken, nicht anklickbar.</summary>
     private static MenuItem StatusItem(TrayState s)
     {
-        var panel = new StackPanel { Width = 236, Margin = new Thickness(0, 2, 0, 2) };
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var status = TrayUi.Text(s.MenuStatus, 12, s.Active ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush", s.Active ? FontWeights.SemiBold : FontWeights.Normal);
-        row.Children.Add(status);
-        if (s.Active)
-        {
-            var pct = TrayUi.Text(s.PercentText + " %", 12, "TextFillColorSecondaryBrush");
-            pct.Margin = new Thickness(8, 0, 0, 0);
-            Grid.SetColumn(pct, 1);
-            row.Children.Add(pct);
-        }
+        var panel = new StackPanel();
+        var row = TrayUi.Columns(TrayUi.Star, GridLength.Auto);
+        row.Children.Add(TrayUi.Text(s.MenuStatus, 13, weight: FontWeights.SemiBold));
+        if (s.Active) row.Children.Add(TrayUi.At(TrayUi.Styled(s.PercentText + "\u00A0%", "Num", 13.5), 1));
         panel.Children.Add(row);
         if (s.Active)
         {
-            var bar = TrayUi.Bar(s.ListPercent, false, 4);
-            bar.Margin = new Thickness(0, 6, 0, 2);
+            var bar = TrayUi.Bar(s.ListPercent, s.Phase == TrayPhase.Paused ? UiTone.Warn : null);
+            bar.Margin = new Thickness(0, 7, 0, 0);
             panel.Children.Add(bar);
         }
-        var icon = new SymbolIcon
-        {
-            Symbol = s.Phase switch
-            {
-                TrayPhase.Paused => SymbolRegular.Pause24,
-                TrayPhase.Ready => SymbolRegular.Checkmark24,
-                _ => SymbolRegular.ArrowSync24,
-            },
-            FontSize = 16,
-        };
-        if (s.Phase == TrayPhase.Paused) icon.Foreground = ThemeColors.Warn;
-        else if (s.Active) icon.Foreground = ThemeColors.Info;
-        return new MenuItem
-        {
-            Header = panel,
-            Icon = icon,
-            Focusable = false,
-            IsHitTestVisible = false,
-            StaysOpenOnClick = true,
-        };
+        var item = new MenuItem { Header = panel, Focusable = false, IsHitTestVisible = false, StaysOpenOnClick = true };
+        item.SetResourceReference(FrameworkElement.StyleProperty, "MenuStatus");
+        return item;
     }
 }

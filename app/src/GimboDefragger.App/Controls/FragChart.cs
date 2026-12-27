@@ -90,7 +90,7 @@ public sealed class FragChart : FrameworkElement
         dc.DrawText(a, new Point(left, h - a.Height));
         if (pts.Count > 1) dc.DrawText(b, new Point(left + pw - b.Width, h - b.Height));
 
-        var accent = Tones.Accent;
+        var accent = Tones.Teal;
         var line = new StreamGeometry();
         using (var g = line.Open())
         {

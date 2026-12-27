@@ -205,6 +205,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Aus einer Benachrichtigung: SMART-Werte dieses Laufwerks (gibt es nicht mehr: nichts).</summary>
+    internal void ShowSmartOf(string letter)
+    {
+        if (Drives.FirstOrDefault(d => d.Letter == letter) is not { } d) return;
+        Selected = d;
+        // nicht hinter ein schon offenes Nebenfenster
+        if (Application.Current.Windows.OfType<Views.SmartWindow>().Any()) return;
+        ShowSmart();
+    }
+
     [RelayCommand]
     private void ShowSmart()
     {
@@ -249,30 +259,30 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasFlagged => FlaggedCount > 0;
 
-    public string FlaggedText => Drives.Any(d => d.HealthStateValue == HealthState.Bad)
-        ? L.T($"{FlaggedCount} mit Gesundheitsproblem", $"{FlaggedCount} with a health problem")
-        : L.T($"{FlaggedCount} auffällig", $"{FlaggedCount} with warnings");
-
     public UiTone FlaggedTone => Drives.Any(d => d.HealthStateValue == HealthState.Bad) ? UiTone.Error : UiTone.Warn;
 
-    /// <summary>„Nächster Lauf: Mo 07.12. 03:00“ bzw. „Zeitplan aus“.</summary>
-    public string NextRunText
+    /// <summary>„So 03:00“ (ab einer Woche mit Datum) bzw. „aus“.</summary>
+    public string NextRunShort
     {
         get
         {
-            if (!Settings.ScheduleEnabled) return L.T("Zeitplan aus", "Schedule off");
+            if (!Settings.ScheduleEnabled) return L.T("aus", "off");
             var next = ScheduleCheck.NextOccurrence(Settings, DateTime.Now);
-            return L.T($"Nächster Lauf: {next.ToString("ddd dd.MM. HH:mm", L.Culture)}", $"Next run: {next.ToString("ddd MMM d, HH:mm", L.Culture)}");
+            return next.ToString(next < DateTime.Today.AddDays(7) ? "ddd HH:mm" : L.T("dd.MM. HH:mm", "MMM d, HH:mm"), L.Culture);
         }
     }
+
+    public string NextRunTip => Settings.ScheduleEnabled
+        ? L.T("Nächster Lauf nach Zeitplan: ", "Next scheduled run: ") + ScheduleCheck.NextOccurrence(Settings, DateTime.Now).ToString("f", L.Culture)
+        : L.T("Zeitplan öffnen", "Open the schedule");
 
     private void RaiseSummary()
     {
         OnPropertyChanged(nameof(FlaggedCount));
         OnPropertyChanged(nameof(HasFlagged));
-        OnPropertyChanged(nameof(FlaggedText));
         OnPropertyChanged(nameof(FlaggedTone));
-        OnPropertyChanged(nameof(NextRunText));
+        OnPropertyChanged(nameof(NextRunShort));
+        OnPropertyChanged(nameof(NextRunTip));
     }
 
     /// <summary>Klick auf „n auffällig“: das erste betroffene Laufwerk zeigen (bei mehreren reihum).</summary>
@@ -285,12 +295,19 @@ public sealed partial class MainViewModel : ObservableObject
         Selected = flagged[(i + 1) % flagged.Count];
     }
 
+    /// <summary>Was gerade läuft, vor <see cref="RunningText"/>; leer, wenn nichts arbeitet.</summary>
+    public string RunTitle => AnyRunning ? L.T("Pflege", "Maintenance") : "";
+
+    public string RunPercent => OverallProgress.ToString("P0", L.Culture);
+
     public string RunningText
     {
         get
         {
             int n = RunningCount;
-            if (n == 0) return AfterWaiting ? L.T("Fertig, die Danach-Aktion wartet noch", "Done, the action afterwards is still waiting") : L.T("Bereit", "Ready");
+            if (n == 0) return AfterWaiting ? L.T("Fertig, die Danach-Aktion wartet noch", "Done, the action afterwards is still waiting")
+                : AnyRunning ? L.T("Laufwerke werden eingelesen", "Reading drives")
+                : L.T("Bereit", "Ready");
             return AnyPaused && Drives.Where(d => d.IsRunning).All(d => d.State == DriveState.Paused)
                 ? L.T("Pausiert", "Paused")
                 : L.T($"{n} {(n == 1 ? "Laufwerk" : "Laufwerke")} in Arbeit", $"{n} {(n == 1 ? "drive" : "drives")} working");
@@ -384,7 +401,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool SelectedRunning => Selected?.IsRunning == true;
 
-    public string SelectedTitle => Selected == null ? "" : $"{Selected.Letter}  {Selected.Title}";
+    public string SelectedTitle => Selected == null ? "" : Selected.Name;
 
     private static bool IsElevated()
     {
@@ -639,7 +656,8 @@ public sealed partial class MainViewModel : ObservableObject
     public void SettingsChanged()
     {
         UpdateShadowNote();
-        OnPropertyChanged(nameof(NextRunText));
+        OnPropertyChanged(nameof(NextRunShort));
+        OnPropertyChanged(nameof(NextRunTip));
         // Empfehlung hängt an Schonmodus und Lücken schließen
         if (Selected is { Model: not null, Blocked: false, Stats: { } s } d) SetVerdict(d, s);
         RefreshResumeTask();
@@ -764,7 +782,10 @@ public sealed partial class MainViewModel : ObservableObject
                 : L.T("\nBitte wichtige Daten sichern.", "\nPlease back up important data.")
                   // die Rückfrage gibt es nur mit „Gesundheit (SMART) prüfen“
                   + (Settings.CheckHealthFirst ? L.T(" Gimbo fragt vor dem Optimieren nach.", " Gimbo asks before optimizing.") : ""));
-        Notify?.Invoke(new Notice(critical ? NoticeKind.Warning : NoticeKind.Info, title, text));
+        Notify?.Invoke(new Notice(critical ? NoticeKind.Warning : NoticeKind.Info, title, text)
+        {
+            Extra = (L.T("SMART-Werte", "SMART values"), Services.Notifier.ActionSmart + d.Letter),
+        });
     }
 
     partial void OnSelectedChanged(DriveViewModel? value)
@@ -796,7 +817,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (map == null || Selected == null) { MapInfo = ""; return; }
         long bytes = map.PerCell * Selected.Info.ClusterSize;
-        MapInfo = L.T($"  ·  {Fmt.Number(map.Cells)} Kästchen · je {Fmt.Bytes(bytes)}", $"  ·  {Fmt.Number(map.Cells)} blocks · {Fmt.Bytes(bytes)} each");
+        MapInfo = L.T($" · {Fmt.Number(map.Cells)} Kästchen, je {Fmt.Bytes(bytes)}", $" · {Fmt.Number(map.Cells)} blocks, {Fmt.Bytes(bytes)} each");
     }
 
     /// <summary>Karte und Kennzahlen des gewählten Laufwerks neu aufbauen.</summary>
@@ -860,7 +881,7 @@ public sealed partial class MainViewModel : ObservableObject
             new(L.T("Fragmentiert", "Fragmented"), Fmt.Number(s.FragmentedFiles), Fmt.Bytes(s.Bytes(s.FragmentedClusters)), VerdictTone == UiTone.Error),
             new(L.T("Überzählig", "Extra pieces"), Fmt.Number(s.ExcessFragments), L.T("Teile", "pieces")),
             new(L.T("Frei", "Free"), Fmt.Bytes(s.Bytes(s.FreeClusters)), Fmt.Percent((double)s.FreeClusters / Math.Max(1, model.TotalClusters), 0)),
-            new(L.T("Freie Lücken", "Free gaps"), Fmt.Number(s.FreeGaps), L.T($"größte {Fmt.Bytes(s.Bytes(s.LargestGap))}", $"largest {Fmt.Bytes(s.Bytes(s.LargestGap))}")),
+            new(L.T("Freie Lücken", "Free gaps"), Fmt.Number(s.FreeGaps), L.T($"max. {Fmt.Bytes(s.Bytes(s.LargestGap))}", $"max. {Fmt.Bytes(s.Bytes(s.LargestGap))}")),
             new("MFT", Fmt.Bytes(s.Bytes(s.MftClusters)), MftHint(model)),
         };
         if (StatRows.Count == rows.Count)
@@ -1040,7 +1061,8 @@ public sealed partial class MainViewModel : ObservableObject
             _lastSecond = now;
             UserPresence.QuietTime(); // merkt sich, wann der PC zuletzt aufgewacht ist
             // nächster Zeitplan-Termin im Seitenkopf: nach dem Termin auf den folgenden springen
-            if (++_summaryTicks % 30 == 0) OnPropertyChanged(nameof(NextRunText));
+            if (++_summaryTicks % 30 == 0) OnPropertyChanged(nameof(NextRunShort));
+        OnPropertyChanged(nameof(NextRunTip));
             // Fenster versteckt (Infobereich): Statistik nur alle 10 s statt jede Sekunde neu rechnen
             if (WindowVisible || now - _lastStats >= 10_000)
             {
@@ -1054,6 +1076,8 @@ public sealed partial class MainViewModel : ObservableObject
                 foreach (var d in Drives) if (d.State == DriveState.Running && d != Selected) d.RefreshStats();
             }
             OnPropertyChanged(nameof(RunningText));
+            OnPropertyChanged(nameof(RunTitle));
+            OnPropertyChanged(nameof(RunPercent));
             OnPropertyChanged(nameof(OverallProgress));
             CheckBattery();
             CheckUserPresence();
@@ -1171,7 +1195,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (d.IsSsd && !Dialog.Ask(L.T("Eine SSD defragmentieren?\n\nSSDs werden durch Zusammenfügen kaum schneller. Gimbo fasst nur Dateien mit mindestens "
                                            + Settings.SsdMinFragments + " Teilen an, um Schreiblast zu sparen. Für SSDs ist TRIM die eigentliche Pflege.",
                                        "Defragment an SSD?\n\nSSDs barely get faster from joining files. Gimbo only touches files with at least "
-                                           + Settings.SsdMinFragments + " pieces to save writes. For SSDs, TRIM is the real maintenance."), DialogKind.Question, defaultNo: true))
+                                           + Settings.SsdMinFragments + " pieces to save writes. For SSDs, TRIM is the real maintenance."),
+                L.T("Trotzdem defragmentieren", "Defragment anyway"), L.T("Abbrechen", "Cancel"), defaultNo: true))
             return;
         await StartBatchAsync([(d, JobKind.Defragment)], false);
     }
@@ -1878,9 +1903,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void AskBeforeStart(List<(DriveViewModel Drive, JobKind Job)> jobs, bool automatic, bool resumed, bool quiet)
     {
         var quietSkipped = new List<string>();
-        bool Confirm(DriveViewModel d, string question, DialogKind kind, string reason)
+        bool Confirm(DriveViewModel d, string question, string yes, DialogKind kind, string reason)
         {
-            if (!quiet) return Dialog.Ask(question, kind, defaultNo: true);
+            if (!quiet) return Dialog.Ask(question, yes, L.T("Auslassen", "Skip"), kind, defaultNo: true);
             d.ResultTone = UiTone.Warn;
             d.ResultText = L.T("Übersprungen (ohne Rückfrage nicht gestartet): ", "Skipped (not started without asking): ") + reason;
             quietSkipped.Add($"{d.Name}: {reason}");
@@ -1903,14 +1928,16 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     // mehr, als der Speicher der Wiederherstellungspunkte noch fassen kann: Windows löscht dann ältere
                     if (g is { } est && sh.Room is { } room && est.Bytes > room
-                        && !Confirm(d, L.T($"{d.Name} hat {sh.Text}. {grow}, es ist aber nur noch {Fmt.Bytes(room)} Platz dafür frei.\n\nWindows löscht dann ältere Wiederherstellungspunkte. Trotzdem starten?",
-                                           $"{d.Name} has {sh.Text}. {grow}, but only {Fmt.Bytes(room)} room is left for them.\n\nWindows will then delete older restore points. Start anyway?"), DialogKind.Warning,
+                        && !Confirm(d, L.T($"Wiederherstellungspunkte auf {d.Name}\n\nDas Laufwerk hat {sh.Text}. {grow}, es ist aber nur noch {Fmt.Bytes(room)} Platz dafür frei. Windows löscht dann ältere Wiederherstellungspunkte.",
+                                           $"Restore points on {d.Name}\n\nThe drive has {sh.Text}. {grow}, but only {Fmt.Bytes(room)} room is left for them. Windows will then delete older restore points."),
+                            L.T("Trotzdem starten", "Start anyway"), DialogKind.Warning,
                             L.T("würde ältere Wiederherstellungspunkte verdrängen", "would push out older restore points")))
                         jobs.RemoveAll(j => j.Drive == d);
                     continue;
                 }
                 string extra = grow.Length > 0 ? "\n\n" + grow + "." : "";
-                if (!Confirm(d, L.T($"{d.Name} hat {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nTrotzdem Lücken schließen?", $"{d.Name} has {sh.Text}.\n\n{ShadowInfo.Why}{extra}\n\nClose gaps anyway?"), DialogKind.Question,
+                if (!Confirm(d, L.T($"Lücken auf {d.Name} schließen?\n\nDas Laufwerk hat {sh.Text}. {ShadowInfo.Why}{extra}", $"Close gaps on {d.Name}?\n\nThe drive has {sh.Text}. {ShadowInfo.Why}{extra}"),
+                        L.T("Trotzdem schließen", "Close anyway"), DialogKind.Question,
                         L.T("Lücken schließen ließe die Wiederherstellungspunkte wachsen (Schonmodus)", "closing gaps would grow the restore points (gentle mode)")))
                     jobs.RemoveAll(j => j.Drive == d);
             }
@@ -1925,9 +1952,9 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var (d, job) in jobs.ToList())
             {
                 if (job is JobKind.Retrim or JobKind.Check || d.Health is not { WarnBeforeWriting: true } h) continue;
-                string text = L.T($"{d.Name}: Die Gesundheitswerte sind auffällig ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimieren schreibt viele Daten um. Bitte vorher wichtige Daten sichern. Trotzdem fortfahren?",
-                                  $"{d.Name}: the health values look bad ({h.Summary}).\n\n{string.Join(" ", h.Notes)}\nOptimizing rewrites a lot of data. Please back up important data first. Continue anyway?");
-                if (!Dialog.Ask(text, DialogKind.Warning, defaultNo: true)) jobs.RemoveAll(j => j.Drive == d);
+                string text = L.T($"{d.Name}: Gesundheitswerte auffällig ({h.Summary})\n\n{string.Join(" ", h.Notes)}\nOptimieren schreibt viele Daten um. Bitte vorher wichtige Daten sichern.",
+                                  $"{d.Name}: health values look bad ({h.Summary})\n\n{string.Join(" ", h.Notes)}\nOptimizing rewrites a lot of data. Please back up important data first.");
+                if (!Dialog.Ask(text, L.T("Trotzdem optimieren", "Optimize anyway"), L.T("Auslassen", "Skip"), DialogKind.Warning, defaultNo: true)) jobs.RemoveAll(j => j.Drive == d);
             }
         }
         else if (automatic || ((resumed || quiet) && Settings.CheckHealthFirst))
@@ -2292,6 +2319,7 @@ public sealed partial class MainViewModel : ObservableObject
         Notify?.Invoke(new Notice(kind, title, text)
         {
             Counts = new RunCounts(done.Count - fine, fine, cancelled, failed + notPossible, frag),
+            Extra = Settings.ReportAutoSave ? (L.T("Berichte", "Reports"), Services.Notifier.ActionReports) : null,
         });
         StatusLine = title;
         LoadHistory();
