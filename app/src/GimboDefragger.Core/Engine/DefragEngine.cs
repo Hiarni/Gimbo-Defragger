@@ -294,16 +294,17 @@ public sealed class DefragEngine
                       "1 large file: no gap for the whole file, so it was joined into a few large pieces")
                 : L.T($"{Fmt.Number(inPieces)} große Dateien: keine Lücke für das Ganze, deshalb in wenige große Stücke zusammengelegt",
                       $"{Fmt.Number(inPieces)} large files: no gap for the whole file, so they were joined into a few large pieces"));
-        int bigLeft = _bigLeft.Count(f => f.Fragments > 1);
+        int bigLeft = _bigLeft.Count(f => f.Fragments > 1 && !_inPieces.Contains(f));
         if (bigLeft > 0)
             Remark(bigLeft == 1
                 ? L.T("1 große Datei liegt in großen Stücken (höchstens ein kleiner Rest woanders), ganz neu schreiben lohnt nicht; sie bleibt so",
                       "1 large file lies in large pieces (at most a small remainder elsewhere), rewriting it whole is not worth it; it stays as is")
                 : L.T($"{Fmt.Number(bigLeft)} große Dateien liegen in großen Stücken (höchstens ein kleiner Rest woanders), ganz neu schreiben lohnt nicht; sie bleiben so",
                       $"{Fmt.Number(bigLeft)} large files lie in large pieces (at most a small remainder elsewhere), rewriting them whole is not worth it; they stay as they are"));
-        if (_noSpace.Count > 0)
-            Remark(L.T($"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
-                     $"{Plural.Of(_noSpace.Count, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
+        int noSpace = _noSpace.Count(f => f.Movable && f.Fragments > 1);
+        if (noSpace > 0)
+            Remark(L.T($"{Plural.Of(noSpace, "Datei", "Dateien", "file", "files")}: keine zusammenhängende freie Lücke, die groß genug ist",
+                     $"{Plural.Of(noSpace, "Datei", "Dateien", "file", "files")}: no contiguous free gap large enough"));
         var after = _m.ComputeStats();
         return new RunReport
         {
@@ -509,7 +510,8 @@ public sealed class DefragEngine
                 Extent[]? lastExt = null;
                 for (int attempt = 0; attempt < 3 && !ok; attempt++)
                 {
-                    if (attempt > 0 && (!f.Movable || f.Fragments < 2)) break;
+                    // auch vor dem ersten Versuch: beim Zusammenfügen am Ort kann sich die Datei als gelöscht oder schon am Stück erwiesen haben
+                    if (!f.Movable || f.Fragments < 2) break;
                     long target;
                     lock (_m.Sync)
                     {
