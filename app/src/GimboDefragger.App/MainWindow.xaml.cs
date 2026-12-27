@@ -84,7 +84,8 @@ public partial class MainWindow
         if (!ReallyClose)
         {
             e.Cancel = true;
-            ExitRequested?.Invoke();
+            // erst nach diesem Ereignis: läuft nichts, schlösse das Beenden das Fenster sonst noch mitten im Schließen, und das lehnt WPF ab
+            Dispatcher.BeginInvoke(() => ExitRequested?.Invoke());
             return;
         }
         base.OnClosing(e);
