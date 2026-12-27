@@ -133,7 +133,10 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:AutoDriveChoice}">
-                                    <CheckBox Margin="-11,0,29,0" Content="{Binding Name}" IsChecked="{Binding IsOn}" />
+                                    <!-- TextBlock: als reiner Text würde ein Unterstrich im Namen zur Zugriffstaste -->
+                                    <CheckBox Margin="-11,0,29,0" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsOn}">
+                                        <TextBlock Text="{Binding Name}" />
+                                    </CheckBox>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
