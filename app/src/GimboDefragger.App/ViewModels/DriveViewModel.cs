@@ -548,6 +548,7 @@ public sealed partial class DriveViewModel : ObservableObject
         LastRunUnmeasured = false;
         LastRunNotPossible = false;
         StartPaused = false;
+        bool dry = false; // wie dieser Lauf wirklich begann: die Einstellung kann sich währenddessen ändern
         State = DriveState.Queued;
         Phase = L.T("Wartet auf die Platte …", "Waiting for the disk …");
         ResultText = "";
@@ -619,6 +620,7 @@ public sealed partial class DriveViewModel : ObservableObject
             bool gentle = Gentle(settings, job);
             var eff = settings.ForDrive(Letter, gentle);
             if (automatic) eff.DryRun = false;
+            dry = eff.DryRun;
             var plain = settings.ForDrive(Letter);
             var bootOrder = job == JobKind.BootOptimize ? Classifier.ReadBootLayout(Info.Root) : null;
             var only = job == JobKind.Files && paths != null ? Classifier.Matcher(model, paths) : null;
@@ -714,7 +716,7 @@ public sealed partial class DriveViewModel : ObservableObject
             ResultTone = GimboDefragger.App.Controls.UiTone.Error;
             ResultText = L.T($"Fehler: {ex.Message}", $"Error: {ex.Message}");
             // mitten im Lauf abgebrochen (z. B. Dateisystemfehler): was bis dahin verschoben wurde, gehört in den Verlauf und in die Kennzahlen
-            var done = settings.DryRun ? null : _engine?.Status;
+            var done = dry ? null : _engine?.Status;
             if (Model is { } kept && done is { FilesMoved: > 0 } or { BytesMoved: > 0 }) Stats = kept.ComputeStats();
             RunHistory.Add(new HistoryEntry
             {
