@@ -361,10 +361,11 @@ public partial class ReportWindow : FluentWindow
 
     private async Task FindAsync()
     {
-        var core = Web.CoreWebView2;
-        if (core == null) return;
         try
         {
+            // im try: nach dem Schließen wirft schon der Zugriff
+            var core = Web.CoreWebView2;
+            if (core == null) return;
             string term = Search.Text;
             if (term.Length == 0)
             {
