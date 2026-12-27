@@ -114,6 +114,13 @@ public sealed class ClusterMapView : FrameworkElement
         _tip.IsOpen = false;
     }
 
+    /// <summary>Andere Karte oder Aufteilung: die alte Nummer zeigt auf ein anderes Kästchen oder ins Leere.</summary>
+    private void ForgetHover()
+    {
+        HideTip();
+        _hoverCell = -1;
+    }
+
     // zuletzt erzeugter Tooltip-Inhalt: für dasselbe Kästchen derselben Karte im selben Stand nicht neu suchen
     private int _tipCell = -1;
     private ClusterMap? _tipMap;
@@ -147,6 +154,7 @@ public sealed class ClusterMapView : FrameworkElement
 
     public void SetMap(ClusterMap? map)
     {
+        if (!ReferenceEquals(map, _map)) ForgetHover();
         _map = map;
         _drawnVersion = -1;
         _lastState = [];
@@ -156,6 +164,7 @@ public sealed class ClusterMapView : FrameworkElement
     /// <summary>Neu aufteilen (Größe, Kästchengröße, Stil oder DPI geändert).</summary>
     public void Relayout()
     {
+        ForgetHover();
         var dpi = VisualTreeHelper.GetDpi(this);
         double w = ActualWidth, h = ActualHeight;
         if (w < 10 || h < 10) return;
@@ -388,8 +397,6 @@ public sealed class ClusterMapView : FrameworkElement
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
-        HideTip();
-        _hoverCell = -1; // die Aufteilung ändert sich, die alte Nummer zeigt auf ein anderes Kästchen
         Relayout();
     }
 
