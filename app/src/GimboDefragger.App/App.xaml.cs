@@ -557,7 +557,7 @@ public partial class App
     private async void Restart(string[] extra) => await RestartAsync(extra);
 
     /// <summary>Neu starten. false: kein Neustart (abgelehnt, schon beim Beenden oder gescheitert), dieses Programm läuft weiter.</summary>
-    private async Task<bool> RestartAsync(string[] extra)
+    private async Task<bool> RestartAsync(string[] extra, bool unattended = false)
     {
         bool wasVisible = false;
         try
@@ -597,7 +597,9 @@ public partial class App
             }
             if (wasVisible) _win?.Show();
             SettingsArchive.DiscardPending();
-            Dialog.Info(ex.Message, DialogKind.Warning);
+            // niemand davor: ein Dialog hielte den versteckten Prozess auf, bis jemand klickt
+            if (unattended) ShowNotice(new Notice(NoticeKind.Error, L.T("Neustart nicht möglich", "Restart not possible"), ex.Message));
+            else Dialog.Info(ex.Message, DialogKind.Warning);
             ReplayLateRequests();
             return false;
         }
@@ -1362,7 +1364,7 @@ public partial class App
                 _settings.ResumeAfter = keep;
                 _settings.Save();
             }
-            if (!await RestartAsync(_quietRestart ? ["--resume", "--tray"] : [_win?.IsVisible == true ? "" : "--tray"]))
+            if (!await RestartAsync(_quietRestart ? ["--resume", "--tray"] : [_win?.IsVisible == true ? "" : "--tray"], unattended: auto))
             {
                 if (_settings.ResumeAfter != null)
                 {
