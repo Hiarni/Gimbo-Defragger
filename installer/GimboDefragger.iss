@@ -13,6 +13,8 @@
 #define AppExe "Gimbo Defragger.exe"
 ; startet Gimbo ohne die .NET-Variablen des Benutzers (app\starter); alle Verknüpfungen und Starts gehen darüber
 #define AppStart "Gimbo Defragger Start.exe"
+; Kennung in der Taskleiste, steht auch in StarterLinks.cs
+#define AppUserModel "Hiarni.GimboDefragger"
 #define RepoUrl "https://github.com/Hiarni/Gimbo-Defragger"
 
 [Setup]
@@ -65,8 +67,6 @@ Source: "{#SourceDir}\runtimes\*"; DestDir: "{app}\runtimes"; Flags: ignoreversi
 Source: "{#SourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
-[Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"
 [InstallDelete]
 ; Reste eines abgebrochenen Updates aus dem Programm heraus: der erste Start hielte sie fuer den noch offenen Tausch und ersetzte
 ; die neuen DLLs durch aeltere (runtimes kommt gleich aus [Files] neu)
@@ -75,7 +75,9 @@ Type: files; Name: "{app}\{#AppExe}.new"
 Type: files; Name: "{app}\*.dll.new"
 Type: filesandordirs; Name: "{app}\runtimes"
 
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"; Tasks: desktopicon
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModel}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModel}"; Tasks: desktopicon
 
 [Registry]
 ; "gimbo-defragger" ueber Win+R und Start-Process

@@ -135,6 +135,7 @@ public partial class App
         string final = ExePath.Length > 0 ? ProcessGuard.FinalPath(ExePath) : ExePath;
         ProcessGuard.EnableRedirectionGuard();
         if (!File.Exists(ExePath) && File.Exists(final)) AppUpdate.RunningExe = ExePath = final;
+        if (InstallInfo.IsInstalled(ExePath)) StarterLinks.UseAppId(); // vor dem ersten Fenster und den Benachrichtigungen
         base.OnStartup(e);
         CommandLine.TakeCallerDir();
         var args = e.Args;
@@ -364,6 +365,7 @@ public partial class App
                 {
                     var launch = LaunchPath(exe);
                     StarterLinks.PointToStarter(exe, launch);
+                    StarterLinks.PointPinsToStarter(exe, launch);
                     StarterLinks.UninstallViaStarter(exe, launch);
                     // der Deinstaller älterer Setups löscht diesen Ordner samt Inhalt: nur Admins dürfen dort etwas anlegen, sonst ließe sich das Löschen umlenken
                     if (launch != exe) AdminFolder.Ensure("GimboDefragger");
@@ -517,11 +519,11 @@ public partial class App
         Shutdown(_exitCode);
     }
 
-    /// <summary>Neue Aufträge warten ab jetzt auf den neuen Prozess; einen gerade gelesenen noch annehmen und die übergebenen (BeginInvoke) abarbeiten, bevor die Liste für ihn entsteht.</summary>
-    private async Task StopListeningAsync()
     /// <summary>Für Skripte: 1, wenn der Auftrag, mit dem Gimbo gestartet wurde, nicht oder nicht ganz ging.</summary>
     private int _exitCode;
 
+    /// <summary>Neue Aufträge warten ab jetzt auf den neuen Prozess; einen gerade gelesenen noch annehmen und die übergebenen (BeginInvoke) abarbeiten, bevor die Liste für ihn entsteht.</summary>
+    private async Task StopListeningAsync()
     {
         if (_single != null) await _single.StopListening();
         await Dispatcher.Yield(DispatcherPriority.Background);
@@ -537,10 +539,10 @@ public partial class App
         _win?.SavePlacement();
         _win?.Hide();
         await StopRunsAsync();
-        _vm?.ForgetUnstartedAutoRun();
-        if (_uninstalling) _settings.Pending.Clear(); // deinstalliert: nichts nach einer Neuinstallation ungefragt fortsetzen
         // ein Bericht wartet noch aufs Netzlaufwerk (höchstens zwei Minuten): Beenden nähme ihn mit
         if (!_uninstalling && _vm is { LateReports.IsCompleted: false } vm) await Task.WhenAny(vm.LateReports, Task.Delay(TimeSpan.FromSeconds(150)));
+        _vm?.ForgetUnstartedAutoRun();
+        if (_uninstalling) _settings.Pending.Clear(); // deinstalliert: nichts nach einer Neuinstallation ungefragt fortsetzen
         _settings.Save();
         await WaitForWindowsTasksAsync();
     }
@@ -762,11 +764,11 @@ public partial class App
         if (!cmd.Exit || !startedByIt) ShowMainWindow();
         if (cmd.Job != Core.Engine.JobKind.Files) ConsoleOut.Write(L.T("Gimbo Defragger arbeitet …", "Gimbo Defragger is working …"));
         string result = await _vm.ExecuteAsync(cmd);
+        if (startedByIt && cmd.Exit && _vm.CommandFailed) _exitCode = 1;
         ConsoleOut.Write(result);
         // eine wartende Zeitplan-Pflege erst erledigen lassen (dann beendet OnBatchFinished)
         await _autoTask;
         await PowerSettledAsync();
-        if (startedByIt && cmd.Exit && _vm.CommandFailed) _exitCode = 1;
         if (startedByIt && cmd.Exit && MayQuit(shownAtStart)) QuitTransient();
     }
 

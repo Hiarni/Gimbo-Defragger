@@ -228,6 +228,18 @@ public class StarterTests
             Assert.Equal(start, (string)shell.CreateShortcut(lnk).TargetPath, ignoreCase: true);
             Assert.StartsWith(exe, (string)shell.CreateShortcut(lnk).IconLocation, StringComparison.OrdinalIgnoreCase);
             Assert.False(StarterLinks.Repoint(lnk, exe, start)); // schon umgestellt
+            Assert.Equal(StarterLinks.AppId, StarterLinks.AppIdOf(File.ReadAllBytes(lnk)));
+            // zeigt schon auf den Starter, aber ohne Kennung für die Taskleiste (Setups bis 3.25)
+            string older = Path.Combine(dir, "aelter.lnk");
+            var o = shell.CreateShortcut(older);
+            o.TargetPath = start;
+            o.Arguments = "--tray";
+            o.Save();
+            Assert.Null(StarterLinks.AppIdOf(File.ReadAllBytes(older)));
+            Assert.True(StarterLinks.Repoint(older, exe, start));
+            Assert.Equal(StarterLinks.AppId, StarterLinks.AppIdOf(File.ReadAllBytes(older)));
+            Assert.Equal(start, (string)shell.CreateShortcut(older).TargetPath, ignoreCase: true);
+            Assert.Equal("--tray", (string)shell.CreateShortcut(older).Arguments);
             Assert.False(StarterLinks.Repoint(other, exe, start));
             Assert.Equal(otherExe, (string)shell.CreateShortcut(other).TargetPath, ignoreCase: true);
             Assert.False(StarterLinks.Repoint(Path.Combine(dir, "fehlt.lnk"), exe, start));
