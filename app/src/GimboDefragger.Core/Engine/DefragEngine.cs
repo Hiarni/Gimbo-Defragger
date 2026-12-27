@@ -325,11 +325,9 @@ public sealed class DefragEngine
     private void Checkpoint()
     {
         _ct.ThrowIfCancellationRequested();
+        // erst warten, dann nachsehen: in einer langen Pause kann Windows einen Fehler bemerkt haben
+        if (!_running.IsSet) _running.Wait(_ct);
         ThrowIfDirty(force: false);
-        if (!_running.IsSet)
-        {
-            _running.Wait(_ct);
-        }
     }
 
     /// <summary>
@@ -1420,7 +1418,12 @@ public sealed class DefragEngine
         if (gone) throw Gone();
         if (locked) MarkLocked(f);
         AfterEachMove?.Invoke(f);
-        if (cancel != null) ExceptionDispatchInfo.Throw(cancel);
+        if (cancel != null)
+        {
+            // wer nach einem Fehler den Stand liest, bekommt auch den angefangenen Schritt
+            SetStatus(s => s with { BytesMoved = _bytesMoved });
+            ExceptionDispatchInfo.Throw(cancel);
+        }
         if (failed) return false;
         if (countAsMoved && _movedThisRun.Add(f)) _filesMoved++;
         // ein früherer Schritt fand keine Lücke, ein späterer hat sie zusammengefügt: nicht mehr „übersprungen“

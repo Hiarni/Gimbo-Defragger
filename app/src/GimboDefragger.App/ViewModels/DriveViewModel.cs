@@ -708,7 +708,15 @@ public sealed partial class DriveViewModel : ObservableObject
             State = DriveState.Failed;
             ResultTone = GimboDefragger.App.Controls.UiTone.Error;
             ResultText = L.T($"Fehler: {ex.Message}", $"Error: {ex.Message}");
-            RunHistory.Add(new HistoryEntry { Time = DateTime.Now, Drive = Letter, Label = Title, Job = job, Automatic = automatic, Trigger = automatic ? RunTrigger : null, Failed = true, Text = ex.Message });
+            // mitten im Lauf abgebrochen (z. B. Dateisystemfehler): was bis dahin verschoben wurde, gehört in den Verlauf und in die Kennzahlen
+            var done = settings.DryRun ? null : _engine?.Status;
+            if (Model is { } kept && done is { FilesMoved: > 0 } or { BytesMoved: > 0 }) Stats = kept.ComputeStats();
+            RunHistory.Add(new HistoryEntry
+            {
+                Time = DateTime.Now, Drive = Letter, Label = Title, Job = job,
+                Automatic = automatic, Trigger = automatic ? RunTrigger : null, Failed = true, Text = ex.Message,
+                FilesMoved = done?.FilesMoved ?? 0, BytesMoved = done?.BytesMoved ?? 0, Duration = done?.Elapsed ?? default,
+            });
             return null;
         }
         finally
