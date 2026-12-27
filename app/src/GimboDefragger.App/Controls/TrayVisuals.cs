@@ -270,7 +270,8 @@ internal static class TrayCard
 
         if (s.Slots.Count == 0) return;
         root.Children.Add(TrayUi.Styled(L.T("LAUFWERKE", "DRIVES"), "Caps"));
-        foreach (var slot in s.Slots) root.Children.Add(SlotRow(slot));
+        foreach (var slot in s.Slots.OrderBy(x => x.Indeterminate).Take(MaxDrives)) root.Children.Add(SlotRow(slot));
+        if (s.Slots.Count > MaxDrives) root.Children.Add(TrayUi.Text(L.T($"und {s.Slots.Count - MaxDrives} weitere", $"and {s.Slots.Count - MaxDrives} more"), 12, "Text2"));
     }
 
     private static UIElement SlotRow(TraySlot slot)

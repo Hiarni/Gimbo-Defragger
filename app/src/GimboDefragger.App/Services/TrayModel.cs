@@ -90,7 +90,8 @@ public sealed record TrayState
         }
     }
 
-    public string BusyText => Slots.Count > 1 ? L.T($"{Slots.Count} gleichzeitig", $"{Slots.Count} at once") : "";
+    /// <summary>Wartende (Partitionen derselben Platte laufen nacheinander) zählen nicht mit.</summary>
+    public string BusyText => Slots.Count(s => !s.Indeterminate) is > 1 and var n ? L.T($"{n} gleichzeitig", $"{n} at once") : "";
 
     public string RemainingText(DateTime now)
     {
