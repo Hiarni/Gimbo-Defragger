@@ -12,6 +12,85 @@
 
 </div>
 
+## 3.26.0
+
+- **Neue Oberfläche:** Im Stil von Gimbo Bench, dunkel und hell, auch Infobereich, Hinweise, Dialoge und Berichte
+- **Seitenleiste nach Wahl:** Mit Beschriftung oder nur mit Symbolen, per Knopf in der Leiste oder in den Einstellungen
+- **Infobereich:** Die Karte zeigt laufende Laufwerke mit Fortschritt und hat Knöpfe, das Symbol zeigt den Fortschritt als Ring
+- **Verlauf und Updates:** Vier Kennzahlen über dem Verlauf; Updates installiert Gimbo selbst, meldet sie nur oder lässt sie dir ganz
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-de-62.svg" alt="62 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-8B5CF6?style=flat-square" alt="Sicherheit"></picture> | Mehr Schutz davor, dass andere Programme Ordner oder den Browser des Berichtsfensters unterschieben |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Große Dateien bleiben nach „Lücken schließen“ nicht mehr in zwei Stücken, wenn ein anderes Programm dazwischenkommt |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Defragmentieren zählt gelöschte und schon zusammengefügte Dateien richtig |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Gewählte kleine und von Windows gepackte Dateien bekommen eine ehrliche Meldung |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Ein Dateisystemfehler nach einer Pause hält den Lauf an, Verschobenes steht im Verlauf |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Eben frei gewordener Platz wird besser gemieden, bis Windows ihn freigibt |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Schätzung für Startdateien stimmt, kaputte Zeitstempel brechen das Einlesen nicht ab |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Ausschlüsse und gewählte Dateien wirken auch bei Dateien mit mehreren Namen (harte Links) |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Optimieren verschiebt bei einem weiteren Lauf auf unveränderter Platte nicht mehr dieselben Dateien (fast volle Platten ab 90 % ausgenommen) |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | „Lücken schließen“: der Balken steht nicht mehr so früh voll und zählt auch Dateien vom Ende der Platte |
+| <picture><img src="https://img.shields.io/badge/Optimieren-F59E0B?style=flat-square" alt="Optimieren"></picture> | Zwei Windows-Konten optimieren dasselbe Laufwerk nicht mehr gleichzeitig, das zweite wartet |
+| <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Eine ganz verbrauchte SSD gilt nicht mehr als gesund |
+| <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Crucial MX500: kein falscher Alarm mehr wegen eines einzelnen „schwebenden Sektors“ |
+| <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | SSDs von WD und SanDisk zeigen nicht mehr immer 0 % Verschleiß |
+| <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Keine falschen SMART-Warnungen mehr bei einigen Seagate-, SK-hynix- und OCZ-Laufwerken, NVMe-Warnungen nennen den Grund |
+| <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Laufwerk prüfen: sagt, wenn Windows kleine Fehler gleich behoben hat, und nennt für exFAT den passenden Reparaturbefehl |
+| <picture><img src="https://img.shields.io/badge/Laufwerkszustand-EF4444?style=flat-square" alt="Laufwerkszustand"></picture> | Von Windows gleich behobene Dateisystemfehler stehen auch im Verlauf |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Danach herunterfahren“ greift nicht mehr sofort, wenn der PC gerade erst aufgewacht ist |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Wartet nach einem Lauf noch eine Danach-Aktion (z. B. Herunterfahren), bleibt sie sichtbar und lässt sich mit „Nichts“ aufheben |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Nach einer wegen Hitze nachgeholten Pflege beendet sich Gimbo wieder von selbst |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Der PC schläft nicht mehr ein, während „Danach herunterfahren“ auf ein abkühlendes Laufwerk wartet |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ist ein anderes Windows-Konto geöffnet und nicht gesperrt, schaltet Gimbo den PC nicht aus und startet keine Leerlauf-Pflege |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Leerlauf-Pflege beginnt nicht, solange eine Danach-Aktion auf Ruhe wartet |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Klickst du kurz vor der Pflege auf Analysieren, wartet sie die Analyse ab, statt das Laufwerk auszulassen |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Danach: eine neue Wahl gilt auch, wenn schon ein Herunterfahren wartet, auch über den Infobereich |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Eine abgezogene USB-Platte bleibt in der Automatik gewählt |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Wegen Hitze verschobene Pflege wird auch nach kurzem Abstecken nachgeholt |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Alle stoppen“ gilt auch für wartende unterbrochene Läufe |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Alle pausieren“ gilt auch für Laufwerke, die gerade erst vorbereitet werden, und wird von Akku- und Nutzungspausen nicht aufgehoben |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Zeitplan: Aufgaben eines gelöschten Kontos werden ersetzt, und Gimbo sagt es, wenn eine Aufgabe unter dem falschen Konto nie liefe |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | „Alle stoppen“ gilt auch für die wegen Hitze verschobene Pflege |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Ein kurz getrenntes Laufwerk wird weiter gepflegt, statt still auszufallen |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Eine in Windows deaktivierte oder veränderte Zeitplan-Aufgabe wird erkannt und neu eingetragen |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Lässt sich „Fortsetzen nach Neustart“ nicht eintragen, sagt Gimbo es |
+| <picture><img src="https://img.shields.io/badge/Automatik-3B82F6?style=flat-square" alt="Automatik"></picture> | Fortsetzen nach Neustart: ein beim Start gerade beschäftigtes Laufwerk kommt noch in derselben Sitzung dran |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Scheitert der Neustart nach einem nächtlichen Update, kommt eine Meldung statt eines wartenden Fensters |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Die Update-Suche läuft auch, wenn Gimbo tagelang offen ist |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Der Hinweis auf eine neue Version verschwindet nach dem Update |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Antwortet der Server beim Update gar nicht, bricht der Download nach kurzer Zeit ab und versucht es neu, statt bis zu 15 Minuten zu warten |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Nach einem Stromausfall mitten im Update ist die neue Version vollständig auf der Platte |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Eine Neuinstallation nach einem abgebrochenen Update wird nicht mehr durch alte Reste gestört |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Zersplitterte SSDs stehen im Bericht nicht mehr rot da, obwohl alles in Ordnung ist |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Auch später gespeicherte Nachtberichte öffnen sich |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Der Laufwerksbericht bleibt nach dem Neueinlesen beim gewählten Laufwerk |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Ein gescheiterter automatischer Lauf nennt im Verlauf, was schon verschoben wurde, auch bei gesetztem Probelauf |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Gesamtbericht: „alle gesund“ steht nur noch da, wenn es Gesundheitswerte gibt |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Ist der eingestellte Berichtsordner nicht nutzbar, sagt Gimbo es einmal, statt still den Standardordner zu nehmen |
+| <picture><img src="https://img.shields.io/badge/Berichte-0EA5E9?style=flat-square" alt="Berichte"></picture> | Beenden wartet auf einen Bericht, der noch auf ein schlafendes Netzlaufwerk soll |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „1 Datei“ statt „1 Dateien“ in der Karte |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Fenster schließen ohne Infobereich beendet Gimbo sauber, statt unsichtbar hängen zu bleiben |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Karte: der Hinweis am Kästchen zeigt nach einem Laufwerkswechsel nichts Falsches mehr |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Probelauf und Kästchengröße werden sofort gespeichert |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Deinstallieren beendet Gimbo auch bei einem zweiten angemeldeten Windows-Konto und lässt keine Dateien liegen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Befehlszeile mit --exit: Exit-Code 1, wenn ein Auftrag nicht oder nicht ganz ging |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Taskleiste: kein zweiter Knopf mehr neben dem angehefteten Symbol, ältere angeheftete Symbole werden angepasst |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Maximiertes Fenster: eine automatisch ausgeblendete Taskleiste kommt am Bildschirmrand wieder hervor |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Verlauf: in schmalen Fenstern bleiben alle Spalten sichtbar |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Karte am Infobereich passt auch bei vielen Laufwerken auf den Bildschirm |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Von Windows gesperrte Laufwerke (z. B. Xbox-Spiele): der Hinweis in der Karte ist ganz lesbar |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Strg+Klick auf das gewählte Laufwerk hebt die Auswahl nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Nach dem Umbenennen eines Laufwerks zeigt auch der Seitentitel den neuen Namen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Zeitplan: ein Unterstrich im Laufwerksnamen bleibt sichtbar |
+
+</details>
+
 ## 3.25.1
 
 - **Geschützter Start:** Zeitplan, Autostart, Startmenü und Deinstallieren laufen über einen kleinen Starter, der eingeschleuste .NET-Variablen entfernt

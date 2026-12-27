@@ -12,6 +12,85 @@
 
 </div>
 
+## 3.26.0
+
+- **New interface:** In the style of Gimbo Bench, dark and light, including tray, notifications, dialogs and reports
+- **Sidebar your way:** With labels or icons only, by a button in the sidebar or in the settings
+- **Tray:** The card shows running drives with progress and has buttons, the icon shows progress as a ring
+- **History and updates:** Four key figures above the history; Gimbo installs updates itself, just tells you, or leaves them entirely to you
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Defragger@main/docs/badges/fix-en-62.svg" alt="62 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Safety-8B5CF6?style=flat-square" alt="Safety"></picture> | More protection against other programs planting folders or the browser of the report window |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Large files are no longer left in two pieces after “Close gaps” when another program gets in the way |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Defragmenting counts deleted and already joined files correctly |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Chosen small and Windows-packed files get an honest message |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | A file system error after a pause stops the run, and what was moved is in the history |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Freshly freed space is avoided better until Windows releases it |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | The boot file estimate is right, broken time stamps no longer abort reading |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Exclusions and chosen files also work for files with several names (hard links) |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Optimizing again no longer moves the same files on an unchanged drive (except nearly full drives, 90 % and above) |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | “Close gaps”: the bar no longer fills up too early and also counts files from the end of the drive |
+| <picture><img src="https://img.shields.io/badge/Optimizing-F59E0B?style=flat-square" alt="Optimizing"></picture> | Two Windows accounts no longer optimize the same drive at once; the second one waits |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | A completely worn-out SSD is no longer shown as healthy |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | Crucial MX500: no more false alarm over a single “pending sector” |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | WD and SanDisk SSDs no longer always show 0 % wear |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | No more false SMART warnings on some Seagate, SK hynix and OCZ drives, NVMe warnings name their reason |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | Check drive: tells you when Windows fixed small errors right away and names the right repair command for exFAT |
+| <picture><img src="https://img.shields.io/badge/Drive_health-EF4444?style=flat-square" alt="Drive health"></picture> | File system errors fixed by Windows right away also appear in the history |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Shut down afterwards” no longer kicks in right after the PC has woken up |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If an action afterwards (e.g. shut down) is still waiting after a run, it stays visible and can be cancelled with “Nothing” |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | After maintenance made up because of heat, Gimbo exits by itself again |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | The PC no longer falls asleep while “Shut down afterwards” waits for a drive to cool down |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If another Windows account is open and not locked, Gimbo does not switch the PC off and starts no idle maintenance |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Idle maintenance does not start while an after-run action waits for quiet |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If you click Analyse right before maintenance, it waits for the analysis instead of skipping the drive |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Afterwards: a new choice also applies while a shutdown is already waiting, also from the tray |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | An unplugged USB drive stays selected for automation |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Maintenance postponed due to heat is caught up even after a brief unplug |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Stop all” also applies to interrupted runs still waiting |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Pause all” also covers drives still being prepared and is not lifted by battery or usage pauses |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Schedule: tasks of a deleted account are replaced, and Gimbo tells you when a task would never run under the wrong account |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | “Stop all” also applies to maintenance postponed due to heat |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A briefly disconnected drive is still maintained instead of silently dropping out |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | A schedule task disabled or changed in Windows is noticed and registered again |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | If “resume after restart” cannot be set up, Gimbo says so |
+| <picture><img src="https://img.shields.io/badge/Automation-3B82F6?style=flat-square" alt="Automation"></picture> | Resume after restart: a drive that is busy at the start still gets its turn in the same session |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | If the restart after a nightly update fails, you get a notification instead of a waiting window |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | The update search also runs when Gimbo stays open for days |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | The new version notice disappears after the update |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | If the server does not answer at all, the update download gives up after a short time and tries again instead of waiting up to 15 minutes |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | After a power cut during an update, the new version is completely on disk |
+| <picture><img src="https://img.shields.io/badge/Updates-10B981?style=flat-square" alt="Updates"></picture> | Reinstalling after an interrupted update is no longer disturbed by leftovers |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Fragmented SSDs are no longer shown in red in the report although all is fine |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Night reports saved later are opened too |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | The drive report keeps the chosen drive after rereading the drives |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | A failed automatic run lists what was already moved in the history, even with dry run ticked |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Overall report: “all healthy” only appears when health values exist |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | If the chosen reports folder cannot be used, Gimbo says so once instead of silently using the default folder |
+| <picture><img src="https://img.shields.io/badge/Reports-0EA5E9?style=flat-square" alt="Reports"></picture> | Exiting waits for a report that still has to go to a sleeping network drive |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | “1 file” instead of “1 files” in the map |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Closing the window without the tray icon quits Gimbo cleanly instead of leaving it hanging invisibly |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Map: the block tooltip no longer shows wrong details after switching drives |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Dry run and block size are saved right away |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Uninstalling also closes Gimbo in a second signed-in Windows account and leaves no files behind |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Command line with --exit: exit code 1 if a task was not or not fully possible |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Taskbar: no second button next to the pinned icon; older pinned icons are adjusted |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Maximised window: an automatically hidden taskbar appears again at the screen edge |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | History: all columns stay visible in narrow windows |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | The tray card fits on the screen even with many drives |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Drives locked by Windows (e.g. Xbox games): the note in the map is fully readable |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Ctrl+click on the selected drive no longer clears the selection |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | After renaming a drive, the page title shows the new name too |
+| <picture><img src="https://img.shields.io/badge/App-D946EF?style=flat-square" alt="App"></picture> | Schedule: an underscore in the drive name stays visible |
+
+</details>
+
 ## 3.25.1
 
 - **Protected start:** Schedule, autostart, Start menu and uninstalling go through a small starter that removes injected .NET variables
