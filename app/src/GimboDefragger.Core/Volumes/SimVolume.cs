@@ -182,6 +182,7 @@ public sealed class SimVolume : IVolume
                     ParentId = t.ParentId,
                     Name = t.Name,
                     Path = t.Path,
+                    OtherNames = t.OtherNames,
                     Size = t.Size,
                     Modified = t.Modified,
                     Flags = t.Flags & ~(FileFlags.Moved | FileFlags.Locked),

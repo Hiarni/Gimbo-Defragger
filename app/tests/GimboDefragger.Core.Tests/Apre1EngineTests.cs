@@ -167,7 +167,7 @@ public class Apre1EngineTests
             a.Add(Dir(30, "Daten"));
             a.Add(Dir(31, "Sicherung"));
             a.Add(Dir(32, "Dritte"));
-            a.Add(new MftRecord { Index = 41, IsExtension = true, BaseIndex = 40, BaseSeq = 1, Name = "drei.bin", NameSpace = 1, ParentRef = 32 });
+            a.Add(new MftRecord { Index = 41, IsExtension = true, BaseIndex = 40, BaseSeq = 1, Name = "drei.bin", NameSpace = 1, ParentRef = 32, MoreNames = [(31, "vier.bin")] });
             a.Add(new MftRecord
             {
                 Index = 40, Sequence = 1, Name = "eins.bin", NameSpace = 1, ParentRef = 30, MoreNames = [(31, "zwei.bin")], HasAttributeList = true,
@@ -175,7 +175,7 @@ public class Apre1EngineTests
             });
             return a.Build(new ClusterBitmap(20_000), default);
         }
-        foreach (string path in new[] { @"T:\Daten\eins.bin", @"T:\Sicherung\zwei.bin", @"T:\Dritte\drei.bin" })
+        foreach (string path in new[] { @"T:\Daten\eins.bin", @"T:\Sicherung\zwei.bin", @"T:\Dritte\drei.bin", @"T:\Sicherung\vier.bin" })
         {
             var m = Build();
             var f = Assert.Single(m.Files, x => !x.IsDirectory);
@@ -186,6 +186,43 @@ public class Apre1EngineTests
         }
         var other = Build();
         Assert.False(Classifier.Matcher(other, [@"T:\Sicherung\eins.bin"])(other.Files.Single(x => !x.IsDirectory)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Names_of_an_outdated_extension_record_do_not_count(bool newerExtension)
+    {
+        var a = new MftAssembler(Info(20_000));
+        a.Add(new MftRecord { Index = 30, Sequence = 1, IsDirectory = true, Name = "Daten", NameSpace = 3, ParentRef = 5 });
+        a.Add(new MftRecord { Index = 41, IsExtension = true, BaseIndex = 40, BaseSeq = 4, Name = "fremd.bin", NameSpace = 1, ParentRef = 30, Streams = [new MftStream { Type = MftParser.AttrData, StartVcn = 10, Runs = [new Extent(10, 300, 5)] }] });
+        if (newerExtension) a.Add(new MftRecord { Index = 42, IsExtension = true, BaseIndex = 40, BaseSeq = 5, Name = "zwei.bin", NameSpace = 1, ParentRef = 30 });
+        a.Add(new MftRecord
+        {
+            Index = 40, Sequence = 5, Name = "eins.bin", NameSpace = 1, ParentRef = 30, HasAttributeList = true,
+            Streams = [new MftStream { Type = MftParser.AttrData, DataSize = 40_960, Runs = [new Extent(0, 100, 10)] }],
+        });
+        var m = a.Build(new ClusterBitmap(20_000), default);
+        var f = Assert.Single(m.Files, x => !x.IsDirectory);
+        Assert.False(Classifier.Matcher(m, [@"T:\Daten\fremd.bin"])(f));
+        Assert.Equal(newerExtension, Classifier.Matcher(m, [@"T:\Daten\zwei.bin"])(f));
+    }
+
+    [Fact]
+    public void Boot_order_finds_a_file_by_its_second_name()
+    {
+        var sim = new SimVolume(Info(20_000)) { CheckpointEvery = 0 };
+        sim.Reserve(0, 16);
+        void Add(ulong id, string name, long lcn, params (ulong, string)[] other) =>
+            sim.AddFile(new FileItem { Id = id, Name = name, Path = @"T:\" + name, Size = 40_960, Flags = FileFlags.Boot, OtherNames = other.Length > 0 ? other : null }, [new Extent(0, lcn, 10)]);
+        Add(10, "a", 5000);
+        Add(11, "b", 7000, (5, "link"));
+        Add(12, "c", 9000);
+        sim.FinishSetup();
+        var (m, engine) = EngineTests.Prepare(sim);
+        engine.BootOrder = [@"T:\link", @"T:\c", @"T:\a"];
+        engine.Run(JobKind.BootOptimize, CancellationToken.None);
+        Assert.Equal(["b", "c", "a"], m.Files.Where(f => (f.Flags & FileFlags.Boot) != 0).OrderBy(f => f.FirstLcn).Select(f => f.Name));
     }
 
     [Theory]

@@ -6,6 +6,32 @@ using Xunit;
 
 namespace GimboDefragger.Core.Tests;
 
+/// <summary>Ändert Umgebungsvariablen des ganzen Testprozesses: nie neben anderen Tests.</summary>
+[CollectionDefinition("Umgebung", DisableParallelization = true)]
+public class EnvironmentCollection;
+
+[Collection("Umgebung")]
+public class Apre1EnvironmentTests
+{
+    [Fact]
+    public void Folder_variables_of_the_user_are_reset()
+    {
+        // Windows merkt sich die Ordner je Prozess beim ersten Zugriff: hier deshalb nur die Variablen selbst
+        string[] names = ["SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC"];
+        var real = names.Select(Environment.GetEnvironmentVariable).ToList();
+        try
+        {
+            foreach (string n in names) Environment.SetEnvironmentVariable(n, @"C:\Fremd");
+            ProcessGuard.ResetFolderEnvironment();
+            Assert.Equal(real, names.Select(Environment.GetEnvironmentVariable));
+        }
+        finally
+        {
+            for (int i = 0; i < names.Length; i++) Environment.SetEnvironmentVariable(names[i], real[i]);
+        }
+    }
+}
+
 /// <summary>Regeln aus der Prüfung vom 2026-12-27.</summary>
 public class Apre1Tests
 {
@@ -32,6 +58,11 @@ public class Apre1Tests
         waits.End(b);
         Assert.Null(b.Picked);
         Assert.Equal(AfterRunAction.Shutdown, waits.Current);
+
+        // „Programm beenden“ eines zweiten Laufs verdeckt das wartende Herunterfahren nicht
+        var quit = waits.Begin(AfterRunAction.CloseApp);
+        Assert.Equal(AfterRunAction.Shutdown, waits.Current);
+        waits.End(quit);
 
         waits.Pick(AfterRunAction.Nothing, now);
         var c = waits.Begin(AfterRunAction.CloseApp); // die Abwahl überlebt den nächsten Durchgang
@@ -77,17 +108,6 @@ public class Apre1Tests
     }
 
     [Fact]
-    public void Folder_variables_of_the_user_are_reset()
-    {
-        // Windows merkt sich die Ordner je Prozess beim ersten Zugriff: hier deshalb nur die Variablen selbst
-        string[] names = ["SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC"];
-        var real = names.Select(Environment.GetEnvironmentVariable).ToList();
-        foreach (string n in names) Environment.SetEnvironmentVariable(n, @"C:\Fremd");
-        ProcessGuard.ResetFolderEnvironment();
-        Assert.Equal(real, names.Select(Environment.GetEnvironmentVariable));
-    }
-
-    [Fact]
     public void Check_tells_repaired_from_found()
     {
         var de = DiskCheck.Interpret(0, "Phase 1: ...\nWindows hat Probleme erkannt, und alle diese Probleme wurden online behoben.\nKeine weiteren Aktionen erforderlich.");
@@ -100,6 +120,9 @@ public class Apre1Tests
         // ein Teil bleibt für den Neustart
         Assert.True(DiskCheck.Interpret(3, "Found corruption, repaired online.\nFound corruption, queued for offline repair.").Problems);
         Assert.True(DiskCheck.Interpret(0, "Volumebitmapbeschädigung in Cluster 0x1234.").Problems);
+        // „online behoben“, aber Windows verlangt trotzdem /F; „/spotfix“ genannt: dann reicht das
+        Assert.True(DiskCheck.Interpret(3, "Windows has found problems, some were fixed online.\nRun CHKDSK with the /F (fix) option to correct the rest.") is { Ok: false, Repaired: false, Problems: true });
+        Assert.False(DiskCheck.Interpret(3, "Windows has found problems.\nRun \"chkdsk /spotfix\" or CHKDSK with the /F (fix) option.").NeedsFullRepair);
         // exFAT kennt kein /spotfix
         var fat = DiskCheck.Interpret(3, "Windows hat Probleme im Dateisystem gefunden.\nFühren Sie CHKDSK mit der Option /F aus, um sie zu beheben.");
         Assert.True(fat.NeedsFullRepair);
