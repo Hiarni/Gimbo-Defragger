@@ -113,8 +113,8 @@ public partial class DrivesView : UserControl
             menu.Items.Add(Item(L.T("TRIM ausführen", "Run TRIM"), L.T("Meldet der SSD alle freien Bereiche", "Tells the SSD about all free areas"), Wpf.Ui.Controls.SymbolRegular.Flash24, _vm.TrimCommand, d.CanTrim));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(L.T("Laufwerk prüfen", "Check drive"),
-            L.T("Windows prüft das Dateisystem im laufenden Betrieb (chkdsk /scan). Es wird nichts verändert, bei Problemen steht hier, wie man repariert.",
-                "Windows checks the file system while running (chkdsk /scan). Nothing is changed; if there are problems, you are told how to repair."),
+            L.T("Windows prüft das Dateisystem im laufenden Betrieb (chkdsk /scan). Kleine Fehler behebt Windows dabei gleich selbst, sonst steht hier, wie man repariert.",
+                "Windows checks the file system while running (chkdsk /scan). Windows fixes small errors right away; otherwise you are told how to repair."),
             Wpf.Ui.Controls.SymbolRegular.ShieldCheckmark24, _vm.CheckDriveCommand));
         menu.Items.Add(Item(L.T("Regeln für dieses Laufwerk …", "Rules for this drive …"),
             L.T("Was hier anders sein soll: Lücken schließen, große Dateien nach hinten, eigene Ausschlüsse", "What should differ here: close gaps, large files to the end, own exclusions"),

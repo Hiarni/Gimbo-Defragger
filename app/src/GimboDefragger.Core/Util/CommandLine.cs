@@ -172,7 +172,7 @@ public static class CommandLine
           gimbo-defragger --consolidate D:       Nur Lücken schließen
           gimbo-defragger --boot                 Boot-Optimierung (Windows-Laufwerk)
           gimbo-defragger --mft D:               MFT zusammenfügen
-          gimbo-defragger --check D:             Dateisystem prüfen (chkdsk /scan, ändert nichts)
+          gimbo-defragger --check D:             Dateisystem prüfen (chkdsk /scan)
           gimbo-defragger --analyze D:           Nur analysieren
           gimbo-defragger --maintain [D: …]      Pflegen, was nötig ist (wie der Zeitplan)
           gimbo-defragger --files "Pfad" …       Bestimmte Dateien oder Ordner zusammenfügen
@@ -189,7 +189,7 @@ public static class CommandLine
           gimbo-defragger --consolidate D:       Only close gaps
           gimbo-defragger --boot                 Boot optimization (Windows drive)
           gimbo-defragger --mft D:               Join the MFT
-          gimbo-defragger --check D:             Check the file system (chkdsk /scan, changes nothing)
+          gimbo-defragger --check D:             Check the file system (chkdsk /scan)
           gimbo-defragger --analyze D:           Analyse only
           gimbo-defragger --maintain [D: …]      Maintain what is needed (like the schedule)
           gimbo-defragger --files "path" …       Join specific files or folders

@@ -787,7 +787,7 @@ public sealed partial class DriveViewModel : ObservableObject
     /// <summary>Letzte Prüfung mit Befund (für die Anzeige).</summary>
     public CheckResult? LastCheck { get; private set; }
 
-    /// <summary>Dateisystem prüfen (chkdsk /scan), nichts wird verändert.</summary>
+    /// <summary>Dateisystem prüfen (chkdsk /scan).</summary>
     private async Task<RunReport?> CheckAsync(AppSettings settings, bool automatic, CancellationToken ct)
     {
         State = DriveState.Running;
@@ -861,7 +861,7 @@ public sealed partial class DriveViewModel : ObservableObject
         bool cancelled = !result.Ok && ct.IsCancellationRequested;
         if (result.Ok && !Demo) { settings.MarkChecked(Letter, Info.TotalBytes); settings.Save(); }
         ResultText = cancelled ? L.T("Prüfung abgebrochen", "Check cancelled")
-            : result.Problems ? result.Summary + ". " + DiskCheck.RepairHint(Letter, Info.IsSystem)
+            : result.Problems ? result.Summary + ". " + DiskCheck.RepairHint(Letter, Info.IsSystem, result.NeedsFullRepair)
             : result.Summary;
         ResultTone = result.Ok ? GimboDefragger.App.Controls.UiTone.Ok : cancelled ? GimboDefragger.App.Controls.UiTone.Warn : GimboDefragger.App.Controls.UiTone.Error;
         State = result.Ok ? DriveState.Done : cancelled ? DriveState.Idle : DriveState.Failed;

@@ -6,9 +6,11 @@ using GimboDefragger.Core.Util;
 namespace GimboDefragger.Core.Automation;
 
 /// <summary>Ergebnis einer Prüfung: Ok = keine Probleme, Problems = Windows hat etwas gefunden.</summary>
-public sealed record CheckResult(bool Ok, bool Problems, int ExitCode, string Summary, string Output);
+/// <param name="NeedsFullRepair">Windows nennt ausdrücklich /F (etwa auf exFAT, das kein /spotfix kennt).</param>
+public sealed record CheckResult(bool Ok, bool Problems, int ExitCode, string Summary, string Output, bool NeedsFullRepair = false);
 
-/// <summary>chkdsk nur lesend: NTFS „/scan“ online, FAT/exFAT ohne /f; repariert wird nie, das entscheidet der Nutzer.</summary>
+/// <summary>chkdsk im laufenden Betrieb: NTFS „/scan“ (kleine Fehler behebt Windows dabei gleich selbst), FAT/exFAT nur lesend ohne /f;
+/// alles Weitere repariert nur der Nutzer.</summary>
 public static partial class DiskCheck
 {
     [GeneratedRegex(@"(?:Total|Gesamt|Insgesamt)\s*:\s*(\d{1,3})\s?%", RegexOptions.IgnoreCase)]
@@ -19,19 +21,23 @@ public static partial class DiskCheck
     [GeneratedRegex(@"(?:Stage|Phase|Stufe)\s+(\d)\s*:", RegexOptions.IgnoreCase)]
     private static partial Regex StageRx();
 
-    [GeneratedRegex(@"\b(?:Probleme|Fehler)\b[^.\n]{0,60}\b(?:gefunden|festgestellt)\b|\bfound\s+(?:problems|errors)\b|\b(?:problems|errors)\s+(?:were\s+)?found\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:Probleme|Fehler)\b[^.\n]{0,60}\b(?:gefunden|festgestellt|erkannt)\b|\bfound\s+(?:problems|errors)\b|\b(?:problems|errors)\s+(?:were\s+)?found\b", RegexOptions.IgnoreCase)]
     private static partial Regex FoundRx();
 
     // „Führen Sie CHKDSK mit der Option /F aus …“ / „Run CHKDSK with the /F (fix) option …“
     [GeneratedRegex(@"\bOption\s+[""„“]?/F\b|/F\s*\(", RegexOptions.IgnoreCase)]
     private static partial Regex FixHintRx();
 
+    // „… und alle diese Probleme wurden online behoben.“ / „… they were all fixed online.“
+    [GeneratedRegex(@"\bonline\s+(?:behoben|repariert|korrigiert)\b|\b(?:fixed|repaired|corrected)\s+online\b", RegexOptions.IgnoreCase)]
+    private static partial Regex FixedRx();
+
     // Statistikzeilen am Ende („0 KB in fehlerhaften Sektoren.“)
     [GeneratedRegex(@"^\d[\d.,\s]*(?:KB|Bytes|MB|GB)\b", RegexOptions.IgnoreCase)]
     private static partial Regex StatRx();
 
     // nur ganze Wörter: „fehlerhaften“ ist kein Befund
-    [GeneratedRegex(@"\b(?:Problem\w*|Fehler|errors?|corrupt\w*|beschädigt\w*|spotfix)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:Problem\w*|Fehler|errors?|corrupt\w*|\w*beschädig\w*|spotfix)\b", RegexOptions.IgnoreCase)]
     private static partial Regex BadWordRx();
 
     /// <summary>Beide Ausgaben gleichzeitig lesen (ein voller Puffer hielte chkdsk an); Abbrechen kehrt sofort zurück, auch wenn chkdsk noch läuft.</summary>
@@ -62,8 +68,17 @@ public static partial class DiskCheck
         try { p.StandardInput.WriteLine("N"); p.StandardInput.Close(); } catch { }
         using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
 
-        double lastPct = -1;
-        int lastStage = 0;
+        int lastPct = -1, lastStage = 0;
+        // Standard- und Fehlerausgabe kommen gleichzeitig: ein später Block der einen darf den Balken nicht zurückwerfen
+        bool Rises(ref int last, int now)
+        {
+            lock (output)
+            {
+                if (now <= last) return false;
+                last = now;
+                return true;
+            }
+        }
         async Task Pump(StreamReader reader)
         {
             var buf = new char[1024];
@@ -76,15 +91,13 @@ public static partial class DiskCheck
                 string text = tail + new string(buf, 0, n);
                 tail = text.Length > 120 ? text[^120..] : text;
                 var m = TotalRx().Matches(text);
-                if (m.Count > 0 && int.TryParse(m[^1].Groups[1].Value, out int pct) && pct <= 100 && pct != lastPct)
+                if (m.Count > 0 && int.TryParse(m[^1].Groups[1].Value, out int pct) && pct <= 100 && Rises(ref lastPct, pct))
                 {
-                    lastPct = pct;
                     progress?.Report(pct / 100.0);
                 }
                 var s = StageRx().Matches(text);
-                if (s.Count > 0 && int.TryParse(s[^1].Groups[1].Value, out int st) && st != lastStage)
+                if (s.Count > 0 && int.TryParse(s[^1].Groups[1].Value, out int st) && Rises(ref lastStage, st))
                 {
-                    lastStage = st;
                     stage?.Report(st);
                 }
             }
@@ -124,20 +137,30 @@ public static partial class DiskCheck
         string? verdict = candidates.FirstOrDefault(l => l.StartsWith("Windows ", StringComparison.OrdinalIgnoreCase)) ?? candidates.FirstOrDefault();
         bool noProblems = Has(text, "keine Probleme", "no problems", "keine Fehler", "found no");
         // zwischen „Probleme“ und „gefunden“ darf etwas stehen; dazu der Hinweis auf /F
-        bool found = FoundRx().IsMatch(text) || FixHintRx().IsMatch(text) || Has(text, "beschädigt", "corrupt", "spotfix");
-        bool ok = noProblems || (code == 0 && !found);
+        bool found = FoundRx().IsMatch(text) || FixHintRx().IsMatch(text) || Has(text, "beschädig", "corrupt", "spotfix");
+        bool repaired = !noProblems && FixedRx().IsMatch(text) && !FixHintRx().IsMatch(text) && !Has(text, "offline", "spotfix");
+        bool ok = noProblems || repaired || (code == 0 && !found);
         bool problems = !ok && found;
-        string summary = ok
+        string summary = repaired
+            ? L.T("Windows hat kleine Fehler im Dateisystem gefunden und gleich behoben", "Windows found small errors in the file system and fixed them right away")
+            : ok
             ? L.T("Keine Probleme im Dateisystem gefunden", "No problems found in the file system")
             : problems
                 ? L.T("Windows hat Probleme im Dateisystem gefunden", "Windows found problems in the file system") + (verdict != null ? ": " + verdict : "")
                 : L.T("Prüfung nicht möglich", "Check not possible") + (lines.Count > 0 ? ": " + lines[^1] : "");
-        return new CheckResult(ok, problems, code, summary, text);
+        return new CheckResult(ok, problems, code, summary, text, problems && FixHintRx().IsMatch(text) && !Has(text, "spotfix"));
     }
 
-    public static string RepairHint(string letter, bool system) => system
-        ? L.T($"Reparieren: in einer Eingabeaufforderung als Administrator „chkdsk {letter} /spotfix“ eingeben, die Reparatur läuft beim nächsten Neustart.",
-              $"To repair: run “chkdsk {letter} /spotfix” in an administrator command prompt, the repair runs at the next restart.")
-        : L.T($"Reparieren: in einer Eingabeaufforderung als Administrator „chkdsk {letter} /spotfix“ eingeben (das Laufwerk ist dabei kurz nicht erreichbar).",
-              $"To repair: run “chkdsk {letter} /spotfix” in an administrator command prompt (the drive is briefly unavailable).");
+    public static string RepairHint(string letter, bool system, bool full = false)
+    {
+        string option = full ? "/f" : "/spotfix";
+        return system
+            ? L.T($"Reparieren: in einer Eingabeaufforderung als Administrator „chkdsk {letter} {option}“ eingeben, die Reparatur läuft beim nächsten Neustart.",
+                  $"To repair: run “chkdsk {letter} {option}” in an administrator command prompt, the repair runs at the next restart.")
+            : full
+                ? L.T($"Reparieren: in einer Eingabeaufforderung als Administrator „chkdsk {letter} /f“ eingeben (das Laufwerk ist so lange nicht erreichbar).",
+                      $"To repair: run “chkdsk {letter} /f” in an administrator command prompt (the drive is unavailable meanwhile).")
+                : L.T($"Reparieren: in einer Eingabeaufforderung als Administrator „chkdsk {letter} /spotfix“ eingeben (das Laufwerk ist dabei kurz nicht erreichbar).",
+                      $"To repair: run “chkdsk {letter} /spotfix” in an administrator command prompt (the drive is briefly unavailable).");
+    }
 }
