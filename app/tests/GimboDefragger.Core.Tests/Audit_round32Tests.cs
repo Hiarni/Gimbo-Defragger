@@ -82,8 +82,16 @@ public class Audit_round32Tests
     [Fact]
     public void Many_pieces_into_many_small_gaps_stay_fast()
     {
-        // 40 000 Stücke, freier Platz nur in kleinen Lücken: vorher etwa 22 s (Remap je Zielwechsel)
-        const int frags = 40_000;
+        // 40 000 Stücke, freier Platz nur in kleinen Lücken: vorher etwa 22 s (Remap je Zielwechsel, also quadratisch).
+        // Unter Last zählt das Verhältnis zu einem Viertel der Größe: linear 4, quadratisch 16.
+        ManyPieces(2_000);
+        var quarter = ManyPieces(10_000);
+        var full = ManyPieces(40_000);
+        Assert.True(full < TimeSpan.FromSeconds(6) || full < 10 * quarter, $"{quarter} / {full}");
+    }
+
+    private static TimeSpan ManyPieces(int frags)
+    {
         long total = 1000 + frags * 8L;
         var info = new VolumeInfo { Root = @"T:\", FileSystem = "NTFS", ClusterSize = 4096, TotalClusters = total, TotalBytes = total * 4096, Media = MediaKind.Hdd, MftZoneStart = -1, MftZoneEnd = -1 };
         var sim = new SimVolume(info) { CheckpointEvery = 0 };
@@ -105,7 +113,7 @@ public class Audit_round32Tests
         m.BuildMap(1000);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         new DefragEngine(sim, m, s) { BusyWait = TimeSpan.Zero }.Run(JobKind.Defragment, CancellationToken.None);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6), sw.Elapsed.ToString());
+        return sw.Elapsed;
     }
 
     [Fact]

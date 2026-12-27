@@ -96,6 +96,8 @@ public class Audit_round33Tests
         var f = m.Files.First(x => x.Id == 10);
         Assert.Equal(1, f.Fragments);
         Assert.True(f.Movable);
+        // ein gemiedenes Ziel ist am Ende wieder als Lücke geführt
+        Assert.Equal(FreeSpace.FromBitmap(m.Bitmap, m.MftZone).ToList(), m.Free.ToList());
     }
 
     [Theory]
