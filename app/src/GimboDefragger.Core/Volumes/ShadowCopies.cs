@@ -139,7 +139,8 @@ public static class ShadowCopies
                         break;
                     }
                 case JobKind.BootOptimize:
-                    clusters = m.Files.Where(f => f.Movable && (f.Flags & FileFlags.Boot) != 0).Sum(f => f.Clusters);
+                    // zersplitterte schreibt die Engine zweimal: erst zusammenfügen, dann nach vorn
+                    clusters = m.Files.Where(f => f.Movable && (f.Flags & FileFlags.Boot) != 0).Sum(f => f.Fragments > 1 ? 2 * f.Clusters : f.Clusters);
                     bound = GrowthBound.AtMost;
                     break;
                 default:

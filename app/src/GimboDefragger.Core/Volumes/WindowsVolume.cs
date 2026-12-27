@@ -487,7 +487,7 @@ public sealed unsafe class WindowsVolume : IVolume
                     Name = e.Name,
                     Path = e.FullName,
                     Size = isDir ? 0 : ((FileInfo)e).Length,
-                    Modified = e.LastWriteTime,
+                    Modified = MftAssembler.SafeTime(() => e.LastWriteTime),
                     Flags = TreeFlags(e.Name, attr, Info.IsNtfs, atRoot, underSystem),
                 };
                 using (var h = OpenFile(f))

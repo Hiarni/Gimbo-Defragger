@@ -473,7 +473,10 @@ internal sealed class MftAssembler(VolumeInfo info)
         _files.Add(f);
     }
 
-    private static DateTime SafeTime(long ft)
+    private static DateTime SafeTime(long ft) => SafeTime(() => DateTime.FromFileTime(ft));
+
+    /// <summary>Beschädigte Zeitstempel (etwa nach dem Jahr 9999) gelten als „ohne Datum“, statt das Einlesen abzubrechen.</summary>
+    internal static DateTime SafeTime(Func<DateTime> read)
     {
         try { return DateTime.FromFileTime(ft); } catch { return default; }
     }
