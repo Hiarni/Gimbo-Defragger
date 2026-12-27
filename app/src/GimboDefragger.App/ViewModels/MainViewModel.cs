@@ -1469,10 +1469,13 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // SSDs ohne Analyse; gesperrte HDDs neu messen (defrag /A); unbeaufsichtigt keine alte Analyse (Fenster offen gelassen)
             // zuletzt abgebrochen oder gescheitert: erneut versuchen, sonst bliebe das Laufwerk ausgenommen
-            foreach (var d in list.Where(d => (d.Model == null || d.Blocked || d.LastAnalysisFailed || (automatic || quiet) && DateTime.UtcNow - d.AnalyzedAt > TimeSpan.FromHours(idle ? 3 : 1)) && !d.IsSsd))
+            foreach (var d in list)
             {
+                // wird es gerade von Hand analysiert, das abwarten: beschäftigt fiele es sonst bis zum nächsten Termin aus der Pflege
+                while (d.State == DriveState.Analyzing && !prep.IsCancellationRequested && !ShuttingDown) await Task.Delay(250);
                 if (prep.IsCancellationRequested || ShuttingDown) break;
-                await d.AnalyzeAsync(Settings, prep.Token);
+                if (!d.IsSsd && (d.Model == null || d.Blocked || d.LastAnalysisFailed || (automatic || quiet) && DateTime.UtcNow - d.AnalyzedAt > TimeSpan.FromHours(idle ? 3 : 1)))
+                    await d.AnalyzeAsync(Settings, prep.Token);
             }
             // HDDs: Wiederherstellungspunkte kennen, bevor entschieden wird (Schonmodus ändert, ob Lücken zählen)
             foreach (var d in list.Where(d => !d.IsSsd && !d.Blocked && d.Model != null && d.Shadows == null && !d.Demo))
