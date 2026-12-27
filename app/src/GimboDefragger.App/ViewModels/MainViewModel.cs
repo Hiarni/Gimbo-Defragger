@@ -1746,14 +1746,17 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HashSet<DriveViewModel> _hotDrives = new();
 
     /// <summary>Zeitplan-Pflege wegen Hitze verschoben: diese Laufwerke ab _heatRetryAt erneut, bis _heatRetryUntil.</summary>
-    private readonly HashSet<DriveViewModel> _heatRetry = new();
+    // Schlüssel statt Objekte: „Laufwerke neu einlesen“ und kurzes Trennen bauen die Objekte neu auf
+    private readonly HashSet<string> _heatRetry = new();
+    private static string HeatKey(DriveViewModel d) => d.Letter + "|" + d.Info.VolumeId;
+    private IEnumerable<DriveViewModel> HeatRetryDrives => Drives.Where(d => _heatRetry.Contains(HeatKey(d)));
     private DateTime _heatRetryAt, _heatRetryUntil;
 
     /// <summary>Fortgesetzte Läufe, die wegen Hitze warten.</summary>
     private readonly Dictionary<PendingRun, (DateTime At, DateTime Until)> _heatLeftovers = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Etwas wartet, bis ein zu warmes Laufwerk abgekühlt ist (ein kurzlebiger Start bleibt so lange).</summary>
-    public bool HeatWaiting => _heatRetry.Any(Drives.Contains) || _heatRetrying || AutomaticRun && _hotDrives.Count > 0
+    public bool HeatWaiting => HeatRetryDrives.Any() || _heatRetrying || AutomaticRun && _hotDrives.Count > 0
         || _heatLeftovers.Any(kv => kv.Value.Until > DateTime.Now && _leftovers.Contains(kv.Key) && DriveOf(kv.Key) != null);
 
     /// <summary>Eine Nachholung liest gerade die Temperatur oder startet.</summary>
@@ -1766,7 +1769,7 @@ public sealed partial class MainViewModel : ObservableObject
         _hotDrives.Clear();
         if (AutoPlan.HeatRetry(DateTime.Now, again ? _heatRetryUntil : null) is { } r)
         {
-            _heatRetry.UnionWith(drives);
+            _heatRetry.UnionWith(drives.Select(HeatKey));
             (_heatRetryAt, _heatRetryUntil) = r;
             return;
         }
@@ -1783,8 +1786,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (!Settings.ScheduleEnabled && !Settings.LoadFailed) { _heatRetry.Clear(); return; }
         if (DateTime.Now < _heatRetryAt) return;
         if (Demo || ShuttingDown || !CanWork || AnyRunning || PowerWaits > 0 || SchedulePending || Drives.Any(d => d.State == DriveState.Analyzing)) return;
-        var list = _heatRetry.Where(Drives.Contains).ToList();
-        _heatRetry.Clear();
+        var list = HeatRetryDrives.ToList();
+        if (list.Count == 0)
+        {
+            // gerade abgesteckt: kommt es rechtzeitig wieder, wird es nachgeholt
+            if (DateTime.Now > _heatRetryUntil) _heatRetry.Clear();
+            return;
+        }
+        _heatRetry.ExceptWith(list.Select(HeatKey));
         _ = HeatRetryAsync(list);
     }
 
@@ -1798,7 +1807,7 @@ public sealed partial class MainViewModel : ObservableObject
             var hot = list.Where(d => d.Health is { Hot: true }).ToList();
             var cool = list.Except(hot).ToList();
             // inzwischen läuft etwas (Lauf oder Analyse von Hand): beim nächsten Takt erneut, nicht still verlieren
-            if (cool.Count > 0 && (AnyRunning || PowerWaits > 0 || SchedulePending || cool.Any(d => d.IsWorking))) { _heatRetry.UnionWith(cool); cool.Clear(); }
+            if (cool.Count > 0 && (AnyRunning || PowerWaits > 0 || SchedulePending || cool.Any(d => d.IsWorking))) { _heatRetry.UnionWith(cool.Select(HeatKey)); cool.Clear(); }
             if (cool.Count > 0 && !ShuttingDown) await RunAutomaticAsync("schedule", cool);
             _hotDrives.UnionWith(hot);
             PlanHeatRetry(again: true);
