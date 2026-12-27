@@ -92,11 +92,12 @@ public class AppWindow : Window
     {
         if (Services.TrayNative.AutoHideEdge(hwnd) is not { } edge) return;
         var info = Marshal.PtrToStructure<MinMaxInfo>(lParam);
-        int cutX = 2 - info.X, cutY = 2 - info.Y; // X und Y sind um die Rahmenbreite negativ
-        if (edge is Services.TrayNative.Edge.Left or Services.TrayNative.Edge.Right) info.Width -= cutX;
-        else info.Height -= cutY;
-        if (edge == Services.TrayNative.Edge.Left) info.X += cutX;
-        if (edge == Services.TrayNative.Edge.Top) info.Y += cutY;
+        // X und Y sind um die Rahmenbreite negativ; der kleinere Wert zählt, weil Windows die hier gesetzte Lage beim nächsten Mal wieder mitbringt
+        int cut = 2 - Math.Min(info.X, info.Y);
+        if (edge is Services.TrayNative.Edge.Left or Services.TrayNative.Edge.Right) info.Width -= cut;
+        else info.Height -= cut;
+        if (edge == Services.TrayNative.Edge.Left) info.X = 2;
+        if (edge == Services.TrayNative.Edge.Top) info.Y = 2;
         Marshal.StructureToPtr(info, lParam, false);
     }
 }
