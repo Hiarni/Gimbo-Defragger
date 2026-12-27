@@ -2006,6 +2006,17 @@ public sealed partial class MainViewModel : ObservableObject
                 _resumeWarned = true;
                 Later(() => Notify?.Invoke(new Notice(NoticeKind.Info, L.T("Weiter erst beim nächsten Start", "Continues at the next start"), err)));
             }
+            // portabel oder fremde Aufgabe (RefusedAsUnsafe) und fehlende Programmteile melden schon andere Stellen
+            else if (on && err != null && !_resumeWarned && !WindowsTasks.RefusedAsUnsafe(err, exe) && !WindowsTasks.NeedsRepair(exe))
+            {
+                _resumeWarned = true;
+                Later(() =>
+                {
+                    _resumeTask = false; // beim nächsten Lauf noch einmal versuchen
+                    Notify?.Invoke(new Notice(NoticeKind.Warning, L.T("Fortsetzen nach einem Neustart nicht eingerichtet", "Resuming after a restart not set up"),
+                        L.T($"Startet Windows mitten im Lauf neu, geht es erst weiter, wenn du Gimbo öffnest.\n{err}", $"If Windows restarts during a run, it only continues once you open Gimbo.\n{err}")));
+                });
+            }
         }, TaskScheduler.Default);
     }
 
