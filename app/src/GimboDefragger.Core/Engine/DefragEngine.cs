@@ -200,7 +200,7 @@ public sealed class DefragEngine
                     {
                         long limit = Math.Min(_backStart, _m.TotalClusters);
                         long firstGap = _m.Free.GapAtOrAfter(0)?.Lcn ?? limit;
-                        work = Math.Max(0, limit - firstGap - _m.Free.TotalFree - StayingIn(firstGap, limit));
+                        work = Math.Max(0, limit - firstGap - FreeIn(firstGap, limit - firstGap).Sum(r => r.Length) - StayingIn(firstGap, limit));
                         long dataEnd = DataEnd(limit, firstGap);
                         span1 = Math.Max(0, dataEnd - firstGap);
                         // findet „nach hinten“ jetzt keinen Platz für alles, schließt ein zweites Mal ab der vordersten davon: die Arbeit nach Strecke aufteilen
@@ -1064,10 +1064,13 @@ public sealed class DefragEngine
             while (lo < hi) { int mid = (lo + hi) / 2; if (stay[mid].Lcn < x) lo = mid + 1; else hi = mid; }
             return lo == 0 ? 0 : staySum[lo] - Math.Max(0, stay[lo - 1].End - x);
         }
+        // von hinter countEnd nach vorn Geholtes füllt Lücken der Strecke: auch das ist Arbeit, sonst stünde der Balken zu früh voll
+        long fromBehind = all.Where(f => f.FirstLcn >= countEnd && Candidate(f) && !Back(f)).Sum(f => f.Clusters);
         long total;
-        lock (_m.Sync) total = Math.Max(1, countEnd - firstGap - FreeIn(firstGap, countEnd - firstGap).Sum(r => r.Length) - staySum[^1]);
+        lock (_m.Sync) total = Math.Max(1, countEnd - firstGap - Math.Max(0, FreeIn(firstGap, countEnd - firstGap).Sum(r => r.Length) - fromBehind) - staySum[^1]);
         BeginPhase(total);
-        long skipped = 0, reported = 0;
+        // left: was als bleibend galt (gehört nach hinten) und doch aus der Strecke auswich
+        long skipped = 0, reported = 0, left = 0;
         LcnRange current = default;
         long cursor = 0, evictions = 0, evictBudget = Math.Max(100, bySize.Count * 2L);
         int stuck = 0;
@@ -1092,7 +1095,7 @@ public sealed class DefragEngine
             if (g is not { } gap || gap.Lcn >= limit) break;
             current = gap;
             long at = Math.Min(gap.Lcn, countEnd);
-            long done = at - firstGap - skipped - StayBefore(at);
+            long done = at - firstGap - skipped - StayBefore(at) + left;
             if (done > reported) { Advance(done - reported); reported = done; }
             long len = Math.Min(gap.Length, limit - gap.Lcn);
 
@@ -1142,7 +1145,9 @@ public sealed class DefragEngine
                 {
                     RemoveIdx(next);
                     evictions++;
+                    long was = Math.Max(0, Math.Min(from, countEnd) - next.FirstLcn);
                     bool moved = MoveFile(next, target, countAsMoved: false);
+                    if (moved && Back(next) && target >= countEnd) left += was;
                     AddIdx(next);
                     if (moved && Back(next) && target >= _backStart) TakeOver(next.Clusters, coldLeft);
                     if (moved) continue;
