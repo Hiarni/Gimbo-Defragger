@@ -124,6 +124,30 @@ public class LowLevelTests
         }
     }
 
+    private sealed class SilentServer : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage();
+        }
+    }
+
+    [Fact]
+    public async Task Download_gives_up_when_the_server_never_answers()
+    {
+        var before = Download.IdleTimeout;
+        Download.IdleTimeout = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            using var http = new HttpClient(new SilentServer());
+            var run = Download.DownloadAsync(http, new Uri("https://example.invalid/x.zip"), Path.Combine(Path.GetTempPath(), "gimbo-nie"));
+            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(20))));
+            await Assert.ThrowsAsync<IOException>(() => run);
+        }
+        finally { Download.IdleTimeout = before; }
+    }
+
     [Fact]
     public async Task Download_in_parts_resumes_a_broken_part_and_single_download_detects_a_short_body()
     {
