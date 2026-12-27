@@ -418,6 +418,7 @@
 
     <!-- Auswahl nebeneinander (z. B. Dunkel · Hell) -->
     <Style x:Key="SegmentList" TargetType="ListBox">
+        <Setter Property="c:KeepSelection.On" Value="True" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="ItemsPanel">
             <Setter.Value>
