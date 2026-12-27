@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using GimboDefragger.Core.Util;
 using Microsoft.Win32.SafeHandles;
 
@@ -93,18 +94,32 @@ public static unsafe class SmartReader
         return new ReadOnlySpan<byte>(outBuf + 16, 512).ToArray();
     }
 
-    /// <summary>Laut smartmontools harmlos: 183 bei Intel/Crucial/Micron = SATA-Herabschaltungen, 181 bei Crucial C300/m4 = nicht 4K-ausgerichtete Zugriffe, 175 bei Intel = Test des Stromausfallschutzes.</summary>
+    // SK hynix für Endkunden; die Server-Modelle (HFS…FEH, SE5110) zählen unter 181 echte Programmierfehler
+    private static readonly Regex HynixClient = new(@"^(SK ?hynix (SC\d|SH920)|HFS\d+G3([29A]MN|[29]TN)|SHGS31-)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Hynix = new(@"^(SK ?hynix |HFS\w+G3|SHGS31-)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Barracuda25 = new(@"^ST(5000LM000|[34]000LM024|2000LM015|1000LM048|500LM030)-", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Barefoot3 = new(@"^(OCZ-(VECTOR|VERTEX4[56]0|SABER1000|ARC100)|Radeon R7)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Laut smartmontools harmlos: 183 bei Intel, Crucial, Micron, SK hynix und Seagate Barracuda 2.5 = SATA-Herabschaltungen,
+    /// 181 bei Crucial C300/m4 und SK hynix = nicht 4K-ausgerichtete Zugriffe, 175 bei Intel = Test des Stromausfallschutzes,
+    /// 171/198/199 bei OCZ Barefoot 3 = Reserveblöcke und gelesene/geschriebene GiB.
+    /// </summary>
     internal static string? VendorName(int id, string model)
     {
         string m = model.Trim();
         bool Starts(string p) => m.StartsWith(p, StringComparison.OrdinalIgnoreCase);
         if (id == 183 && (Starts("INTEL SSD") || Starts("Crucial") || Starts("Micron") || Starts("MTFD")
-                          || (Starts("CT") && (m.Contains("MX", StringComparison.OrdinalIgnoreCase) || m.Contains("SSD", StringComparison.OrdinalIgnoreCase)))))
+                          || (Starts("CT") && (m.Contains("MX", StringComparison.OrdinalIgnoreCase) || m.Contains("SSD", StringComparison.OrdinalIgnoreCase)))
+                          || Hynix.IsMatch(m) || Barracuda25.IsMatch(m)))
             return L.T("SATA-Herabschaltungen", "SATA downshifts");
         if (id == 175 && Starts("INTEL"))
             return L.T("Test des Stromausfallschutzes", "Power loss protection test");
-        if (id == 181 && (Starts("C300") || Starts("M4-CT")))
+        if (id == 181 && (Starts("C300") || Starts("M4-CT") || HynixClient.IsMatch(m)))
             return L.T("Nicht 4K-ausgerichtete Zugriffe", "Non-4K-aligned accesses");
+        if (id is 171 or 198 or 199 && Barefoot3.IsMatch(m))
+            return id == 171 ? L.T("Reserveblöcke verfügbar", "Available reserved space")
+                : id == 198 ? L.T("Gelesen (GiB)", "Host reads (GiB)") : L.T("Geschrieben (GiB)", "Host writes (GiB)");
         return null;
     }
 
@@ -286,6 +301,18 @@ public static unsafe class SmartReader
         if ((warn & 0xC0) != 0) parts.Add(L.T("unbekannte Warnung", "unknown warning"));
         var status = (warn & 0x3D) != 0 ? SmartStatus.Bad : SmartStatus.Warn;
         return (status, $"{string.Join(", ", parts)} (0x{warn:X2})");
+    }
+
+    /// <summary>Warum <see cref="ParseNvme"/> den Zustand anhebt, für Rückfrage und Bericht (Hitze und Verschleiß nennt HealthProbe selbst).</summary>
+    internal static List<string> NvmeNotes(byte[] log)
+    {
+        var notes = new List<string>();
+        int warn = log[0] & ~0x02, spare = log[3], spareThr = log[4];
+        if (warn != 0) notes.Add(L.T("Die SSD meldet: ", "The SSD reports: ") + NvmeWarning(warn).Text + ".");
+        if (spare < spareThr) notes.Add(L.T($"Reserve nur noch {spare} % (Grenze {spareThr} %).", $"Only {spare} % spare left (threshold {spareThr} %)."));
+        long media = NvmeCounters(log).Media;
+        if (media > 0) notes.Add(L.T($"Medien- und Integritätsfehler: {Fmt.Number(media)}.", $"Media and integrity errors: {Fmt.Number(media)}."));
+        return notes;
     }
 
     public static List<SmartValue> ParseNvme(byte[] log, out int? temperature, out long? hours, out int? used, out HealthState state)

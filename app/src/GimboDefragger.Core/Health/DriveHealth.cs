@@ -186,6 +186,7 @@ public static class HealthProbe
                 if (nu != null) wear = nu;
                 hours ??= nh;
                 state = Worse(state, ns);
+                notes.AddRange(SmartReader.NvmeNotes(log));
                 // Bit 1 der kritischen Warnung: Temperatur außerhalb der Grenze, wie Hitze bewertet
                 nvmeTempWarn = (log[0] & 0x02) != 0;
                 written = SmartReader.NvmeWritten(log);
@@ -218,7 +219,8 @@ public static class HealthProbe
             // 241 zählt je Hersteller in anderen Einheiten; 246 (Crucial/Micron) zählt Sektoren
             if (Raw(241) is { } lba && lba > 0) written = Written241(lba, model, size);
             else if (Raw(246) is { } s246 && s246 > 0) written = Plausible(Mul(s246, 512), size);
-            wear = WearOf(attrs) ?? wear;
+            // mit Drehzahl eine Festplatte: 202 und 231 bedeuten dort etwas anderes, Verschleiß gibt es nicht
+            wear = rpm == null ? WearOf(attrs, model) ?? wear : null;
             // Temperatur-Attribute über ihrer Grenze sind Hitze, kein Defekt (HeatOnly)
             static bool IsHeat(SmartAttribute a) => a.Id is 190 or 194;
             ataHeat = attrs.Any(a => IsHeat(a) && a.Status == SmartStatus.Warn);
@@ -285,10 +287,13 @@ public static class HealthProbe
     private static readonly int[] LifeIds = [231, 202, 233, 177];
 
     /// <summary>Verschleiß in Prozent: Lebensdauer in fester Reihenfolge, der erste gültige Wert zählt (177 ist bei SandForce keine Lebensdauer).</summary>
-    internal static int? WearOf(List<SmartAttribute> attrs)
+    internal static int? WearOf(List<SmartAttribute> attrs, string model = "")
     {
+        // Samsung zählt unter 202 Ausnahmezustände, die Lebensdauer steht dort in 177
+        bool samsung = model.Contains("Samsung", StringComparison.OrdinalIgnoreCase) || model.TrimStart().StartsWith("MZ7", StringComparison.OrdinalIgnoreCase);
         foreach (int id in LifeIds)
         {
+            if (id == 202 && samsung) continue;
             if (attrs.FirstOrDefault(a => a.Id == id) is not { } life) continue;
             // 233 ist nur bei manchen Herstellern der Verschleiß (Rohwert 0 oder Prozent); bei WD, SanDisk u. a. zählt es geschriebene GiB
             if (id == 233 && life.Raw > 100) continue;

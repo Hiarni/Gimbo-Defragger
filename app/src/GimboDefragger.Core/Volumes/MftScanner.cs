@@ -478,7 +478,7 @@ internal sealed class MftAssembler(VolumeInfo info)
     /// <summary>Beschädigte Zeitstempel (etwa nach dem Jahr 9999) gelten als „ohne Datum“, statt das Einlesen abzubrechen.</summary>
     internal static DateTime SafeTime(Func<DateTime> read)
     {
-        try { return DateTime.FromFileTime(ft); } catch { return default; }
+        try { return read(); } catch (ArgumentOutOfRangeException) { return default; }
     }
 
     /// <summary>Systemdateien im Stammordner, die Windows selbst verwaltet (Einlesen über MFT und über die Ordner).</summary>
