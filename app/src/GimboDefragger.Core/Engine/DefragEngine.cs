@@ -399,17 +399,20 @@ public sealed class DefragEngine
         var split = all.Where(f => f.Fragments > 1).ToList();
         if (chosen == 0)
         {
-            Remark(L.T("Die gewählten Dateien wurden auf dem Laufwerk nicht gefunden.", "The chosen files were not found on the drive."));
+            Remark(L.T("Die gewählten Dateien wurden nicht gefunden oder sind so klein, dass sie ganz im Dateiverzeichnis (MFT) liegen; dort gibt es nichts zusammenzufügen.",
+                       "The chosen files were not found or are so small that they live entirely in the file table (MFT), where there is nothing to join."));
             return;
         }
-        if (split.Count == 0)
+        // z. B. mit „compact /exe“ gepackt: die Daten liegen in einem eigenen Datenstrom, den Gimbo nicht verschiebt
+        int packed = all.Count(f => f.Fragments <= 1 && f.Clusters == 0 && f.OtherExtents is { } o && Extents.CountFragments(o) > 1);
+        if (split.Count == 0 && packed == 0)
         {
             Remark(chosen == 1
                 ? L.T("Die gewählte Datei liegt schon am Stück.", "The chosen file is already in one piece.")
                 : L.T($"Alle {Fmt.Number(chosen)} gewählten Dateien liegen schon am Stück.", $"All {Fmt.Number(chosen)} chosen files are already in one piece."));
             return;
         }
-        int compressed = 0, locked = 0, excluded = 0, system = 0;
+        int compressed = packed, locked = 0, excluded = 0, system = 0;
         if (split.Any(f => f.Movable))
         {
             var set = new HashSet<FileItem>(split, ReferenceEqualityComparer.Instance);
@@ -426,8 +429,8 @@ public sealed class DefragEngine
         }
         if (compressed > 0)
             Remark(compressed == 1
-                ? L.T("1 gewählte Datei ist NTFS-komprimiert und wird nicht verschoben.", "1 chosen file is NTFS-compressed and is not moved.")
-                : L.T($"{Fmt.Number(compressed)} gewählte Dateien sind NTFS-komprimiert und werden nicht verschoben.", $"{Fmt.Number(compressed)} chosen files are NTFS-compressed and are not moved."));
+                ? L.T("1 gewählte Datei ist komprimiert und wird nicht verschoben.", "1 chosen file is compressed and is not moved.")
+                : L.T($"{Fmt.Number(compressed)} gewählte Dateien sind komprimiert und werden nicht verschoben.", $"{Fmt.Number(compressed)} chosen files are compressed and are not moved."));
         if (locked > 0)
             Remark(locked == 1
                 ? L.T("1 gewählte Datei ist gesperrt oder in Benutzung und bleibt, wie sie ist.", "1 chosen file is locked or in use and stays as it is.")
