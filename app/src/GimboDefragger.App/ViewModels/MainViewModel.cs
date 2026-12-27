@@ -322,6 +322,20 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (Settings.BlockSize == value) return;
             Settings.BlockSize = value;
+            Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Probelauf: nur planen. Gleich speichern: ginge die Wahl bei einem harten Ende verloren, verschöbe der nächste Lauf wirklich.</summary>
+    public bool DryRun
+    {
+        get => Settings.DryRun;
+        set
+        {
+            if (Settings.DryRun == value) return;
+            Settings.DryRun = value;
+            Settings.Save();
             OnPropertyChanged();
         }
     }
@@ -617,6 +631,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(Settings));
         OnPropertyChanged(nameof(StartWithWindows));
     }
+        OnPropertyChanged(nameof(DryRun));
 
     /// <summary>Einstellungen wurden geändert (Schalter, Regeln je Laufwerk): Hinweise, die davon abhängen, neu berechnen.</summary>
     public void SettingsChanged()
