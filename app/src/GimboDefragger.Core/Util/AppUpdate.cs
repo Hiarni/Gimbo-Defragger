@@ -351,6 +351,7 @@ public static partial class AppUpdate
             }
             // eine schreibgeschützte Quelle vererbt das Attribut; die EXE ließe sich beim nächsten Update nicht löschen
             ClearReadOnly(newExe);
+            FlushToDisk(newExe);
 
             CheckExe(newExe);
             var got = ExeVersion(newExe);
@@ -369,6 +370,13 @@ public static partial class AppUpdate
         {
             try { DeleteFile(download); } catch { }
         }
+    }
+
+    /// <summary>Vor dem Tausch wirklich auf die Platte: das Umbenennen überlebt einen Stromausfall sonst eher als der Inhalt, und statt Gimbo läge eine leere Datei da.</summary>
+    private static void FlushToDisk(string file)
+    {
+        using var h = File.OpenHandle(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        RandomAccess.FlushToDisk(h);
     }
 
     private static void ClearReadOnly(string file)
@@ -429,6 +437,7 @@ public static partial class AppUpdate
             written.Add(path);
             e.ExtractToFile(path, overwrite: true);
             ClearReadOnly(path);
+            FlushToDisk(path);
             using (var fs = File.OpenRead(path))
                 if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
                     throw new InvalidOperationException(L.T("Das Update ist unvollständig.", "The update is incomplete."));
