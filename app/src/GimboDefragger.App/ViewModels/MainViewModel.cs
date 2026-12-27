@@ -402,8 +402,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool SelectedRunning => Selected?.IsRunning == true;
 
-    public string SelectedTitle => Selected == null ? "" : Selected.Name;
-
     private static bool IsElevated()
     {
         try
@@ -796,7 +794,6 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PrimaryIsTrim));
         OnPropertyChanged(nameof(CanStartSelected));
         OnPropertyChanged(nameof(SelectedRunning));
-        OnPropertyChanged(nameof(SelectedTitle));
         OnPropertyChanged(nameof(SelectedAnalyzing));
         RefreshSelected();
         UpdateShadowNote();
