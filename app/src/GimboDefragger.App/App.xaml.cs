@@ -608,6 +608,7 @@ public partial class App
             return false;
         }
         // Der neue Prozess läuft: dieses Programm in jedem Fall beenden
+            _notifier?.Dispose(); // „Neue Version verfügbar“ böte sonst die eben installierte an
         try
         {
             _tray?.Dispose();
@@ -644,6 +645,7 @@ public partial class App
                 _settings.ShutdownReports = _vm?.HeldReportCount ?? 0;
             }
             _settings.Save();
+            _notifier?.Dispose();
             if (_win != null) _win.ReallyClose = true;
             _tray?.Dispose();
         }
