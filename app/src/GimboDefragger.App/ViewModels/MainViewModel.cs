@@ -1284,9 +1284,19 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var lines = list.Select(d => $"{d.Name}: " + (cmd.Action == CliAction.Analyze ? d.FragText : d.ResultText.Length > 0 ? d.ResultText : L.T("nichts gestartet", "nothing started"))).ToList();
         lines.AddRange(missing.Select(l => L.T($"{l}: nicht gefunden oder nicht unterstützt", $"{l}: not found or not supported")));
-        CommandFailed = lines.Count == 0 || missing.Count > 0 || list.Any(d => d.State == DriveState.Failed || cmd.Action == CliAction.Run && d.LastRunNotPossible);
+        // erledigt ist nur, was gelang: auch abgelehnt, übersprungen und gestoppt zählt als nicht erledigt
+        CommandFailed = lines.Count == 0 || missing.Count > 0 || cmd.Action switch
+        {
+            CliAction.Analyze => list.Any(d => d.State == DriveState.Failed || d.LastAnalysisFailed || d.AnalysisStopped),
+            CliAction.Maintain => list.Any(d => d.State != DriveState.Done && !d.Info.ReadOnly && d.ResultText != NothingToDo),
+            _ when cmd.Job == JobKind.Files => cmd.Paths.Any(p => CommandLine.DriveOf(p.Length >= 2 ? p[..2] : p) is not { } l
+                || Drives.FirstOrDefault(d => d.Letter.Equals(l, StringComparison.OrdinalIgnoreCase)) is not { State: DriveState.Done }),
+            _ => list.Any(d => d.State != DriveState.Done),
+        };
         return string.Join(Environment.NewLine, lines);
     }
+
+    private static string NothingToDo => L.T("Nichts zu tun: alles in Ordnung", "Nothing to do: all fine");
 
     /// <summary>Der letzte Auftrag der Befehlszeile ging nicht oder nicht für jedes Laufwerk (Exit-Code 1).</summary>
     public bool CommandFailed { get; private set; }
@@ -1543,7 +1553,7 @@ public sealed partial class MainViewModel : ObservableObject
             d.RunTrigger = automatic ? _autoTrigger : null;
             d.RunReason = automatic && !force && job == JobKind.Optimize ? ChooseReason(d, d.Stats) : null;
             if (job is { } j) jobs.Add((d, j));
-            else d.ResultText = L.T("Nichts zu tun: alles in Ordnung", "Nothing to do: all fine");
+            else d.ResultText = NothingToDo;
         }
         Notice UnreadNotice() => new(NoticeKind.Warning, L.T("Pflege nicht möglich", "Maintenance not possible"),
             string.Join("\n", unread.Select(d => $"{d.Name}: {(d.FragUnknown && !d.LastAnalysisFailed ? L.T("Fragmentierung unbekannt", "fragmentation unknown") : d.ResultText.Length > 0 ? d.ResultText : L.T("nicht eingelesen", "not read"))}")));
