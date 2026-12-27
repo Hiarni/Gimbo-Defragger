@@ -2087,6 +2087,7 @@ public sealed partial class MainViewModel : ObservableObject
         // während der Vorbereitung anderweitig belegt (z. B. Analyse von Hand): später erneut versuchen, nicht erst beim nächsten Start
         var now = DateTime.Now;
         foreach (var (run, drive) in jobs)
+        int stops = _stopGeneration;
         {
             bool hot = _hotDrives.Remove(drive), busy = _droppedBusy.Remove(drive);
             var until = untils[run];
@@ -2114,6 +2115,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // ohne laufenden Durchgang gilt die Wahl als Einstellung, sonst griffe sie Tage später bei einem anderen Durchgang
             if (value is { } v && !AnyRunning)
+            // inzwischen „Alle stoppen“: das gilt auch für die, die noch gar nicht starten konnten
+            if (stops != _stopGeneration && (hot || busy)) { Forget([run]); continue; }
             {
                 _afterThisRun = null;
                 AfterRunIndex = (int)v;
@@ -2412,6 +2415,9 @@ public sealed partial class MainViewModel : ObservableObject
             // derselbe Datenträger: gleiche Größe, gleiches Dateisystem und (wenn bekannt) dieselbe Platte
             bool same = info != null && info.TotalBytes == d.Info.TotalBytes && info.FileSystem == d.Info.FileSystem
                         && (info.DiskNumber == d.Info.DiskNumber || info.DiskNumber < 0 || d.Info.DiskNumber < 0);
+        _pausePrepared = false;
+        // auch wartende unterbrochene Läufe: „Alle stoppen“ heißt, danach startet nichts mehr von selbst (abgesteckte Laufwerke bleiben vorgemerkt)
+        if (!ShuttingDown) Forget(_leftovers.Where(p => DriveOf(p) != null).ToList());
             if (d.IsWorking)
             {
                 // arbeitet: bleibt stehen, aber nach dem Lauf erneut abgleichen (sonst bleibt es als Geist in der Liste)
@@ -2419,6 +2425,19 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     _resyncPending = true;
                     if (info == null) _vanished.Add(d.Letter);
+    /// <summary>Unterbrochene Läufe nicht mehr fortsetzen.</summary>
+    private void Forget(List<PendingRun> runs)
+    {
+        if (runs.Count == 0) return;
+        foreach (var p in runs)
+        {
+            _leftovers.Remove(p);
+            _heatLeftovers.Remove(p);
+        }
+        if (Settings.Pending.RemoveAll(p => runs.Any(r => ReferenceEquals(r, p))) > 0) Settings.Save();
+        if (!AnyRunning && Settings.Pending.Count == 0) SetResumeTask(false);
+    }
+
                 }
                 continue;
             }

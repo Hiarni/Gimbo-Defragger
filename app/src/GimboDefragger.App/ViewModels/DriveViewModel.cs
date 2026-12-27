@@ -365,7 +365,12 @@ public sealed partial class DriveViewModel : ObservableObject
         catch (Exception ex)
         {
             // Laufwerk verschwunden: ein altes Modell nicht weiter zeigen oder für den nächsten Lauf verwenden
-            if (ex is VolumeLostException) Model = null;
+            if (ex is VolumeLostException)
+            {
+                Model = null;
+                // Einlesen als Teil eines Laufs: der bleibt zum Fortsetzen vorgemerkt wie beim Verschwinden mitten im Verschieben
+                if (keepBusy) Vanished = true;
+            }
             State = DriveState.Failed;
             ResultTone = GimboDefragger.App.Controls.UiTone.Error;
             ResultText = L.T($"Analyse fehlgeschlagen: {ex.Message}", $"Analysis failed: {ex.Message}");
