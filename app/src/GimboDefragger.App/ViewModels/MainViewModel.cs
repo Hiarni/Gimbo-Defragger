@@ -1244,6 +1244,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Auftrag von der Befehlszeile oder aus dem Explorer ausführen. Rückgabe: Ergebniszeilen für die Konsole.</summary>
     public async Task<string> ExecuteAsync(CliCommand cmd)
     {
+        CommandFailed = true;
         if (!CanWork) return L.T("Administratorrechte nötig.", "Administrator rights needed.");
         List<DriveViewModel> Pick()
         {
@@ -1283,8 +1284,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var lines = list.Select(d => $"{d.Name}: " + (cmd.Action == CliAction.Analyze ? d.FragText : d.ResultText.Length > 0 ? d.ResultText : L.T("nichts gestartet", "nothing started"))).ToList();
         lines.AddRange(missing.Select(l => L.T($"{l}: nicht gefunden oder nicht unterstützt", $"{l}: not found or not supported")));
+        CommandFailed = lines.Count == 0 || missing.Count > 0 || list.Any(d => d.State == DriveState.Failed || cmd.Action == CliAction.Run && d.LastRunNotPossible);
         return string.Join(Environment.NewLine, lines);
     }
+
+    /// <summary>Der letzte Auftrag der Befehlszeile ging nicht oder nicht für jedes Laufwerk (Exit-Code 1).</summary>
+    public bool CommandFailed { get; private set; }
 
     private async Task BootOptimizeDriveAsync(DriveViewModel d, bool quiet = false)
     {

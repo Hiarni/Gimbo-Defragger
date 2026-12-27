@@ -179,6 +179,7 @@ public static class CommandLine
 
           --all     alle unterstützten Laufwerke     --exit    danach beenden
           Läuft Gimbo schon, übernimmt das offene Fenster den Auftrag.
+          Exit-Code mit --exit: 0 erledigt, 1 nicht (ganz) möglich, 2 Befehl nicht verstanden
         """,
         """
         Gimbo Defragger – command line
@@ -196,5 +197,6 @@ public static class CommandLine
 
           --all     all supported drives             --exit    close afterwards
           If Gimbo is already running, the open window takes over the task.
+          Exit code with --exit: 0 done, 1 not (fully) possible, 2 command not understood
         """);
 }

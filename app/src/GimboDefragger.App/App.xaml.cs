@@ -514,11 +514,14 @@ public partial class App
             }
             catch { }
         }
-        Shutdown();
+        Shutdown(_exitCode);
     }
 
     /// <summary>Neue Aufträge warten ab jetzt auf den neuen Prozess; einen gerade gelesenen noch annehmen und die übergebenen (BeginInvoke) abarbeiten, bevor die Liste für ihn entsteht.</summary>
     private async Task StopListeningAsync()
+    /// <summary>Für Skripte: 1, wenn der Auftrag, mit dem Gimbo gestartet wurde, nicht oder nicht ganz ging.</summary>
+    private int _exitCode;
+
     {
         if (_single != null) await _single.StopListening();
         await Dispatcher.Yield(DispatcherPriority.Background);
@@ -761,6 +764,7 @@ public partial class App
         // eine wartende Zeitplan-Pflege erst erledigen lassen (dann beendet OnBatchFinished)
         await _autoTask;
         await PowerSettledAsync();
+        if (startedByIt && cmd.Exit && _vm.CommandFailed) _exitCode = 1;
         if (startedByIt && cmd.Exit && MayQuit(shownAtStart)) QuitTransient();
     }
 
