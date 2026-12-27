@@ -1767,7 +1767,6 @@ public partial class App
             vm.UpdateAvailable = false;
             win.SettingsPage.CurrentChangelogCard.IsExpanded = win.SettingsPage.EarlierChangelogCard.IsExpanded = false;
             win.SettingsPage.ShowTab(0);
-            await CheckShotsAsync(win, vm, folder);
         }
         catch (Exception ex)
         {
