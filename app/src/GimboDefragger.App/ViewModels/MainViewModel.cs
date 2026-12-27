@@ -2208,7 +2208,7 @@ public sealed partial class MainViewModel : ObservableObject
         // ein automatischer Durchgang lässt sie liegen: über sie entscheidet die Danach-Aktion des Laufs von Hand (nachgeholtes Herunterfahren)
         var held = automatic ? [] : _heldReports ?? [];
         if (!automatic) _heldReports = null;
-        var mine = AutoSaveReports(done.Select(r => r.Drive).Distinct());
+        var mine = AutoSaveReports(done.Select(r => r.Drive).Distinct(), open: userRun && plannedAfter != AfterRunAction.CloseApp);
         bool show = userRun || held.Count > 0 && !automatic && !ShuttingDown;
         var reports = userRun ? held.Concat(mine).ToList() : held;
         // soll der PC danach schlafen oder ausgehen, erst zeigen, falls das ausfällt (ReleaseHeldReports)

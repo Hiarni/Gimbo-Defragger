@@ -280,7 +280,7 @@ public sealed partial class MainViewModel
     public Task LateReports { get; private set; } = Task.CompletedTask;
 
     /// <summary>Nach einem Durchgang je fertigem Laufwerk einen Bericht ablegen; gibt die geschriebenen zurück.</summary>
-    private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives, bool late = false)
+    private List<string> AutoSaveReports(IEnumerable<DriveViewModel> drives, bool late = false, bool open = false)
     {
         var list = drives.ToList();
         if (!Settings.ReportAutoSave || list.Count == 0) return [];
@@ -298,7 +298,12 @@ public sealed partial class MainViewModel
                 _ = Task.Run(() => ReportFiles.Responds(target, TimeSpan.FromMinutes(2)))
                     .ContinueWith(_ => Later(() =>
                     {
-                        try { AutoSaveReports(list, late: true); }
+                        try
+                        {
+                            var files = AutoSaveReports(list, late: true);
+                            // Lauf von Hand: die Danach-Aktion wartet auf LateReports und zeigt oder verwirft sie dann wie die übrigen
+                            if (open && files.Count > 0) _heldReports = [.. _heldReports ?? [], .. files];
+                        }
                         finally { saved.TrySetResult(); }
                     }), TaskScheduler.Default);
                 return [];
