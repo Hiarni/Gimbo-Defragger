@@ -40,6 +40,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | Bereich | Was es tut |
 |---|---|
 | **Kästchen-Karte** | Das ganze Laufwerk in Farbe; Darüberfahren zeigt die Dateien, ein Klick bietet Aktionen an |
+| **Oberfläche** | Dunkel, hell oder wie Windows; Seitenleiste mit Beschriftung oder nur mit Symbolen |
 | **Optimieren (HDD)** | Fügt Dateien zusammen, holt Startdateien und Ordner nach vorn, schiebt große, alte Dateien nach hinten, schließt die Lücken |
 | **Weitere Aktionen** | Nur defragmentieren, freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, Laufwerk prüfen, Regeln je Laufwerk |
 | **SSD** | TRIM statt Verschieben; nur sehr zersplitterte Dateien werden zusammengefügt |

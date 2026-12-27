@@ -40,6 +40,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | Area | What it does |
 |---|---|
 | **Block map** | The whole drive in colour; hovering shows the files, a click offers actions |
+| **Interface** | Dark, light or like Windows; sidebar with labels or icons only |
 | **Optimize (HDD)** | Joins files, moves boot files and folders to the front, large old files to the end, closes the gaps |
 | **More actions** | Defragment only, consolidate free space, boot optimization, optimize the MFT, check drive, rules per drive |
 | **SSD** | TRIM instead of moving; only heavily split files are joined |
