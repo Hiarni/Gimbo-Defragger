@@ -540,7 +540,8 @@ public partial class App
         _win?.Hide();
         await StopRunsAsync();
         // ein Bericht wartet noch aufs Netzlaufwerk (höchstens zwei Minuten): Beenden nähme ihn mit
-        if (!_uninstalling && _vm is { LateReports.IsCompleted: false } vm) await Task.WhenAny(vm.LateReports, Task.Delay(TimeSpan.FromSeconds(150)));
+        // Deinstallieren und ein neuer Start warten nicht darauf
+        for (int i = 0; i < 600 && !_uninstalling && !HasLateRequest && _vm is { LateReports.IsCompleted: false }; i++) await Task.Delay(250);
         _vm?.ForgetUnstartedAutoRun();
         if (_uninstalling) _settings.Pending.Clear(); // deinstalliert: nichts nach einer Neuinstallation ungefragt fortsetzen
         _settings.Save();
