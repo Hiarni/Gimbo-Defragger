@@ -27,7 +27,13 @@ public static class StarterLinks
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
         foreach (var folder in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory })
         {
-            try { Repoint(Path.Combine(Environment.GetFolderPath(folder), LinkName), exe, launch); }
+            try
+            {
+                string dir = Environment.GetFolderPath(folder);
+                // dürfen andere dort Dateien anlegen, könnte die Verknüpfung untergeschoben sein (harter Link): mit Adminrechten nicht beschreiben
+                if (dir.Length == 0 || WindowsTasks.WritableByOthers(new DirectoryInfo(dir).GetAccessControl(), WindowsTasks.Creating)) continue;
+                Repoint(Path.Combine(dir, LinkName), exe, launch);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException) { }
         }
     }

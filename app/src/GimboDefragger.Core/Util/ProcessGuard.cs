@@ -24,6 +24,21 @@ public static partial class ProcessGuard
     }
 
     /// <summary>
+    /// %SystemDrive%, %ProgramData% und %PUBLIC% auf die Werte des Systems setzen: Windows löst %ProgramData%, das gemeinsame Startmenü
+    /// und den gemeinsamen Desktop aus der Prozessumgebung auf, und die kann jedes Programm des Benutzers in HKCU\Environment vorgeben. Sonst
+    /// läge der geschützte Ordner (<see cref="Settings.AdminFolder"/>) in einem fremden. Vor dem ersten Zugriff auf diese Ordner aufrufen.
+    /// </summary>
+    public static void ResetFolderEnvironment()
+    {
+        // GetSystemDirectory fragt den Kernel, nicht die Umgebung
+        if (Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') is not { Length: 2 } drive) return;
+        Environment.SetEnvironmentVariable("SystemDrive", drive);
+        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
+        foreach (var (variable, value, fallback) in new[] { ("ProgramData", "ProgramData", @"\ProgramData"), ("ALLUSERSPROFILE", "ProgramData", @"\ProgramData"), ("PUBLIC", "Public", @"\Users\Public") })
+            Environment.SetEnvironmentVariable(variable, k?.GetValue(value) is string { Length: > 0 } s ? s : drive + fallback);
+    }
+
+    /// <summary>
     /// Wirklicher Pfad hinter Verknüpfungen (z. B. eine portable EXE, über eine Junction gestartet); vor <see cref="EnableRedirectionGuard"/>
     /// aufrufen, danach ließe sich eine vom Benutzer angelegte Verknüpfung nicht mehr öffnen. Im Zweifel der Pfad wie gegeben.
     /// </summary>

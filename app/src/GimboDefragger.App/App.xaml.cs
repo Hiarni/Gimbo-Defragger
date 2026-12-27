@@ -130,6 +130,7 @@ public partial class App
     {
         // vor allem anderen: nichts aus der Umgebung des Benutzers soll den Prozess mit Adminrechten steuern
         ProcessGuard.ClearWebView2Environment();
+        ProcessGuard.ResetFolderEnvironment();
         // nur wenn der Schutz den gestarteten Pfad sperrt (Junction eines Benutzers): sonst bleibt er, z. B. „Programme“ auf eine andere Platte verlegt
         string final = ExePath.Length > 0 ? ProcessGuard.FinalPath(ExePath) : ExePath;
         ProcessGuard.EnableRedirectionGuard();

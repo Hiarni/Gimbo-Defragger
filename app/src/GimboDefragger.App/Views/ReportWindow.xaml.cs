@@ -45,10 +45,19 @@ public partial class ReportWindow : FluentWindow
         get
         {
             if (_available is { } a) return a;
-            try { _available = !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
+            // mit Adminrechten nur die für alle installierte: gibt es die nicht, nähme WebView2 die aus HKCU, und die kann jedes Programm vorgeben
+            try { _available = (!Environment.IsPrivilegedProcess || MachineRuntime()) && !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
             catch { _available = false; }
             return _available.Value;
         }
+    }
+
+    /// <summary>WebView2-Runtime für alle Benutzer eingetragen und da (an derselben Stelle sucht WebView2 zuerst).</summary>
+    private static bool MachineRuntime()
+    {
+        using var hklm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32);
+        using var k = hklm.OpenSubKey(@"SOFTWARE\Microsoft\EdgeUpdate\ClientState\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}");
+        return k?.GetValue("EBWebView") is string { Length: > 0 } dir && File.Exists(Path.Combine(dir, "msedgewebview2.exe"));
     }
 
     /// <summary>Bericht zeigen: im eigenen Fenster, wenn gewünscht und möglich, sonst im Standardbrowser.</summary>
