@@ -67,6 +67,14 @@ Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignorev
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"
+[InstallDelete]
+; Reste eines abgebrochenen Updates aus dem Programm heraus: der erste Start hielte sie fuer den noch offenen Tausch und ersetzte
+; die neuen DLLs durch aeltere (runtimes kommt gleich aus [Files] neu)
+Type: files; Name: "{app}\{#AppExe}.old"
+Type: files; Name: "{app}\{#AppExe}.new"
+Type: files; Name: "{app}\*.dll.new"
+Type: filesandordirs; Name: "{app}\runtimes"
+
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppStart}"; IconFilename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]

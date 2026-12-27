@@ -15,7 +15,8 @@ public sealed class SingleInstance : IDisposable
     private const string ShowName = @"Local\GimboDefragger.Anzeigen";
     private const string AutoName = @"Local\GimboDefragger.Automatik";
     // Pipes kennen kein „Local\“: die Sitzung im Namen trennt angemeldete Benutzer
-    private static readonly string PipeName = $"GimboDefragger.Auftrag.{Process.GetCurrentProcess().SessionId}";
+    private static readonly string PipeName = PipeOf(Process.GetCurrentProcess().SessionId);
+    private static string PipeOf(int session) => $"GimboDefragger.Auftrag.{session}";
     private const int MaxCommandBytes = 64 * 1024;
 
     private readonly Mutex _mutex;
@@ -57,13 +58,18 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>Auftrag an das laufende Programm; wartet bis zu 60 s auf die Pipe (langsamer Start, Neustart). false, wenn das nicht ging.</summary>
-    public static bool SendCommand(string[] args)
+    public static bool SendCommand(string[] args) => SendTo(PipeName, args, 60000);
+
+    /// <summary>Beim Deinstallieren: Auftrag an das Gimbo eines anderen angemeldeten Kontos.</summary>
+    public static bool SendCommand(string[] args, int session) => SendTo(PipeOf(session), args, 5000);
+
+    private static bool SendTo(string name, string[] args, int waitMs)
     {
         try
         {
             // nur Identifikation: ein fremder Server dürfte sich nicht als dieses Programm (mit Adminrechten) ausgeben
-            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.None, TokenImpersonationLevel.Identification);
-            pipe.Connect(60000);
+            using var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.None, TokenImpersonationLevel.Identification);
+            pipe.Connect(waitMs);
             // ein Programm ohne Adminrechte könnte den Namen vorab belegt haben: dann nicht „übergeben“ melden
             if (!ServerIsElevated(pipe.SafePipeHandle)) return false;
             pipe.Write(JsonSerializer.SerializeToUtf8Bytes(args));

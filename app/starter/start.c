@@ -102,9 +102,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
         return (int)error;
     }
     CloseHandle(pi.hThread);
-    // Deinstallieren: der Deinstaller wartet auf das Aufräumen, bevor er die Dateien löscht
+    // Deinstallieren: der Deinstaller wartet auf das Aufräumen, bevor er die Dateien löscht; auf ihn selbst (--uninstaller) nie warten,
+    // auch nicht aus einer Konsole: der laufende Starter wäre gesperrt und bliebe samt Programmordner stehen
     DWORD code = 0;
-    if ((console || wcsstr(rest, L"--deinstallieren")) && WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    if (((console && !uninstall) || wcsstr(rest, L"--deinstallieren")) && WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     return (int)code;
 }

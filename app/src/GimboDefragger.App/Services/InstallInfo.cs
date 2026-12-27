@@ -42,6 +42,25 @@ public static class InstallInfo
         }
     }
 
+    /// <summary>Gimbo anderer angemeldeter Konten (Benutzerwechsel) ebenso sicher beenden: seine EXE und DLLs wären sonst belegt und blieben liegen.</summary>
+    private static void QuitInOtherSessions(string exePath)
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        var asked = new List<System.Diagnostics.Process>();
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Core.Util.AppUpdate.ExeName)))
+        {
+            try
+            {
+                if (p.SessionId != me.SessionId && p.MainModule?.FileName is { } file && Core.Util.AppUpdate.SameFile(file, exePath)
+                    && SingleInstance.SendCommand([App.QuitArg], p.SessionId)) asked.Add(p);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+        // wie in der eigenen Sitzung: Beenden kann bis etwa 35 s dauern
+        var until = DateTime.UtcNow.AddSeconds(60);
+        foreach (var p in asked) p.WaitForExit((int)Math.Max(0, (until - DateTime.UtcNow).TotalMilliseconds));
+    }
+
     /// <summary>Beim Deinstallieren (--deinstallieren): Gimbo sicher beenden, Aufgaben und Explorer-Menü entfernen, die Laufwerksoptimierung von Windows wieder einschalten; Einstellungen und Verlauf bleiben.</summary>
     public static void Cleanup(string exePath)
     {
@@ -61,6 +80,7 @@ public static class InstallInfo
         {
             // weiter aufräumen
         }
+        try { QuitInOtherSessions(exePath); } catch { }
         try
         {
             // angehaltene Läufe nicht nach einer Neuinstallation ungefragt fortsetzen (Einstellungen und Verlauf bleiben)
