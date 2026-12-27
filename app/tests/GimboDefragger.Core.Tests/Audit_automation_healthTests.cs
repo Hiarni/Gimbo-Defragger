@@ -149,7 +149,7 @@ public class Audit_automation_healthTests
         HealthHistory.Apply(list, new HealthSample { Time = day.AddDays(2), Temperature = 40 }, out bool store);
         Assert.False(store);
         Assert.Equal(2, list.Count);
-        Assert.True(HealthHistory.Trend(list)!.Worse);
+        Assert.NotEmpty(HealthHistory.Trend(list)!.Changes);
     }
 
     [Fact]

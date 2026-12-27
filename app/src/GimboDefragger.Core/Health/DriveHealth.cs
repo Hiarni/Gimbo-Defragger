@@ -22,7 +22,6 @@ public sealed record DriveHealth
     public long? ReadErrorsUncorrected { get; init; }
     public long? StartStopCycles { get; init; }
     public int? SpindleRpm { get; init; }
-    public bool PredictFailure { get; init; }
     public List<string> Notes { get; init; } = new();
 
     /// <summary>Leer bei NVMe oder wenn nicht lesbar.</summary>
@@ -257,7 +256,6 @@ public static class HealthProbe
             ReadErrorsUncorrected = readUnc,
             StartStopCycles = cycles,
             SpindleRpm = rpm,
-            PredictFailure = predict,
             Notes = notes,
             Attributes = attrs,
             NvmeValues = nvme,

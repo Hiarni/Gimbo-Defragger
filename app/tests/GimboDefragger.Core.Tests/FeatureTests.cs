@@ -196,7 +196,7 @@ public class FeatureTests
             Assert.Empty(HealthHistory.Record("k", new DriveHealth { Reallocated = 4 }, day.AddDays(1).AddHours(3)));
             var trend = HealthHistory.Trend(HealthHistory.Load("k"))!;
             Assert.Equal(2, trend.Samples); // ein Punkt je Tag
-            Assert.True(trend.Worse);
+            Assert.NotEmpty(trend.Changes);
         }
         finally
         {

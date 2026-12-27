@@ -45,7 +45,6 @@ public sealed record HealthChange(string Name, long Before, long After, bool Hea
 
 public sealed record HealthTrend(DateTime Since, int Samples, List<HealthChange> Changes)
 {
-    public bool Worse => Changes.Count > 0;
 }
 
 /// <summary>Höchstens ein Messpunkt je Platte und Tag; so fällt auf, wenn defekte Sektoren, Fehler oder Hitzeminuten dazukommen.</summary>

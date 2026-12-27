@@ -119,7 +119,7 @@ public class Audit_round32Tests
         var good = new DriveHealth { State = HealthState.Good, Attributes = [new SmartAttribute(197, "Pending", 100, 100, 0, 0, "0", SmartStatus.Ok, "")] };
         Assert.Same(good, DriveHealth.Newer(warn, good));
         // eine neue Warnung ohne Details (Vorhersage) gilt ebenfalls, und ohne alte Warnung bleibt alles wie gelesen
-        var predicted = new DriveHealth { State = HealthState.Bad, PredictFailure = true };
+        var predicted = new DriveHealth { State = HealthState.Bad };
         Assert.Same(predicted, DriveHealth.Newer(warn, predicted));
         var none = new DriveHealth { State = HealthState.Unknown };
         Assert.Same(none, DriveHealth.Newer(good, none));
