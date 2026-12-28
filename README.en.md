@@ -17,7 +17,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 [**Download**](../../releases/latest) · [**All versions**](../../releases) · [**Changelog**](CHANGELOG.en.md)
 
-<sub>Windows 10/11 (64-bit) · setup or portable ZIP · NTFS, FAT32, exFAT · English and German · light and dark</sub>
+<sub>Windows 10/11 (64-bit) · setup or portable ZIP · NTFS, FAT32, exFAT · English and German · light, warm and dark</sub>
 
 </div>
 
@@ -40,7 +40,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | Area | What it does |
 |---|---|
 | **Block map** | The whole drive in colour; hovering shows the files, a click offers actions |
-| **Interface** | Dark, light or like Windows; sidebar with labels or icons only |
+| **Interface** | Light, warm, dark or automatically like Windows; sidebar with labels or icons only |
 | **Optimize (HDD)** | Joins files, moves boot files and folders to the front, large old files to the end, closes the gaps |
 | **More actions** | Defragment only, consolidate free space, boot optimization, optimize the MFT, check drive, rules per drive |
 | **SSD** | TRIM instead of moving; only heavily split files are joined |
@@ -91,23 +91,26 @@ Gimbo only talks to **GitHub**: `api.github.com` for the update check (once a da
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/start-warm.png" alt="Warm theme"><br><sub><b>Warm theme</b></sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/en/tray-karte.png" alt="Notification area"><br><sub><b>Notification area</b></sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/en/berichte.png" alt="Reports"><br><sub><b>Reports</b></sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/en/verlauf.png" alt="History"><br><sub><b>History of all runs</b></sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/en/verlauf-diagramm.png" alt="Fragmentation over time"><br><sub><b>Fragmentation and forecast</b></sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/en/regeln.png" alt="Rules per drive"><br><sub><b>Rules per drive</b></sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/en/bericht-fenster.png" alt="Report window"><br><sub><b>Report window</b></sub></td>
-<td width="50%"><img src="docs/screenshots/en/einstellungen-erweitert.png" alt="Advanced settings"><br><sub><b>Back up and restore</b></sub></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/screenshots/en/einstellungen-erweitert.png" alt="Advanced settings"><br><sub><b>Back up and restore</b></sub></td>
 <td width="50%"><img src="docs/screenshots/en/ueber-changelog.png" alt="Changelog in the app"><br><sub><b>Changelog in the app</b></sub></td>
-<td width="50%"><img src="docs/screenshots/en/ssd.png" alt="SSD"><br><sub><b>SSD with TRIM</b></sub></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img width="50%" src="docs/screenshots/en/ssd.png" alt="SSD"><br><sub><b>SSD with TRIM</b></sub></td>
 </tr>
 </table>
 

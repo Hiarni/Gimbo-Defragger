@@ -17,7 +17,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 [**Herunterladen**](../../releases/latest) · [**Alle Versionen**](../../releases) · [**Änderungen**](CHANGELOG.md)
 
-<sub>Windows 10/11 (64 Bit) · Setup oder portable ZIP · NTFS, FAT32, exFAT · Deutsch und Englisch · hell und dunkel</sub>
+<sub>Windows 10/11 (64 Bit) · Setup oder portable ZIP · NTFS, FAT32, exFAT · Deutsch und Englisch · hell, warm und dunkel</sub>
 
 </div>
 
@@ -40,7 +40,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | Bereich | Was es tut |
 |---|---|
 | **Kästchen-Karte** | Das ganze Laufwerk in Farbe; Darüberfahren zeigt die Dateien, ein Klick bietet Aktionen an |
-| **Oberfläche** | Dunkel, hell oder wie Windows; Seitenleiste mit Beschriftung oder nur mit Symbolen |
+| **Oberfläche** | Hell, warm, dunkel oder automatisch wie Windows; Seitenleiste mit Beschriftung oder nur mit Symbolen |
 | **Optimieren (HDD)** | Fügt Dateien zusammen, holt Startdateien und Ordner nach vorn, schiebt große, alte Dateien nach hinten, schließt die Lücken |
 | **Weitere Aktionen** | Nur defragmentieren, freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, Laufwerk prüfen, Regeln je Laufwerk |
 | **SSD** | TRIM statt Verschieben; nur sehr zersplitterte Dateien werden zusammengefügt |
@@ -91,23 +91,26 @@ Gimbo spricht nur mit **GitHub**: `api.github.com` für die Update-Prüfung (ein
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
+<td width="50%"><img src="docs/screenshots/start-warm.png" alt="Warmes Design"><br><sub><b>Warmes Design</b></sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/tray-karte.png" alt="Infobereich"><br><sub><b>Infobereich</b></sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/berichte.png" alt="Berichte"><br><sub><b>Berichte</b></sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/verlauf.png" alt="Verlauf"><br><sub><b>Verlauf aller Läufe</b></sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/verlauf-diagramm.png" alt="Fragmentierung im Verlauf"><br><sub><b>Fragmentierung und Prognose</b></sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/regeln.png" alt="Regeln je Laufwerk"><br><sub><b>Regeln je Laufwerk</b></sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/bericht-fenster.png" alt="Berichtsfenster"><br><sub><b>Berichtsfenster</b></sub></td>
-<td width="50%"><img src="docs/screenshots/einstellungen-erweitert.png" alt="Erweiterte Einstellungen"><br><sub><b>Sichern und wiederherstellen</b></sub></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/screenshots/einstellungen-erweitert.png" alt="Erweiterte Einstellungen"><br><sub><b>Sichern und wiederherstellen</b></sub></td>
 <td width="50%"><img src="docs/screenshots/ueber-changelog.png" alt="Changelog in der App"><br><sub><b>Changelog in der App</b></sub></td>
-<td width="50%"><img src="docs/screenshots/ssd.png" alt="SSD"><br><sub><b>SSD mit TRIM</b></sub></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img width="50%" src="docs/screenshots/ssd.png" alt="SSD"><br><sub><b>SSD mit TRIM</b></sub></td>
 </tr>
 </table>
 

@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.27.0
+
+- **Neues Design „Warm“:** heller Grund in Leinen und Braun, für alle Fenster, die Laufwerkskarte, Hinweise, den Infobereich und das Berichtsfenster
+- **Design wählbar:** Automatisch, Hell, Warm oder Dunkel; „Automatisch“ hieß bisher „Wie Windows“
+
 ## 3.26.0
 
 - **Neue Oberfläche:** Im Stil von Gimbo Bench, dunkel und hell, auch Infobereich, Hinweise, Dialoge und Berichte

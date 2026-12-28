@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.27.0
+
+- **New “Warm” theme:** light background in linen and brown, for all windows, the drive map, notices, the notification area and the report window
+- **Choose the theme:** Automatic, Light, Warm or Dark; “Automatic” used to be “Like Windows”
+
 ## 3.26.0
 
 - **New interface:** In the style of Gimbo Bench, dark and light, including tray, notifications, dialogs and reports
