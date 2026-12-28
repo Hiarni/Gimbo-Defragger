@@ -344,7 +344,10 @@ public static class ReportWriter
         return null;
     }
 
-    private static string Hex(string key, bool light) => Design.Color(key, light) is var c && c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
+    /// <summary>Berichte folgen Windows (hell oder dunkel). Im Berichtsfenster kommt „Warm“ dazu, auch für ältere Berichte; Zustandsfarben wie im Hellen.</summary>
+    internal static string WarmStyle { get; } = $":root[data-theme=warm] {{ --bg:{Hex("Bg0", Look.Warm)}; --bg1:{Hex("Bg1", Look.Warm)}; --card:{Hex("Bg2", Look.Warm)}; --line:{Hex("Stroke", Look.Warm)}; --text:{Hex("Text1", Look.Warm)}; --muted:{Hex("Text2", Look.Warm)}; --faint:{Hex("Text3", Look.Warm)}; }}";
+
+    private static string Hex(string key, Look look) => Design.Color(key, look) is var c && c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
 
     private static void Kpi(StringBuilder sb, string label, string value, string hint = "", string cls = "") =>
         sb.Append($"<div class=\"kpi\"><div class=\"l\">{E(label)}</div><div class=\"v {cls}{(value.Length > 14 ? " long" : "")}\">{E(value)}</div><div class=\"h\">{E(hint)}</div></div>");
@@ -358,8 +361,8 @@ public static class ReportWriter
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>Gimbo Defragger – {{E(kindText)}}: {{E(title)}}</title>
             <style>
-            :root { color-scheme: light dark; --bg:{{Hex("Bg0", true)}}; --bg1:{{Hex("Bg1", true)}}; --card:{{Hex("Bg2", true)}}; --line:{{Hex("Stroke", true)}}; --text:{{Hex("Text1", true)}}; --muted:{{Hex("Text2", true)}}; --faint:{{Hex("Text3", true)}}; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --info:{{ThemeBrushes.InfoHex.Light}}; --teal:{{ThemeBrushes.TealHex.Light}}; --purple:{{ThemeBrushes.PurpleHex.Light}}; --amber:{{ThemeBrushes.OrangeHex.Light}}; }
-            @media (prefers-color-scheme: dark) { :root { --bg:{{Hex("Bg0", false)}}; --bg1:{{Hex("Bg1", false)}}; --card:{{Hex("Bg2", false)}}; --line:{{Hex("Stroke", false)}}; --text:{{Hex("Text1", false)}}; --muted:{{Hex("Text2", false)}}; --faint:{{Hex("Text3", false)}}; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --info:{{ThemeBrushes.InfoHex.Dark}}; --teal:{{ThemeBrushes.TealHex.Dark}}; --purple:{{ThemeBrushes.PurpleHex.Dark}}; --amber:{{ThemeBrushes.OrangeHex.Dark}}; } }
+            :root { color-scheme: light dark; --bg:{{Hex("Bg0", Look.Light)}}; --bg1:{{Hex("Bg1", Look.Light)}}; --card:{{Hex("Bg2", Look.Light)}}; --line:{{Hex("Stroke", Look.Light)}}; --text:{{Hex("Text1", Look.Light)}}; --muted:{{Hex("Text2", Look.Light)}}; --faint:{{Hex("Text3", Look.Light)}}; --ok:{{ThemeBrushes.OkHex.Light}}; --warn:{{ThemeBrushes.WarnHex.Light}}; --err:{{ThemeBrushes.ErrHex.Light}}; --info:{{ThemeBrushes.InfoHex.Light}}; --teal:{{ThemeBrushes.TealHex.Light}}; --purple:{{ThemeBrushes.PurpleHex.Light}}; --amber:{{ThemeBrushes.OrangeHex.Light}}; }
+            @media (prefers-color-scheme: dark) { :root { --bg:{{Hex("Bg0", Look.Dark)}}; --bg1:{{Hex("Bg1", Look.Dark)}}; --card:{{Hex("Bg2", Look.Dark)}}; --line:{{Hex("Stroke", Look.Dark)}}; --text:{{Hex("Text1", Look.Dark)}}; --muted:{{Hex("Text2", Look.Dark)}}; --faint:{{Hex("Text3", Look.Dark)}}; --ok:{{ThemeBrushes.OkHex.Dark}}; --warn:{{ThemeBrushes.WarnHex.Dark}}; --err:{{ThemeBrushes.ErrHex.Dark}}; --info:{{ThemeBrushes.InfoHex.Dark}}; --teal:{{ThemeBrushes.TealHex.Dark}}; --purple:{{ThemeBrushes.PurpleHex.Dark}}; --amber:{{ThemeBrushes.OrangeHex.Dark}}; } }
             * { box-sizing: border-box; }
             body { font: 13.5px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 32px 40px; }
             .wrap { max-width: 1180px; margin: 0 auto; }
@@ -392,7 +395,9 @@ public static class ReportWriter
             .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin-top: 14px; }
             .legend span i { background: var(--hell); display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
             @media (prefers-color-scheme: dark) { .legend span i { background: var(--dunkel); } }
+            :root[data-theme=warm] .legend span i { background: var(--warm); }
             .map { width: 100%; image-rendering: pixelated; border-radius: 6px; display: block; }
+            .map.warm, :root[data-theme=warm] picture { display: none; } :root[data-theme=warm] .map.warm { display: block; }
             .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
             figure { margin: 0; } figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
             footer { display: flex; align-items: center; gap: 9px; color: var(--faint); font-size: 12px; margin-top: 22px; } footer img { width: 20px; height: 20px; }
@@ -416,9 +421,9 @@ public static class ReportWriter
         foreach (var k in Palette.Legend)
         {
             if (!all && totals[(int)k] == 0) continue;
-            Color c = Palette.Of(k, true), dark = Palette.Of(k, false);
+            Color c = Palette.Of(k, Look.Light), warm = Palette.Of(k, Look.Warm), dark = Palette.Of(k, Look.Dark);
             string share = all ? "" : " " + Fmt.Percent((double)totals[(int)k] / Math.Max(1, map.TotalClusters));
-            sb.Append($"<span><i style=\"--hell:#{c.R:X2}{c.G:X2}{c.B:X2};--dunkel:#{dark.R:X2}{dark.G:X2}{dark.B:X2}\"></i>{E(ClusterKinds.Name(k))}{E(share)}</span>");
+            sb.Append($"<span><i style=\"--hell:#{c.R:X2}{c.G:X2}{c.B:X2};--warm:#{warm.R:X2}{warm.G:X2}{warm.B:X2};--dunkel:#{dark.R:X2}{dark.G:X2}{dark.B:X2}\"></i>{E(ClusterKinds.Name(k))}{E(share)}</span>");
         }
         sb.Append("</div>");
     }
@@ -476,13 +481,14 @@ public static class ReportWriter
         }
     }
 
-    /// <summary>Karte als flaches Bild in kräftigen Farben (lesbar auf hellem und dunklem Grund), höchstens <paramref name="cols"/> × <paramref name="maxRows"/> Kacheln; je Kachel die häufigste Art, Fragmentiertes gewinnt schon ab einem Viertel, damit es nicht verschwindet.</summary>
-    /// <summary>Karte in beiden Designs: freie Kästchen wären sonst im hellen Bericht fast schwarz.</summary>
+    /// <summary>Karte in allen Designs: freie Kästchen wären sonst im hellen Bericht fast schwarz.</summary>
     private static string MapTag(ClusterMap map, int cols, int maxRows, int cell) =>
-        $"<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, false)}\">" +
-        $"<img class=\"map\" src=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, true)}\" alt=\"\"></picture>";
+        $"<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, Look.Dark)}\">" +
+        $"<img class=\"map\" src=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, Look.Light)}\" alt=\"\"></picture>" +
+        $"<img class=\"map warm\" src=\"data:image/png;base64,{MapBase64(map, cols, maxRows, cell, Look.Warm)}\" alt=\"\">";
 
-    private static string MapBase64(ClusterMap map, int cols, int maxRows, int cell, bool light)
+    /// <summary>Karte als flaches Bild in kräftigen Farben (lesbar auf hellem und dunklem Grund), höchstens <paramref name="cols"/> × <paramref name="maxRows"/> Kacheln; je Kachel die häufigste Art, Fragmentiertes gewinnt schon ab einem Viertel, damit es nicht verschwindet.</summary>
+    private static string MapBase64(ClusterMap map, int cols, int maxRows, int cell, Look look)
     {
         const int gap = 1;
         int cells = Math.Max(1, map.Cells);
@@ -502,7 +508,7 @@ public static class ReportWriter
                 int n = to - from, best = 0;
                 for (int k = 1; k < count.Length; k++) if (count[k] > count[best]) best = k;
                 if (count[(int)ClusterKind.Fragmented] * 4 >= n && count[(int)ClusterKind.Fragmented] > 0) best = (int)ClusterKind.Fragmented;
-                var col = Palette.Of((ClusterKind)best, light);
+                var col = Palette.Of((ClusterKind)best, look);
                 int argb = unchecked((int)(0xFF000000 | (uint)(col.R << 16 | col.G << 8 | col.B)));
                 int x0 = idx % cols * (cell + gap), y0 = idx / cols * (cell + gap);
                 for (int y = 0; y < cell; y++)

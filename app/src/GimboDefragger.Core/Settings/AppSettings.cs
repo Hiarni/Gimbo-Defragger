@@ -18,6 +18,7 @@ public enum ThemeChoice
     System,
     Light,
     Dark,
+    Warm,
 }
 
 /// <summary>Gezählt ab dem letzten automatischen Lauf.</summary>

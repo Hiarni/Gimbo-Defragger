@@ -140,8 +140,9 @@ internal static class ToastImages
     /// <summary>Balken mit Zahlen für „Lauf fertig“: durchsichtiger Grund, Schrift passend zum Windows-Design.</summary>
     public static FrameworkElement Summary(RunCounts c, bool light)
     {
-        var primary = new SolidColorBrush(Design.Color("Text1", light));
-        var secondary = new SolidColorBrush(Design.Color("Text2", light));
+        var look = light ? Look.Light : Look.Dark;
+        var primary = new SolidColorBrush(Design.Color("Text1", look));
+        var secondary = new SolidColorBrush(Design.Color("Text2", look));
         var root = new StackPanel { Margin = new Thickness(2, 4, 2, 4) };
         root.Children.Add(TrayUi.StackBar(c, 10, light));
 

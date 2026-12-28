@@ -245,12 +245,15 @@ public sealed partial class MainViewModel
     public static string AppVersion =>
         (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?").Split('+')[0];
 
+    /// <summary>Reihenfolge der Auswahl in den Einstellungen (gespeichert wird der Name).</summary>
+    private static readonly ThemeChoice[] Themes = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Warm, ThemeChoice.Dark];
+
     public int ThemeIndex
     {
-        get => (int)Settings.Theme;
+        get => Array.IndexOf(Themes, Settings.Theme);
         set
         {
-            Settings.Theme = (ThemeChoice)Math.Clamp(value, 0, 2);
+            Settings.Theme = Themes[Math.Clamp(value, 0, Themes.Length - 1)];
             Settings.Save();
             ApplyTheme?.Invoke();
             OnPropertyChanged();

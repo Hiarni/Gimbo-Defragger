@@ -12,7 +12,7 @@ using Wpf.Ui.Controls;
 namespace GimboDefragger.App.Views;
 
 /// <summary>Bericht im eigenen Fenster (WebView2) mit Suche, Zoom, Druck, PDF. Der Bericht darf nur sich selbst anzeigen: Links nach außen
-/// gehen in den Browser, Entwicklerwerkzeuge sind aus. Hell/Dunkel folgt der App (prefers-color-scheme).</summary>
+/// gehen in den Browser, Entwicklerwerkzeuge sind aus. Hell/Dunkel folgt der App (prefers-color-scheme), „Warm“ färbt das Fenster selbst.</summary>
 public partial class ReportWindow : Controls.AppWindow
 {
     private static readonly Dictionary<string, ReportWindow> OpenWindows = new(StringComparer.OrdinalIgnoreCase);
@@ -265,9 +265,11 @@ public partial class ReportWindow : Controls.AppWindow
                 e.Handled = true;
                 OpenExternal(e.Uri);
             };
-            core.NavigationCompleted += (_, e) =>
+            core.NavigationCompleted += async (_, e) =>
             {
-                if (_shown) return;
+                // vor dem Zeigen, sonst blitzt der Bericht erst hell auf
+                if (e.IsSuccess && Controls.Design.Current == Controls.Look.Warm) await PaintWarmAsync();
+                if (_shown || _closed) return;
                 _shown = true;
                 if (!e.IsSuccess)
                 {
@@ -325,9 +327,27 @@ public partial class ReportWindow : Controls.AppWindow
         core.Profile.PreferredColorScheme = Controls.Design.IsLight ? CoreWebView2PreferredColorScheme.Light : CoreWebView2PreferredColorScheme.Dark;
     }
 
-    private void OnThemeChanged()
+    /// <summary>Setzt oder entfernt „Warm“ im geladenen Bericht. Läuft auch bei abgeschaltetem Seitenskript, das gilt nur für Skripte im Bericht.</summary>
+    private async Task PaintWarmAsync()
     {
-        try { ApplyTheme(); }
+        try
+        {
+            if (Web.CoreWebView2 is not { } core) return;
+            await core.ExecuteScriptAsync(Controls.Design.Current == Controls.Look.Warm
+                ? "(function(){var r=document.documentElement;if(!document.getElementById('gimbo-warm')){var s=document.createElement('style');s.id='gimbo-warm';" +
+                  "s.textContent='" + ReportWriter.WarmStyle + "';r.appendChild(s);}r.setAttribute('data-theme','warm');})()"
+                : "document.documentElement.removeAttribute('data-theme')");
+        }
+        catch (Exception ex) { Debug.WriteLine(ex); } // Fenster gerade geschlossen: der Bericht bleibt hell
+    }
+
+    private async void OnThemeChanged()
+    {
+        try
+        {
+            ApplyTheme();
+            await PaintWarmAsync();
+        }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
 

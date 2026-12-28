@@ -665,7 +665,13 @@ public partial class App
         }
     }
 
-    private void ApplyTheme() => Design.Apply(_settings.Theme == ThemeChoice.System ? SystemIsLight() : _settings.Theme == ThemeChoice.Light);
+    private void ApplyTheme() => Design.Apply(_settings.Theme switch
+    {
+        ThemeChoice.Light => Look.Light,
+        ThemeChoice.Warm => Look.Warm,
+        ThemeChoice.Dark => Look.Dark,
+        _ => SystemIsLight() ? Look.Light : Look.Dark,
+    });
 
     /// <summary>App-Modus von Windows; bei Kontrastdesigns zählt deren Fensterfarbe („Kontrast Weiß“ ist hell).</summary>
     private static bool SystemIsLight()
@@ -1754,6 +1760,12 @@ public partial class App
             ApplyTheme();
             await Task.Delay(900);
             Save(win, Path.Combine(folder, "start-hell.png"));
+            _settings.Theme = ThemeChoice.Warm;
+            ApplyTheme();
+            await Task.Delay(600);
+            Save(win, Path.Combine(folder, "start-warm.png"));
+            _settings.Theme = ThemeChoice.Light;
+            ApplyTheme();
             // helle Kontrollbilder (nicht für die README): Einstellungen und Regeln-Dialog
             win.ShowPage("settings");
             win.SettingsPage.ShowTab(0);
@@ -1780,7 +1792,7 @@ public partial class App
         }
     }
 
-    /// <summary>Kontrollbilder (nicht für die README): jede Seite, jedes Nebenfenster, Karten und Meldungen in beiden Designs, auch klein und mit schmaler Leiste.</summary>
+    /// <summary>Kontrollbilder (nicht für die README): jede Seite, jedes Nebenfenster, Karten und Meldungen in allen Designs, auch klein und mit schmaler Leiste.</summary>
     private async Task CheckShotsAsync(MainWindow win, MainViewModel vm, string folder)
     {
         async Task Aside(Window w, string name)
@@ -1794,11 +1806,26 @@ public partial class App
             w.Close();
         }
         var drive = vm.Drives.First(d => d.Letter == "D:");
-        foreach (var light in new[] { true, false })
+        // ein Bericht bleibt offen und wechselt mit; höchstens 40 s: zeichnet WebView2 nicht, fehlen nur diese Bilder
+        ReportWriter.FolderOverride = Path.Combine(folder, "berichte-demo");
+        vm.ReportAutoSave = true;
+        vm.ReportDrive = drive;
+        vm.ReportForDriveCommand.Execute(null);
+        await Task.Delay(1500);
+        var report = Directory.GetFiles(ReportWriter.FolderOverride, "*.html", SearchOption.AllDirectories)[0];
+        Views.ReportWindow OpenReport()
         {
-            string end = light ? "hell" : "dunkel";
-            _settings.Theme = light ? ThemeChoice.Light : ThemeChoice.Dark;
-            ApplyTheme();
+            var w = Views.ReportWindow.ForScreenshot(report);
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Left = w.Top = -32000;
+            w.ShowActivated = w.ShowInTaskbar = false;
+            w.Show();
+            return w;
+        }
+        var open = OpenReport();
+        foreach (var (index, end) in new[] { (1, "hell"), (2, "warm"), (3, "dunkel") })
+        {
+            vm.ThemeIndex = index; // wie ein Klick in den Einstellungen
             foreach (var small in new[] { false, true })
             {
                 win.Width = small ? win.MinWidth : 1440;
@@ -1817,6 +1844,13 @@ public partial class App
                     await Task.Delay(350);
                     Save(win, Path.Combine(folder, $"pruef-settings{i}-{(small ? "klein-" : "")}{end}.png"));
                 }
+            }
+            await Task.WhenAny(open.SaveScreenshotAsync(Path.Combine(folder, $"pruef-bericht-{end}.png")), Task.Delay(40000));
+            if (Design.Current == Look.Warm)
+            {
+                var fresh = OpenReport();
+                await Task.WhenAny(fresh.SaveScreenshotAsync(Path.Combine(folder, "pruef-bericht-neu-warm.png")), Task.Delay(40000));
+                fresh.Close();
             }
             await Aside(new Views.DriveRulesWindow(_settings, drive), $"pruef-regeln-{end}.png");
             await Aside(new Views.SmartWindow(vm.Drives.First(d => d.Letter == "E:")), $"pruef-smart-{end}.png");

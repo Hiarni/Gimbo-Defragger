@@ -331,6 +331,24 @@ public class Audit_settings_utilTests
         });
     }
 
+    /// <summary>„Warm“ steht hinten: als Zahl gespeicherte ältere Auswahlen behalten ihre Bedeutung.</summary>
+    [Theory]
+    [InlineData("1", ThemeChoice.Light)]
+    [InlineData("2", ThemeChoice.Dark)]
+    [InlineData("99", ThemeChoice.System)]
+    [InlineData("\"Warm\"", ThemeChoice.Warm)]
+    public void Theme_loads_older_numbers_and_warm(string stored, ThemeChoice expected)
+    {
+        WithSettings($$"""{"Theme":{{stored}}}""", null, file =>
+        {
+            var s = AppSettings.Load();
+            Assert.Equal(expected, s.Theme);
+            s.Save();
+            Assert.Contains($"\"{expected}\"", File.ReadAllText(file));
+            Assert.Equal(expected, AppSettings.Load().Theme);
+        });
+    }
+
     [Fact]
     public void Save_then_Load_gives_the_same_values()
     {

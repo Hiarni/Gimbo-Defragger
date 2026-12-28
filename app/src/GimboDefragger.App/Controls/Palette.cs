@@ -3,7 +3,7 @@ using GimboDefragger.Core.Model;
 
 namespace GimboDefragger.App.Controls;
 
-/// <summary>Farben der Kartenkategorien für hell und dunkel (Blau Dateien, Rot fragmentiert, Gelb Ordner, Türkis groß, Violett Start, Magenta MFT, Gelbgrün optimiert), wahlweise farbenblind-freundlich.</summary>
+/// <summary>Farben der Kartenkategorien für hell und dunkel; „Warm“ nimmt die hellen, nur Freies passt zum Leinengrund (Blau Dateien, Rot fragmentiert, Gelb Ordner, Türkis groß, Violett Start, Magenta MFT, Gelbgrün optimiert), wahlweise farbenblind-freundlich.</summary>
 public static class Palette
 {
     public static SolidColorBrush B(string hex)
@@ -15,12 +15,14 @@ public static class Palette
 
     public static bool Light => Design.IsLight;
 
-    public static Color Of(ClusterKind k) => Of(k, Light);
+    public static Color Of(ClusterKind k) => Of(k, Design.Current);
 
     /// <summary>Farbenblind-freundliche Kartenfarben (nach Okabe-Ito) statt Rot/Grün; gilt für Karte, Legende, Tooltip und Berichte.</summary>
     public static bool ColorBlind { get; set; }
 
-    public static Color Of(ClusterKind k, bool light) => ColorBlind ? Accessible(k, light) : Standard(k, light);
+    public static Color Of(ClusterKind k, Look look) =>
+        (k, look) is (ClusterKind.Free, Look.Warm) ? Color.FromRgb(0xE9, 0xDE, 0xCD)
+        : ColorBlind ? Accessible(k, look != Look.Dark) : Standard(k, look != Look.Dark);
 
     private static Color Accessible(ClusterKind k, bool light) => (k, light) switch
     {
@@ -72,14 +74,14 @@ public static class Palette
         _ => Colors.Gray,
     };
 
-    private static readonly Dictionary<(ClusterKind, bool, bool), SolidColorBrush> Brushes = new();
+    private static readonly Dictionary<(ClusterKind, Look, bool), SolidColorBrush> Brushes = new();
 
     public static SolidColorBrush BrushOf(ClusterKind k)
     {
-        var key = (k, Light, ColorBlind);
+        var key = (k, Design.Current, ColorBlind);
         if (!Brushes.TryGetValue(key, out var b))
         {
-            b = new SolidColorBrush(Of(k, key.Item2));
+            b = new SolidColorBrush(Of(k));
             b.Freeze();
             Brushes[key] = b;
         }

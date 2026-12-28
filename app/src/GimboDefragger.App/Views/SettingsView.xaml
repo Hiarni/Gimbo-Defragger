@@ -39,10 +39,11 @@
                     <StackPanel Style="{StaticResource Column}">
                         <TextBlock Style="{StaticResource GroupTitle}" Margin="2,4,0,8" Text="{l:T 'Darstellung', 'Appearance'}" />
                         <c:SettingGroup>
-                            <c:SettingCard Header="{l:T 'Design', 'Theme'}" Icon="DarkTheme24">
+                            <c:SettingCard Description="{l:T 'Hell, warm, dunkel oder hell und dunkel im Wechsel wie Windows.', 'Light, warm, dark or switching between light and dark like Windows.'}" Header="{l:T 'Design', 'Theme'}" Icon="DarkTheme24">
                                 <ListBox SelectedIndex="{Binding ThemeIndex}" Style="{StaticResource SegmentList}">
                                     <ListBoxItem Content="{l:T 'Wie Windows', 'Like Windows'}" />
                                     <ListBoxItem Content="{l:T 'Hell', 'Light'}" />
+                                    <ListBoxItem Content="Warm" />
                                     <ListBoxItem Content="{l:T 'Dunkel', 'Dark'}" />
                                 </ListBox>
                             </c:SettingCard>
