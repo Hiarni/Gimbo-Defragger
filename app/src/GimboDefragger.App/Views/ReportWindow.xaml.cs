@@ -267,10 +267,11 @@ public partial class ReportWindow : Controls.AppWindow
             };
             core.NavigationCompleted += async (_, e) =>
             {
+                bool first = !_shown;
+                _shown = true; // vor dem Warten: eine abgebrochene zweite Navigation zählt sonst als gescheitertes Laden
                 // vor dem Zeigen, sonst blitzt der Bericht erst hell auf
                 if (e.IsSuccess && Controls.Design.Current == Controls.Look.Warm) await PaintWarmAsync();
-                if (_shown || _closed) return;
-                _shown = true;
+                if (!first || _closed) return;
                 if (!e.IsSuccess)
                 {
                     LoadingText.Text = L.T("Der Bericht konnte nicht geladen werden.", "The report could not be loaded.");
