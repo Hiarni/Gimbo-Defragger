@@ -44,13 +44,16 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 | **Optimieren (HDD)** | Fügt Dateien zusammen, holt Startdateien und Ordner nach vorn, schiebt große, alte Dateien nach hinten, schließt die Lücken |
 | **Weitere Aktionen** | Nur defragmentieren, freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, Laufwerk prüfen, Regeln je Laufwerk |
 | **SSD** | TRIM statt Verschieben; nur sehr zersplitterte Dateien werden zusammengefügt |
-| **Mehrere Laufwerke** | Verschiedene Platten gleichzeitig, mit Fortschritt, Restzeit und „Danach“ (beenden, Energie sparen, herunterfahren) |
+| **Mehrere Laufwerke** | Verschiedene Platten gleichzeitig, mit Fortschritt, Restzeit und „Danach“ (beenden, Energie sparen, Ruhezustand, herunterfahren) |
 | **Gesundheit (SMART)** | Alle Werte von SATA und NVMe mit Erklärung und Verlauf; warnt, wenn sich etwas verschlechtert |
 | **Automatik** | Zeitplan über die Windows-Aufgabenplanung, Pflege im Leerlauf, Fortsetzen nach Neustart oder Update, zu warme Festplatten später nachholen |
 | **Berichte** | Gesamt, Laufwerk und Läufe als HTML im eigenen Fenster, mit Suche, Zoom und PDF |
-| **Einzelne Dateien** | Im Explorer per Rechtsklick zusammenfügen |
+| **Verlauf** | Alle Läufe mit Ergebnis und Kennzahlen; je Laufwerk die Fragmentierung als Diagramm mit Prognose |
+| **Infobereich** | Fortschritt als Ring im Symbol; die Karte zeigt laufende Laufwerke und pausiert auf Klick |
+| **Explorer** | Dateien, Ordner und Laufwerke per Rechtsklick defragmentieren |
 | **Befehlszeile** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` ohne Rückfragen; `/?` zeigt alle |
-| **Updates** | Täglich auf GitHub, auf Wunsch automatisch; Neuerungen und Changelog in der App |
+| **Sichern** | Einstellungen, Zeitplan, Laufwerksregeln und Verlauf in einer Datei, etwa für einen neuen PC |
+| **Updates** | Täglich auf GitHub gesucht: automatisch installieren, nur Bescheid geben oder nur von Hand; Changelog in der App |
 
 ## Was geht und was nicht
 

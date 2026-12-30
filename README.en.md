@@ -44,13 +44,16 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 | **Optimize (HDD)** | Joins files, moves boot files and folders to the front, large old files to the end, closes the gaps |
 | **More actions** | Defragment only, consolidate free space, boot optimization, optimize the MFT, check drive, rules per drive |
 | **SSD** | TRIM instead of moving; only heavily split files are joined |
-| **Several drives** | Different disks at the same time, with progress, time left and "afterwards" (exit, sleep, shut down) |
+| **Several drives** | Different disks at the same time, with progress, time left and "afterwards" (exit, sleep, hibernate, shut down) |
 | **Health (SMART)** | All SATA and NVMe values with explanations and history; warns when something gets worse |
 | **Automation** | Schedule via Windows Task Scheduler, maintenance when idle, resume after a restart or update, make up for drives that were too warm |
 | **Reports** | Overall, drive and runs as HTML in a window of its own, with search, zoom and PDF |
-| **Single files** | Defragment from the Explorer context menu |
+| **History** | All runs with results and key figures; per drive a fragmentation chart with forecast |
+| **Notification area** | Progress as a ring in the icon; the card shows running drives and pauses with a click |
+| **Explorer** | Defragment files, folders and drives by right-click |
 | **Command line** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` without questions; `/?` lists all |
-| **Updates** | Daily on GitHub, optionally automatic; what's new and the changelog in the app |
+| **Backup** | Settings, schedule, drive rules and history in one file, for example for a new PC |
+| **Updates** | Searched daily on GitHub: install automatically, just tell you or manual only; changelog in the app |
 
 ## What works and what doesn't
 
