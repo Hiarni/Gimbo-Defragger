@@ -19,7 +19,7 @@
 
 ## 3.26.0
 
-- **Neue Oberfläche:** Im Stil von Gimbo Bench, dunkel und hell, auch Infobereich, Hinweise, Dialoge und Berichte
+- **Neue Oberfläche:** Dunkel und hell, auch Infobereich, Hinweise, Dialoge und Berichte
 - **Seitenleiste nach Wahl:** Mit Beschriftung oder nur mit Symbolen, per Knopf in der Leiste oder in den Einstellungen
 - **Infobereich:** Die Karte zeigt laufende Laufwerke mit Fortschritt und hat Knöpfe, das Symbol zeigt den Fortschritt als Ring
 - **Verlauf und Updates:** Vier Kennzahlen über dem Verlauf; Updates installiert Gimbo selbst, meldet sie nur oder lässt sie dir ganz

@@ -19,7 +19,7 @@
 
 ## 3.26.0
 
-- **New interface:** In the style of Gimbo Bench, dark and light, including tray, notifications, dialogs and reports
+- **New interface:** Dark and light, including tray, notifications, dialogs and reports
 - **Sidebar your way:** With labels or icons only, by a button in the sidebar or in the settings
 - **Tray:** The card shows running drives with progress and has buttons, the icon shows progress as a ring
 - **History and updates:** Four key figures above the history; Gimbo installs updates itself, just tells you, or leaves them entirely to you
