@@ -39,17 +39,22 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 
 | Area | What it does |
 |---|---|
-| **Block map** | The whole drive in colour; hovering shows the files, a click offers actions |
+| **Block map** | The whole drive in colour; hovering shows the files, a click offers actions. Five block styles, colours also colour-blind friendly |
+| **Drive list** | Compact, normal or detailed with model, health and temperature; newly connected drives appear by themselves |
 | **Interface** | Light, warm, dark or automatically like Windows; sidebar with labels or icons only |
 | **Optimize (HDD)** | Joins files, moves boot files and folders to the front, large old files to the end, closes the gaps |
-| **More actions** | Defragment only, consolidate free space, boot optimization, optimize the MFT, check drive, rules per drive |
+| **More actions** | Defragment only, consolidate free space, boot optimization, optimize the MFT and enlarge its reserve, check drive; a **dry run** only plans and moves nothing |
+| **Your own rules** | Fast folders (such as games) move to the front, excluded files and folders stay put; plus separate switches and exclusions per drive |
 | **SSD** | TRIM instead of moving; only heavily split files are joined |
 | **Several drives** | Different disks at the same time, with progress, time left and "afterwards" (exit, sleep, hibernate, shut down) |
-| **Health (SMART)** | All SATA and NVMe values with explanations and history; warns when something gets worse |
+| **Health (SMART)** | All SATA and NVMe values with explanations and history; warns when something gets worse and asks before optimizing when values look suspicious |
 | **Automation** | Schedule via Windows Task Scheduler, maintenance when idle, resume after a restart or update, make up for drives that were too warm |
-| **Reports** | Overall, drive and runs as HTML in a window of its own, with search, zoom and PDF |
-| **History** | All runs with results and key figures; per drive a fragmentation chart with forecast |
+| **Considerate** | The automation pauses while someone is working on the PC or a game or film runs full screen; on battery all runs pause |
+| **Other defragmenters** | Windows' own optimization and other programs with their own schedule can be switched off, so two don't work against each other |
+| **Reports** | Overall, drive and runs as HTML in a window of its own, with search, zoom, printing and PDF; saved after every run if you like |
+| **History** | All runs with results and key figures, filtered by drive and period; per drive a fragmentation chart with forecast |
 | **Notification area** | Progress as a ring in the icon; the card shows running drives and pauses with a click |
+| **Notifications** | When a run is done, a drive needs attention or an update is available |
 | **Explorer** | Defragment files, folders and drives by right-click |
 | **Command line** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` without questions; `/?` lists all |
 | **Backup** | Settings, schedule, drive rules and history in one file, for example for a new PC |
@@ -71,6 +76,7 @@ Colourful block map · several drives at once · boot optimization and MFT · sc
 - **No needless writing:** the automation only optimizes above an adjustable fragmentation or when free space is badly scattered, and never writes to drives with critical SMART values.
 - **No hot disks:** if a hard drive is 60 °C or warmer, the automation does not write and makes up the maintenance later.
 - **Protected start:** the installed version only starts with admin rights through a small starter that removes injected .NET variables.
+- **Clean uninstall:** schedule, autostart and Explorer menu disappear, Windows' own optimization is switched back on; your settings stay.
 - **Only genuine updates:** every release is signed; Gimbo only installs when signature and checksum match.
 
 ## Connections
@@ -113,7 +119,12 @@ Gimbo only talks to **GitHub**: `api.github.com` for the update check (once a da
 <td width="50%"><img src="docs/screenshots/en/ueber-changelog.png" alt="Changelog in the app"><br><sub><b>Changelog in the app</b></sub></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><img width="50%" src="docs/screenshots/en/ssd.png" alt="SSD"><br><sub><b>SSD with TRIM</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/einstellungen-optimieren.png" alt="Optimization settings"><br><sub><b>Optimizing and fast folders</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/smart-ssd.png" alt="SMART values of an SSD"><br><sub><b>SMART values of an SSD</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/ssd.png" alt="SSD"><br><sub><b>SSD with TRIM</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/hinweis.png" alt="Notification"><br><sub><b>Notification</b></sub></td>
 </tr>
 </table>
 

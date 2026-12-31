@@ -39,17 +39,22 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 
 | Bereich | Was es tut |
 |---|---|
-| **Kästchen-Karte** | Das ganze Laufwerk in Farbe; Darüberfahren zeigt die Dateien, ein Klick bietet Aktionen an |
+| **Kästchen-Karte** | Das ganze Laufwerk in Farbe; Darüberfahren zeigt die Dateien, ein Klick bietet Aktionen an. Fünf Kästchen-Stile, Farben auch farbenblind-freundlich |
+| **Laufwerksliste** | Kompakt, normal oder ausführlich mit Modell, Gesundheit und Temperatur; neu angesteckte Laufwerke erscheinen von selbst |
 | **Oberfläche** | Hell, warm, dunkel oder automatisch wie Windows; Seitenleiste mit Beschriftung oder nur mit Symbolen |
 | **Optimieren (HDD)** | Fügt Dateien zusammen, holt Startdateien und Ordner nach vorn, schiebt große, alte Dateien nach hinten, schließt die Lücken |
-| **Weitere Aktionen** | Nur defragmentieren, freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren, Laufwerk prüfen, Regeln je Laufwerk |
+| **Weitere Aktionen** | Nur defragmentieren, freien Platz zusammenfassen, Boot-Optimierung, MFT optimieren und ihre Reserve vergrößern, Laufwerk prüfen; **Probelauf** plant nur und verschiebt nichts |
+| **Eigene Regeln** | Schnelle Ordner (etwa Spiele) kommen nach vorn, ausgeschlossene Dateien und Ordner bleiben liegen; dazu eigene Schalter und Ausnahmen je Laufwerk |
 | **SSD** | TRIM statt Verschieben; nur sehr zersplitterte Dateien werden zusammengefügt |
 | **Mehrere Laufwerke** | Verschiedene Platten gleichzeitig, mit Fortschritt, Restzeit und „Danach“ (beenden, Energie sparen, Ruhezustand, herunterfahren) |
-| **Gesundheit (SMART)** | Alle Werte von SATA und NVMe mit Erklärung und Verlauf; warnt, wenn sich etwas verschlechtert |
+| **Gesundheit (SMART)** | Alle Werte von SATA und NVMe mit Erklärung und Verlauf; warnt, wenn sich etwas verschlechtert, und fragt bei auffälligen Werten vor dem Optimieren nach |
 | **Automatik** | Zeitplan über die Windows-Aufgabenplanung, Pflege im Leerlauf, Fortsetzen nach Neustart oder Update, zu warme Festplatten später nachholen |
-| **Berichte** | Gesamt, Laufwerk und Läufe als HTML im eigenen Fenster, mit Suche, Zoom und PDF |
-| **Verlauf** | Alle Läufe mit Ergebnis und Kennzahlen; je Laufwerk die Fragmentierung als Diagramm mit Prognose |
+| **Rücksicht** | Die Automatik pausiert, solange jemand am PC arbeitet oder ein Spiel oder Film im Vollbild läuft; im Akkubetrieb pausieren alle Läufe |
+| **Andere Defragmentierer** | Die Optimierung von Windows und andere Programme mit eigenem Plan lassen sich abschalten, damit nicht zwei gegeneinander arbeiten |
+| **Berichte** | Gesamt, Laufwerk und Läufe als HTML im eigenen Fenster, mit Suche, Zoom, Drucken und PDF; auf Wunsch nach jedem Lauf gespeichert |
+| **Verlauf** | Alle Läufe mit Ergebnis und Kennzahlen, nach Laufwerk und Zeitraum gefiltert; je Laufwerk die Fragmentierung als Diagramm mit Prognose |
 | **Infobereich** | Fortschritt als Ring im Symbol; die Karte zeigt laufende Laufwerke und pausiert auf Klick |
+| **Benachrichtigungen** | Wenn ein Lauf fertig ist, ein Laufwerk auffällt oder ein Update da ist |
 | **Explorer** | Dateien, Ordner und Laufwerke per Rechtsklick defragmentieren |
 | **Befehlszeile** | `--optimize D:`, `--maintain --all`, `--boot`, `--check`, `--files`, `--analyze`; `--exit` ohne Rückfragen; `/?` zeigt alle |
 | **Sichern** | Einstellungen, Zeitplan, Laufwerksregeln und Verlauf in einer Datei, etwa für einen neuen PC |
@@ -71,6 +76,7 @@ Kästchen-Karte in Farbe · mehrere Laufwerke gleichzeitig · Boot-Optimierung u
 - **Kein unnötiges Schreiben:** Die Automatik optimiert erst ab einstellbarer Fragmentierung oder wenn der freie Platz stark zersplittert ist, und fasst Laufwerke mit kritischen SMART-Werten nie schreibend an.
 - **Keine heißen Platten:** Ist eine Festplatte 60 °C oder wärmer, schreibt die Automatik nicht und holt die Pflege später nach.
 - **Geschützter Start:** Die installierte Fassung startet mit Adminrechten nur über einen kleinen Starter, der eingeschleuste .NET-Variablen entfernt.
+- **Sauber deinstalliert:** Zeitplan, Autostart und Explorer-Menü verschwinden, die Optimierung von Windows ist wieder an; deine Einstellungen bleiben.
 - **Nur echte Updates:** Jedes Release ist signiert; Gimbo installiert nur, wenn Signatur und Prüfsumme passen.
 
 ## Verbindungen
@@ -113,7 +119,12 @@ Gimbo spricht nur mit **GitHub**: `api.github.com` für die Update-Prüfung (ein
 <td width="50%"><img src="docs/screenshots/ueber-changelog.png" alt="Changelog in der App"><br><sub><b>Changelog in der App</b></sub></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><img width="50%" src="docs/screenshots/ssd.png" alt="SSD"><br><sub><b>SSD mit TRIM</b></sub></td>
+<td width="50%"><img src="docs/screenshots/einstellungen-optimieren.png" alt="Einstellungen zum Optimieren"><br><sub><b>Optimieren und schnelle Ordner</b></sub></td>
+<td width="50%"><img src="docs/screenshots/smart-ssd.png" alt="SMART-Werte einer SSD"><br><sub><b>SMART-Werte einer SSD</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/ssd.png" alt="SSD"><br><sub><b>SSD mit TRIM</b></sub></td>
+<td width="50%"><img src="docs/screenshots/hinweis.png" alt="Benachrichtigung"><br><sub><b>Benachrichtigung</b></sub></td>
 </tr>
 </table>
 
